@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="kn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ - ಸಿಎಸ್‌ಸಿ ಸೇವಾ ಕೇಂದ್ರ | Dhanya Enterprises Gundlupet</title>
+  <meta name="description" content="ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಸಿಎಸ್‌ಸಿ ಸೇವಾ ಕೇಂದ್ರ ಗುಂಡ್ಲುಪೇಟೆ - ಸೇವಾ ಸಿಂಧು, ಆಧಾರ್, ಪಾನ್ ಕಾರ್ಡ್, ಪಡಿತರ ಚೀಟಿ, ಪಹಣಿ ಆರ್‌ಟಿಸಿ, ಬ್ಯಾಂಕಿಂಗ್ ನಗದು ಡ್ರಾ." />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html { scroll-behavior: smooth; font-family: "Plus Jakarta Sans", "Noto Sans Kannada", sans-serif; }
+    .font-mono { font-family: "JetBrains Mono", monospace; }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 antialiased">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <a href="#top" class="inline-flex items-center shrink-0">
+        <img src="logo.png" alt="Dhanya Enterprises" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'" class="h-11 w-auto object-contain" />
+        <span style="display:none" class="text-lg font-bold text-slate-950" data-i18n="brandName">ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್</span>
+      </a>
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-stone-700">
+        <a href="#services" class="hover:text-blue-800 whitespace-nowrap" data-i18n="navServices">ಸೇವೆಗಳು</a>
+        <a href="#checklist" class="hover:text-blue-800 whitespace-nowrap" data-i18n="navChecklist">ದಾಖಲೆಗಳು</a>
+        <a href="#banking" class="hover:text-blue-800 whitespace-nowrap" data-i18n="navBanking">ಬ್ಯಾಂಕಿಂಗ್</a>
+        <a href="#about" class="hover:text-blue-800 whitespace-nowrap" data-i18n="navAbout">ಕೇಂದ್ರ</a>
+        <a href="#contact" class="hover:text-blue-800 whitespace-nowrap" data-i18n="navContact">ಸಂಪರ್ಕ</a>
+      </nav>
+      <a href="#contact" class="px-4 py-2 text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg whitespace-nowrap shrink-0" data-i18n="primaryCta">ಸೇವೆಗೆ ವಿನಂತಿಸಿ</a>
+    </div>
+  </header>
+
+  <!-- Official Top Strip & Hero -->
+  <section id="top" class="bg-white border-b border-stone-200">
+    <div class="bg-[#0B2239] text-white border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs font-medium text-amber-300 tracking-wide" data-i18n="heroKicker">
+          ಅಧಿಕೃತ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಮತ್ತು ನಾಗರಿಕ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ
+        </p>
+        <button id="langToggleBtn" type="button" class="px-3 py-1 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-md cursor-pointer">
+          Switch to English
+        </button>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+        <div class="lg:col-span-7 flex flex-col justify-center">
+          <p class="text-xs font-semibold text-blue-900 mb-3" data-i18n="heroSubTag">
+            ಸರ್ಕಾರಿ ಹಾಗೂ ನಾಗರಿಕ ಇ-ಆಡಳಿತ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ
+          </p>
+          <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-950 mb-5 leading-tight" data-i18n="heroTitle">
+            ಎಲ್ಲಾ ಅಧಿಕೃತ ಸರ್ಕಾರಿ ಹಾಗೂ ಆನ್‌ಲೈನ್ ನಾಗರಿಕ ಸೇವೆಗಳು ಒಂದೇ ಸೂರಿನಡಿ
+          </h1>
+          <p class="text-base sm:text-lg text-slate-600 mb-8 leading-relaxed max-w-2xl" data-i18n="heroSubtitle">
+            ಸೇವಾ ಸಿಂಧು ಪ್ರಮಾಣ ಪತ್ರಗಳು, ಆಧಾರ್ &amp; ಪಾನ್ ಕಾರ್ಡ್, ರೇಷನ್ ಕಾರ್ಡ್ ತಿದ್ದುಪಡಿ, ಭೂಮಿ ಪಹಣಿ ಆರ್‌ಟಿಸಿ, ಬ್ಯಾಂಕಿಂಗ್ ನಗದು ಡ್ರಾ (AePS), ವಿದ್ಯಾರ್ಥಿವೇತನ ಮತ್ತು ಗ್ಯಾರಂಟಿ ಯೋಜನೆಗಳ ವಿಶ್ವಾಸಾರ್ಹ ಸೇವೆ.
+          </p>
+          <div class="flex flex-wrap items-center gap-3.5">
+            <a href="#services" class="px-6 py-3.5 text-sm font-bold text-white bg-[#0B2239] hover:bg-blue-900 rounded-lg whitespace-nowrap" data-i18n="heroAction1">120+ ಸೇವೆಗಳನ್ನು ನೋಡಿ</a>
+            <a href="#checklist" class="px-5 py-3.5 text-sm font-semibold text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap" data-i18n="heroAction2">ಅಗತ್ಯ ದಾಖಲೆಗಳ ಪಟ್ಟಿ</a>
+            <a href="https://wa.me/918971691220" target="_blank" rel="noreferrer" class="px-5 py-3.5 text-sm font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg whitespace-nowrap" data-i18n="heroAction3">ವಾಟ್ಸಾಪ್ ಸಹಾಯ</a>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex">
+          <div class="w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 p-3 flex flex-col justify-between shadow-sm">
+            <div class="rounded-xl overflow-hidden aspect-[16/10] bg-white border border-slate-200">
+              <img src="banner.png" alt="Dhanya Enterprises CSC Center" onerror="this.src='logo.png'" class="w-full h-full object-cover object-top" />
+            </div>
+            <div class="px-2 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-slate-900" data-i18n="officeLabel">ನಮ್ಮ ಕಚೇರಿ · ಗುಂಡ್ಲುಪೇಟೆ</span>
+              <span class="text-blue-900 font-mono font-semibold">08229-450417 / 8971691220</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trust Strip -->
+    <div class="bg-[#0B2239] text-slate-200 border-t border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 lg:divide-x divide-slate-700/70">
+        <div class="pt-4 sm:pt-0 lg:px-4 first:pl-0">
+          <div class="text-2xl font-bold font-mono text-amber-400" data-i18n="kpi1">45,000+ ನಾಗರಿಕರು</div>
+          <div class="text-xs sm:text-sm text-slate-300 mt-1" data-i18n="kpi1Sub">ಅಧಿಕೃತ ಸ್ವೀಕೃತಿ ರಸೀದಿ ಸೇವೆ</div>
+        </div>
+        <div class="pt-4 sm:pt-0 lg:px-4">
+          <div class="text-2xl font-bold font-mono text-amber-400" data-i18n="kpi2">120+ ಸೇವೆಗಳು</div>
+          <div class="text-xs sm:text-sm text-slate-300 mt-1" data-i18n="kpi2Sub">ಕೇಂದ್ರ &amp; ರಾಜ್ಯ ಸರ್ಕಾರದ ಪೋರ್ಟಲ್‌ಗಳು</div>
+        </div>
+        <div class="pt-4 sm:pt-0 lg:px-4">
+          <div class="text-2xl font-bold font-mono text-amber-400" data-i18n="kpi3">100% ಸುರಕ್ಷಿತ AePS</div>
+          <div class="text-xs sm:text-sm text-slate-300 mt-1" data-i18n="kpi3Sub">ಬೆರಳಚ್ಚು ಮೂಲಕ ನಗದು ವಿತ್‌ಡ್ರಾ</div>
+        </div>
+        <div class="pt-4 sm:pt-0 lg:px-4">
+          <div class="text-2xl font-bold font-mono text-amber-400" data-i18n="kpi4">ಅಂದೇ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ</div>
+          <div class="text-xs sm:text-sm text-slate-300 mt-1" data-i18n="kpi4Sub">ಕಂಪ್ಯೂಟರೀಕೃತ ಸ್ವೀಕೃತಿ ರಸೀದಿ</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Services Directory -->
+  <section id="services" class="py-20 bg-stone-50 border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-8">
+        <p class="text-xs font-bold text-blue-900 mb-2" data-i18n="servicesTag">ಅಧಿಕೃತ ಸೇವೆಗಳ ಪಟ್ಟಿ · ಸೇವಾ ಸಿಂಧು &amp; ಸಿಎಸ್‌ಸಿ ಕೇಂದ್ರ</p>
+        <h2 class="text-3xl sm:text-4xl font-bold text-stone-900 mb-3" data-i18n="servicesHeading">ಪ್ರಮುಖ ಸರ್ಕಾರಿ ಹಾಗೂ ಡಿಜಿಟಲ್ ನಾಗರಿಕ ಸೇವೆಗಳು</h2>
+        <p class="text-base text-stone-600" data-i18n="servicesSub">ನಾಡಕಚೇರಿ, ಸೇವಾ ಸಿಂಧು, ಆಹಾರ ಇಲಾಖೆ, ಯುಐಡಿಎಐ ಮತ್ತು ಪರಿವಾಹನ ಪೋರ್ಟಲ್‌ಗಳ ಎಲ್ಲಾ ಸೇವೆಗಳನ್ನು ನಿಖರವಾಗಿ ಮಾಡಿಕೊಡಲಾಗುವುದು.</p>
+      </div>
+
+      <div class="mb-6 max-w-2xl">
+        <input id="serviceSearch" type="text" placeholder="ಸೇವೆಯನ್ನು ಹುಡುಕಿ: ಆಧಾರ್, ರೇಷನ್ ಕಾರ್ಡ್, ಜಾತಿ ಪ್ರಮಾಣ ಪತ್ರ, ಪಹಣಿ..." class="w-full px-4 py-3.5 bg-white border border-stone-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-800" />
+      </div>
+
+      <div id="categoryTabs" class="flex items-center gap-1.5 p-1.5 bg-white rounded-xl mb-10 overflow-x-auto border border-stone-200"></div>
+      <div id="servicesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+    </div>
+  </section>
+
+  <!-- Checklist -->
+  <section id="checklist" class="py-20 bg-white border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <h2 class="text-3xl font-bold text-stone-900 mb-3" data-i18n="checklistHeading">ಅಗತ್ಯ ದಾಖಲೆಗಳ ಪರಿಶೀಲನಾ ಚೆಕ್‌ಲಿಸ್ಟ್</h2>
+        <p class="text-base text-stone-600" data-i18n="checklistSub">ಕೇಂದ್ರಕ್ಕೆ ಬರುವ ಮುನ್ನ ಯಾವೆಲ್ಲ ಮೂಲ ದಾಖಲೆಗಳು ಮತ್ತು ಜೆರಾಕ್ಸ್ ಪ್ರತಿಗಳು ಬೇಕಾಗುತ್ತವೆ ಎಂಬುದನ್ನು ಪರಿಶೀಲಿಸಿ.</p>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div id="checklistServices" class="lg:col-span-5 bg-stone-50 rounded-2xl border border-stone-200 p-5 space-y-2 max-h-[460px] overflow-y-auto"></div>
+        <div id="checklistPanel" class="lg:col-span-7 bg-white rounded-2xl border border-stone-300 p-6 sm:p-8"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Banking -->
+  <section id="banking" class="py-20 bg-stone-50 border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-12">
+        <p class="text-xs font-bold text-blue-900 mb-2" data-i18n="bankingTag">ಡಿಜಿಟಲ್ ಬ್ಯಾಂಕಿಂಗ್ &amp; ಪ್ರಿಂಟಿಂಗ್</p>
+        <h2 class="text-3xl font-bold text-stone-900 mb-3" data-i18n="bankingHeading">ಬ್ಯಾಂಕ್ ಕ್ಯೂ ಇಲ್ಲದೆ ತಕ್ಷಣ ನಗದು ಡ್ರಾ, ಹಣ ವರ್ಗಾವಣೆ ಮತ್ತು ಬಿಲ್ ಪಾವತಿ</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" id="bankingGrid"></div>
+    </div>
+  </section>
+
+  <!-- About -->
+  <section id="about" class="py-20 bg-white border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="mb-12 rounded-2xl bg-[#0B2239] text-white p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div class="flex items-center gap-4">
+          <img src="logo.png" alt="Dhanya Enterprises" onerror="this.style.display='none'" class="h-16 w-auto bg-white rounded-lg p-1.5" />
+          <div>
+            <div class="text-xs text-amber-300 font-bold mb-1" data-i18n="aboutBadge">ಅಧಿಕೃತ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ</div>
+            <h3 class="text-2xl font-bold">DHANYA ENTERPRISES</h3>
+            <p class="text-xs sm:text-sm text-slate-300" data-i18n="aboutLoc">ಅಧಿಕೃತ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ – 571111</p>
+          </div>
+        </div>
+        <a href="#contact" class="px-5 py-2.5 text-sm font-bold text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-lg" data-i18n="visitBtn">ನಮ್ಮ ಕಚೇರಿಗೆ ಭೇಟಿ ನೀಡಿ</a>
+      </div>
+      <div class="max-w-3xl space-y-4 text-stone-700 leading-relaxed">
+        <h2 class="text-3xl font-bold text-stone-900" data-i18n="aboutTitle">ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ಗುಂಡ್ಲುಪೇಟೆ</h2>
+        <p data-i18n="aboutP1">ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರವು ಗುಂಡ್ಲುಪೇಟೆಯ ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆಯಲ್ಲಿ (ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ) ಸಾರ್ವಜನಿಕರಿಗೆ ಸರ್ಕಾರದ ಎಲ್ಲಾ ಡಿಜಿಟಲ್ ಸೇವೆಗಳನ್ನು ನಿಖರವಾಗಿ ಒದಗಿಸುತ್ತಿದೆ.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contact -->
+  <section id="contact" class="py-20 bg-stone-50 border-b border-stone-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <div class="lg:col-span-5 space-y-5 text-sm">
+        <h2 class="text-3xl font-bold text-stone-900" data-i18n="contactHeading">ನಮ್ಮ ಗುಂಡ್ಲುಪೇಟೆ ಕೇಂದ್ರಕ್ಕೆ ಭೇಟಿ ನೀಡಿ ಅಥವಾ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ</h2>
+        <div>
+          <div class="font-bold text-stone-700" data-i18n="addrLabel">ಕೇಂದ್ರದ ವಿಳಾಸ</div>
+          <p class="text-stone-700 mt-1" data-i18n="centerAddress">ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್, ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ – 571111</p>
+        </div>
+        <div>
+          <div class="font-bold text-stone-700">Phone &amp; WhatsApp</div>
+          <p class="font-mono mt-1"><a href="tel:08229450417" class="underline">08229-450417</a> · <a href="https://wa.me/918971691220" target="_blank" rel="noreferrer" class="text-emerald-700 font-bold">+91 89716 91220</a></p>
+        </div>
+        <div>
+          <div class="font-bold text-stone-700">Email &amp; Website</div>
+          <p class="mt-1"><a href="mailto:dhanyaenterpris@gmail.com" class="text-blue-800 underline">dhanyaenterpris@gmail.com</a> · <a href="https://www.dhanyaenterprises.co.in" target="_blank" rel="noreferrer" class="underline">www.dhanyaenterprises.co.in</a></p>
+        </div>
+        <div>
+          <div class="font-bold text-stone-700" data-i18n="timingsLabel">ಕೇಂದ್ರ ತೆರೆಯುವ ಸಮಯ</div>
+          <p class="text-stone-700 mt-1" data-i18n="centerTimings">ಸೋಮವಾರ – ಶನಿವಾರ: ಬೆಳಗ್ಗೆ 8:30 ರಿಂದ ರಾತ್ರಿ 8:30 | ಭಾನುವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00</p>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-stone-200 p-6 sm:p-8">
+        <form id="contactForm" class="space-y-4">
+          <h3 class="text-lg font-bold text-stone-900 border-b border-stone-200 pb-3" data-i18n="formTitle">ಆನ್‌ಲೈನ್ ಸೇವಾ ಅರ್ಜಿ ಫಾರಂ</h3>
+          <div id="formAlert" class="hidden p-3 rounded-lg text-xs"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <input id="fName" type="text" required placeholder="ನಿಮ್ಮ ಹೆಸರು / Applicant Name *" class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-lg text-sm" />
+            <input id="fPhone" type="tel" required placeholder="ಮೊಬೈಲ್ ನಂಬರ್ / Mobile Number *" class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-lg text-sm font-mono" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <select id="fService" class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-lg text-sm"></select>
+            <input id="fVillage" type="text" placeholder="ಗ್ರಾಮ / ಊರು / Village" class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-lg text-sm" />
+          </div>
+          <textarea id="fNotes" rows="3" placeholder="ಅರ್ಜಿಯ ವಿವರ / Details..." class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-lg text-sm"></textarea>
+          <button type="submit" class="px-6 py-3 text-sm font-bold text-white bg-blue-800 hover:bg-blue-900 rounded-lg cursor-pointer" data-i18n="formSubmit">ವಾಟ್ಸಾಪ್ ಮೂಲಕ ವಿನಂತಿ ಕಳುಹಿಸಿ</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-[#0B2239] text-slate-300 py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <div>&copy; <span id="yr"></span> <span data-i18n="footerRights">ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ. ಎಲ್ಲಾ ಹಕ್ಕುಗಳನ್ನು ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ.</span></div>
+      <div>Gundlupet – 571111 · 08229-450417</div>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById('yr').textContent = new Date().getFullYear();
+    const services = [
+      { id:'caste-income', code:'DE-01', cat:'sevasindhu', catKn:'ಸೇವಾ ಸಿಂಧು & ಕಂದಾಯ', catEn:'Seva Sindhu & Revenue', nameKn:'ಜಾತಿ ಮತ್ತು ಆದಾಯ ಪ್ರಮಾಣ ಪತ್ರ', nameEn:'Caste & Income Certificate (RD Number)', timeKn:'7 ರಿಂದ 15 ದಿನಗಳು', timeEn:'7 to 15 Working Days', docsKn:['ಆಧಾರ್ ಕಾರ್ಡ್','ರೇಷನ್ ಕಾರ್ಡ್','ಶಾಲಾ TC / ಮಾರ್ಕ್ಸ್‌ಕಾರ್ಡ್','ಆಧಾರ್ ಲಿಂಕ್ ಮೊಬೈಲ್'], docsEn:['Applicant Aadhaar Card','Ration Card copy','School TC / Marks Card','Aadhaar linked Mobile'] },
+      { id:'pan', code:'DE-02', cat:'identity', catKn:'ಗುರುತಿನ ಚೀಟಿಗಳು', catEn:'Identity & Cards', nameKn:'ಹೊಸ ಪಾನ್ ಕಾರ್ಡ್ & ತಿದ್ದುಪಡಿ (UTI / NSDL)', nameEn:'New PAN Card & Corrections (UTI / NSDL)', timeKn:'ಇ-ಪಾನ್ 3 ದಿನಗಳು', timeEn:'e-PAN in 3 days', docsKn:['ಆಧಾರ್ ಕಾರ್ಡ್','2 ಫೋಟೋಗಳು','ಆಧಾರ್ ಲಿಂಕ್ ಮೊಬೈಲ್','ಹಳೆಯ ಪಾನ್ (ತಿದ್ದುಪಡಿ ಇದ್ದಲ್ಲಿ)'], docsEn:['Aadhaar Card','2 Passport Photos','Aadhaar linked Mobile','Old PAN Copy (if correction)'] },
+      { id:'ration', code:'DE-03', cat:'ration', catKn:'ಪಡಿತರ ಚೀಟಿ', catEn:'Ration Card', nameKn:'ಪಡಿತರ ಚೀಟಿ (ರೇಷನ್ ಕಾರ್ಡ್) ತಿದ್ದುಪಡಿ & ಹೊಸ ಅರ್ಜಿ', nameEn:'Ration Card Services (New / Member Add / KYC)', timeKn:'3 ರಿಂದ 7 ದಿನಗಳು', timeEn:'3 to 7 Working Days', docsKn:['ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್','ಮಕ್ಕಳ ಜನನ ಪ್ರಮಾಣ ಪತ್ರ','ಒಟಿಪಿ ಮೊಬೈಲ್','ಹಾಲಿ ರೇಷನ್ ಕಾರ್ಡ್'], docsEn:['Family Aadhaar Cards','Child Birth Certificate','OTP Mobile Number','Existing Ration Card'] },
+      { id:'rtc', code:'DE-04', cat:'bhoomi', catKn:'ಭೂಮಿ & ಕೃಷಿ', catEn:'Land & Agriculture', nameKn:'ಭೂಮಿ ಪಹಣಿ / ಆರ್‌ಟಿಸಿ & ಮ್ಯುಟೇಷನ್ ಡೌನ್‌ಲೋಡ್', nameEn:'Bhoomi RTC Pahani & Mutation Extract', timeKn:'5 ನಿಮಿಷಗಳಲ್ಲಿ', timeEn:'Within 5 mins', docsKn:['ಜಿಲ್ಲೆ, ತಾಲೂಕು, ಗ್ರಾಮ','ಸರ್ವೆ / ಹಿಸ್ಸಾ ನಂಬರ್','ಮಾಲೀಕರ ಹೆಸರು'], docsEn:['District, Taluk, Village','Survey & Hissa Number','Owner Name'] },
+      { id:'aeps', code:'DE-05', cat:'banking', catKn:'ಡಿಜಿಟಲ್ ಬ್ಯಾಂಕಿಂಗ್', catEn:'Digital Banking', nameKn:'ಆಧಾರ್ ಎಟಿಎಂ & ಮೈಕ್ರೋ ಎಟಿಎಂ ನಗದು ಡ್ರಾ (AePS)', nameEn:'Aadhaar ATM & Micro-ATM Cash Withdrawal', timeKn:'ತಕ್ಷಣದ ನಗದು', timeEn:'Instant Cash', docsKn:['ಆಧಾರ್ ಸಂಖ್ಯೆ','ಬೆರಳಚ್ಚು ಸ್ಕ್ಯಾನ್','ಎಟಿಎಂ ಕಾರ್ಡ್'], docsEn:['Aadhaar Number','Fingerprint Scan','ATM Card'] },
+      { id:'guarantee', code:'DE-06', cat:'guarantee', catKn:'ಗ್ಯಾರಂಟಿ ಯೋಜನೆಗಳು', catEn:'Guarantee Schemes', nameKn:'ಗೃಹಲಕ್ಷ್ಮಿ, ಗೃಹಜ್ಯೋತಿ & ಅನ್ನಭಾಗ್ಯ ಸೇವೆಗಳು', nameEn:'Karnataka Guarantee Schemes (Gruha Lakshmi / Jyothi)', timeKn:'24 ಗಂಟೆಗಳಲ್ಲಿ', timeEn:'24 to 48 Hours', docsKn:['ಯಜಮಾನಿ ಆಧಾರ್ ಕಾರ್ಡ್','ರೇಷನ್ ಕಾರ್ಡ್','ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್','ವಿದ್ಯುತ್ RR ನಂಬರ್'], docsEn:['Head of Household Aadhaar','Ration Card','Bank Passbook','Electricity RR Number'] },
+      { id:'ssp', code:'DE-07', cat:'student', catKn:'ವಿದ್ಯಾರ್ಥಿ ಸೇವೆಗಳು', catEn:'Student Services', nameKn:'ಎಸ್‌ಎಸ್‌ಪಿ ವಿದ್ಯಾರ್ಥಿವೇತನ & ಇ-ದೃಢೀಕರಣ (SSP)', nameEn:'SSP Post-Matric & Pre-Matric Scholarship', timeKn:'ಅಂದೇ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ', timeEn:'Same Day Filing', docsKn:['ವಿದ್ಯಾರ್ಥಿ & ಪೋಷಕರ ಆಧಾರ್','ಜಾತಿ/ಆದಾಯ RD ನಂಬರ್','ಶಾಲಾ/ಕಾಲೇಜು ಶುಲ್ಕ ರಸೀದಿ','ಅಂಕಪಟ್ಟಿ & ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್'], docsEn:['Student & Parent Aadhaar','Caste/Income RD Number','Fee Receipt','Marks Card & Passbook'] },
+      { id:'voter', code:'DE-08', cat:'identity', catKn:'ಗುರುತಿನ ಚೀಟಿಗಳು', catEn:'Identity & Cards', nameKn:'ಹೊಸ ವೋಟರ್ ಐಡಿ & ತಿದ್ದುಪಡಿ (Form 6 / 8)', nameEn:'Voter ID Card (Form 6, Form 8 & PVC)', timeKn:'15–30 ದಿನಗಳು', timeEn:'15–30 Days', docsKn:['ಆಧಾರ್ ಕಾರ್ಡ್ (18+ ವರ್ಷ)','1 ಫೋಟೋ','ಕುಟುಂಬದ EPIC ನಂಬರ್','ಮೊಬೈಲ್ ನಂಬರ್'], docsEn:['Aadhaar Card (18+ yrs)','1 Photo','Family EPIC Number','Mobile Number'] },
+      { id:'pmkisan', code:'DE-09', cat:'bhoomi', catKn:'ಭೂಮಿ & ಕೃಷಿ', catEn:'Land & Agriculture', nameKn:'ಪಿಎಂ ಕಿಸಾನ್ & ಬೆಳೆ ವಿಮೆ (Fasal Bima)', nameEn:'PM-Kisan Samman Nidhi & Crop Insurance', timeKn:'ತಕ್ಷಣವೇ ಇ-ಕೆವೈಸಿ', timeEn:'Instant e-KYC', docsKn:['ರೈತರ ಆಧಾರ್','ಪಹಣಿ RTC','ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್','ಮೊಬೈಲ್ ನಂಬರ್'], docsEn:['Farmer Aadhaar','RTC Pahani','Bank Passbook','Mobile Number'] },
+      { id:'jobs', code:'DE-10', cat:'student', catKn:'ವಿದ್ಯಾರ್ಥಿ ಸೇವೆಗಳು', catEn:'Student & Career', nameKn:'ಸರ್ಕಾರಿ ಉದ್ಯೋಗ & ಪರೀಕ್ಷಾ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ', nameEn:'Online Job Application (KPSC, Police, FDA, SSC)', timeKn:'ಅಂದೇ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ', timeEn:'Same-Day Submission', docsKn:['SSLC / PUC / ಪದವಿ ಅಂಕಪಟ್ಟಿ','ಆಧಾರ್ ಕಾರ್ಡ್','ಜಾತಿ-ಆದಾಯ RD ನಂಬರ್','ಫೋಟೋ & ಸಹಿ'], docsEn:['SSLC/PUC/Degree Marks Cards','Aadhaar Card','Caste/Income RD Number','Photo & Signature'] },
+      { id:'dl', code:'DE-11', cat:'identity', catKn:'ಗುರುತಿನ ಚೀಟಿಗಳು', catEn:'Identity & Cards', nameKn:'ಲರ್ನಿಂಗ್ ಲೈಸೆನ್ಸ್ (LL) & ಚಾಲನಾ ಪರವಾನಗಿ', nameEn:'Driving License (Learners LL & DL)', timeKn:'ಸ್ಲಾಟ್ ಬುಕಿಂಗ್', timeEn:'Online LL & RTO Slot', docsKn:['ಆಧಾರ್ ಕಾರ್ಡ್','SSLC ಅಂಕಪಟ್ಟಿ','ಬ್ಲಡ್ ಗ್ರೂಪ್','ಫೋಟೋ & ಮೊಬೈಲ್'], docsEn:['Aadhaar Card','SSLC Marks Card','Blood Group','Photo & Mobile'] },
+      { id:'bills', code:'DE-12', cat:'banking', catKn:'ಡಿಜಿಟಲ್ ಬ್ಯಾಂಕಿಂಗ್', catEn:'Digital Banking', nameKn:'ವಿದ್ಯುತ್, ನೀರು, ಮೊಬೈಲ್ & ಡಿಟಿಎಚ್ ಬಿಲ್ (BBPS)', nameEn:'Electricity, Water & Utility Bill Payments (BBPS)', timeKn:'ತಕ್ಷಣದ ರಸೀದಿ', timeEn:'Instant Receipt', docsKn:['ವಿದ್ಯುತ್ ಬಿಲ್ RR ನಂಬರ್','ಮೊಬೈಲ್ / DTH ನಂಬರ್'], docsEn:['Electricity RR Number','Mobile / DTH Number'] }
+    ];
+
+    const i18n = {
+      kn: { brandName:'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್', navServices:'ಸೇವೆಗಳು', navChecklist:'ದಾಖಲೆಗಳು', navBanking:'ಬ್ಯಾಂಕಿಂಗ್', navAbout:'ಕೇಂದ್ರ', navContact:'ಸಂಪರ್ಕ', primaryCta:'ಸೇವೆಗೆ ವಿನಂತಿಸಿ', heroKicker:'ಅಧಿಕೃತ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಮತ್ತು ನಾಗರಿಕ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ', heroSubTag:'ಸರ್ಕಾರಿ ಹಾಗೂ ನಾಗರಿಕ ಇ-ಆಡಳಿತ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ', heroTitle:'ಎಲ್ಲಾ ಅಧಿಕೃತ ಸರ್ಕಾರಿ ಹಾಗೂ ಆನ್‌ಲೈನ್ ನಾಗರಿಕ ಸೇವೆಗಳು ಒಂದೇ ಸೂರಿನಡಿ', heroSubtitle:'ಸೇವಾ ಸಿಂಧು ಪ್ರಮಾಣ ಪತ್ರಗಳು, ಆಧಾರ್ & ಪಾನ್ ಕಾರ್ಡ್, ರೇಷನ್ ಕಾರ್ಡ್ ತಿದ್ದುಪಡಿ, ಭೂಮಿ ಪಹಣಿ ಆರ್‌ಟಿಸಿ, ಬ್ಯಾಂಕಿಂಗ್ ನಗದು ಡ್ರಾ (AePS), ವಿದ್ಯಾರ್ಥಿವೇತನ ಮತ್ತು ಗ್ಯಾರಂಟಿ ಯೋಜನೆಗಳ ವಿಶ್ವಾಸಾರ್ಹ ಸೇವೆ.', heroAction1:'120+ ಸೇವೆಗಳನ್ನು ನೋಡಿ', heroAction2:'ಅಗತ್ಯ ದಾಖಲೆಗಳ ಪಟ್ಟಿ', heroAction3:'ವಾಟ್ಸಾಪ್ ಸಹಾಯ', officeLabel:'ನಮ್ಮ ಕಚೇರಿ · ಗುಂಡ್ಲುಪೇಟೆ', kpi1:'45,000+ ನಾಗರಿಕರು', kpi1Sub:'ಅಧಿಕೃತ ಸ್ವೀಕೃತಿ ರಸೀದಿ ಸೇವೆ', kpi2:'120+ ಸೇವೆಗಳು', kpi2Sub:'ಕೇಂದ್ರ & ರಾಜ್ಯ ಸರ್ಕಾರದ ಪೋರ್ಟಲ್‌ಗಳು', kpi3:'100% ಸುರಕ್ಷಿತ AePS', kpi3Sub:'ಬೆರಳಚ್ಚು ಮೂಲಕ ನಗದು ವಿತ್‌ಡ್ರಾ', kpi4:'ಅಂದೇ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ', kpi4Sub:'ಕಂಪ್ಯೂಟರೀಕೃತ ಸ್ವೀಕೃತಿ ರಸೀದಿ', servicesTag:'ಅಧಿಕೃತ ಸೇವೆಗಳ ಪಟ್ಟಿ · ಸೇವಾ ಸಿಂಧು & ಸಿಎಸ್‌ಸಿ ಕೇಂದ್ರ', servicesHeading:'ಪ್ರಮುಖ ಸರ್ಕಾರಿ ಹಾಗೂ ಡಿಜಿಟಲ್ ನಾಗರಿಕ ಸೇವೆಗಳು', servicesSub:'ನಾಡಕಚೇರಿ, ಸೇವಾ ಸಿಂಧು, ಆಹಾರ ಇಲಾಖೆ, ಯುಐಡಿಎಐ ಮತ್ತು ಪರಿವಾಹನ ಪೋರ್ಟಲ್‌ಗಳ ಎಲ್ಲಾ ಸೇವೆಗಳನ್ನು ನಿಖರವಾಗಿ ಮಾಡಿಕೊಡಲಾಗುವುದು.', checklistHeading:'ಅಗತ್ಯ ದಾಖಲೆಗಳ ಪರಿಶೀಲನಾ ಚೆಕ್‌ಲಿಸ್ಟ್', checklistSub:'ಕೇಂದ್ರಕ್ಕೆ ಬರುವ ಮುನ್ನ ಯಾವೆಲ್ಲ ಮೂಲ ದಾಖಲೆಗಳು ಮತ್ತು ಜೆರಾಕ್ಸ್ ಪ್ರತಿಗಳು ಬೇಕಾಗುತ್ತವೆ ಎಂಬುದನ್ನು ಪರಿಶೀಲಿಸಿ.', bankingTag:'ಡಿಜಿಟಲ್ ಬ್ಯಾಂಕಿಂಗ್ & ಪ್ರಿಂಟಿಂಗ್', bankingHeading:'ಬ್ಯಾಂಕ್ ಕ್ಯೂ ಇಲ್ಲದೆ ತಕ್ಷಣ ನಗದು ಡ್ರಾ, ಹಣ ವರ್ಗಾವಣೆ ಮತ್ತು ಬಿಲ್ ಪಾವತಿ', aboutBadge:'ಅಧಿಕೃತ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ', aboutLoc:'ಅಧಿಕೃತ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ · ಗುಂಡ್ಲುಪೇಟೆ – 571111', visitBtn:'ನಮ್ಮ ಕಚೇರಿಗೆ ಭೇಟಿ ನೀಡಿ', aboutTitle:'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ಗುಂಡ್ಲುಪೇಟೆ', aboutP1:'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರವು ಗುಂಡ್ಲುಪೇಟೆಯ ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆಯಲ್ಲಿ (ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ) ಸಾರ್ವಜನಿಕರಿಗೆ ಸರ್ಕಾರದ ಎಲ್ಲಾ ಡಿಜಿಟಲ್ ಸೇವೆಗಳನ್ನು ನಿಖರವಾಗಿ ಒದಗಿಸುತ್ತಿದೆ.', contactHeading:'ನಮ್ಮ ಗುಂಡ್ಲುಪೇಟೆ ಕೇಂದ್ರಕ್ಕೆ ಭೇಟಿ ನೀಡಿ ಅಥವಾ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ', addrLabel:'ಕೇಂದ್ರದ ವಿಳಾಸ', centerAddress:'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್, ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ – 571111', timingsLabel:'ಕೇಂದ್ರ ತೆರೆಯುವ ಸಮಯ', centerTimings:'ಸೋಮವಾರ – ಶನಿವಾರ: ಬೆಳಗ್ಗೆ 8:30 ರಿಂದ ರಾತ್ರಿ 8:30 | ಭಾನುವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00', formTitle:'ಆನ್‌ಲೈನ್ ಸೇವಾ ಅರ್ಜಿ ಫಾರಂ', formSubmit:'ವಾಟ್ಸಾಪ್ ಮೂಲಕ ವಿನಂತಿ ಕಳುಹಿಸಿ', footerRights:'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಸಿಎಸ್‌ಸಿ ಡಿಜಿಟಲ್ ಸೇವಾ ಕೇಂದ್ರ. ಎಲ್ಲಾ ಹಕ್ಕುಗಳನ್ನು ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ.' },
+      en: { brandName:'Dhanya Enterprises', navServices:'Services', navChecklist:'Checklist', navBanking:'Banking', navAbout:'About', navContact:'Contact', primaryCta:'Request Service', heroKicker:'Authorized CSC Digital Seva & Citizen Service Center · Gundlupet', heroSubTag:'Citizen e-Governance & Digital Facilitation · Gundlupet', heroTitle:'Official Government & Digital Citizen Services Under One Roof', heroSubtitle:'Fast, accurate citizen facilitation for Seva Sindhu certificates, Aadhaar & PAN services, Ration Card, Bhoomi Pahani RTC, Biometric AePS Banking, Scholarships, and Karnataka Guarantee schemes.', heroAction1:'Explore 120+ Services', heroAction2:'Document Checklist', heroAction3:'WhatsApp Desk', officeLabel:'Dhanya Enterprises · Gundlupet', kpi1:'45,000+ Citizens', kpi1Sub:'Served with Official Receipts', kpi2:'120+ Portals', kpi2Sub:'Central & State Govt Services', kpi3:'100% Secure AePS', kpi3Sub:'Biometric Cash & Banking', kpi4:'Same-Day Filing', kpi4Sub:'Verified Tracking Slips', servicesTag:'Official Citizen Directory · Seva Sindhu & CSC', servicesHeading:'Authorized Government & Online Citizen Services', servicesSub:'Every application is filed with dual verification, official government tracking receipts, and complete document guidance.', checklistHeading:'Official Document Verification Checklist', checklistSub:'Select any service below to confirm the mandatory original documents required before visiting our Gundlupet desk.', bankingTag:'Digital Banking & Counter Facilities', bankingHeading:'Biometric Banking, Instant Cash Withdrawal & Smart Card Printing', aboutBadge:'Authorized Digital Seva Desk', aboutLoc:'Authorized CSC Digital Seva Center · Gundlupet – 571111', visitBtn:'Visit Our Office', aboutTitle:'About Dhanya Enterprises · Gundlupet', aboutP1:'Dhanya Enterprises Digital Seva Center, located on Ooty–Mysore Main Road opposite KSRTC Bus Stand in Gundlupet, serves citizens, farmers, senior citizens, and students with dependable e-governance facilitation.', contactHeading:'Visit Our Gundlupet Desk or Request Service', addrLabel:'CSC Center Location', centerAddress:'Dhanya Enterprises, Ooty–Mysore Main Road, KSRTC Bus Stand Opp, Nearby Ramaswamy Clinic, Gundlupet – 571111', timingsLabel:'Center Working Hours', centerTimings:'Monday – Saturday: 8:30 AM – 8:30 PM | Sunday: 9:00 AM – 2:00 PM', formTitle:'Online Citizen Service Application Form', formSubmit:'Send Request via WhatsApp', footerRights:'Dhanya Enterprises CSC Center & Online Services. All rights reserved.' }
+    };
+
+    let lang = 'kn', activeCat = 'all', activeChecklistId = services[0].id;
+    const cats = [
+      { id:'all', kn:'ಎಲ್ಲಾ ಸೇವೆಗಳು', en:'All Services' },
+      { id:'sevasindhu', kn:'ಸೇವಾ ಸಿಂಧು', en:'Seva Sindhu' },
+      { id:'identity', kn:'ಆಧಾರ್, ಪಾನ್ & ಕಾರ್ಡ್ಸ್', en:'Identity & Cards' },
+      { id:'ration', kn:'ಪಡಿತರ ಚೀಟಿ', en:'Ration Card' },
+      { id:'bhoomi', kn:'ಭೂಮಿ ಪಹಣಿ & ಕೃಷಿ', en:'Bhoomi & Agri' },
+      { id:'banking', kn:'ಬ್ಯಾಂಕಿಂಗ್ & ಬಿಲ್', en:'Banking & Bills' },
+      { id:'guarantee', kn:'ಗ್ಯಾರಂಟಿ ಯೋಜನೆಗಳು', en:'Guarantees' },
+      { id:'student', kn:'ವಿದ್ಯಾರ್ಥಿ & ಉದ್ಯೋಗ', en:'Student & Jobs' }
+    ];
+
+    function render() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (i18n[lang][k]) el.textContent = i18n[lang][k];
+      });
+      document.getElementById('langToggleBtn').textContent = lang === 'kn' ? 'Switch to English' : 'ಕನ್ನಡದಲ್ಲಿ ನೋಡಿ';
+
+      document.getElementById('categoryTabs').innerHTML = cats.map(c =>
+        `<button onclick="activeCat='${c.id}';render()" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${activeCat===c.id?'bg-[#0B2239] text-white':'text-stone-600 hover:bg-stone-50'}">${lang==='kn'?c.kn:c.en}</button>`
+      ).join('');
+
+      const q = document.getElementById('serviceSearch').value.toLowerCase().trim();
+      const list = services.filter(s => (activeCat==='all'||s.cat===activeCat) && (!q || s.nameKn.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q)));
+
+      document.getElementById('servicesGrid').innerHTML = list.map(s => {
+        const name = lang==='kn'?s.nameKn:s.nameEn;
+        const docs = lang==='kn'?s.docsKn:s.docsEn;
+        const wa = `https://wa.me/918971691220?text=${encodeURIComponent(name)}`;
+        return `<article class="bg-white rounded-xl border border-stone-200 p-6 flex flex-col justify-between">
+          <div>
+            <div class="text-xs text-stone-500 mb-2 font-medium"><span class="font-mono font-semibold text-slate-700">${s.code}</span> · <span class="text-blue-900 font-semibold">${lang==='kn'?s.catKn:s.catEn}</span></div>
+            <h3 class="text-lg font-bold text-stone-900 mb-3">${name}</h3>
+            <div class="bg-stone-50 rounded-lg p-3 border border-stone-200 mb-4 text-xs flex justify-between">
+              <span class="text-stone-500">${lang==='kn'?'ಸಲ್ಲಿಕೆ ಸಮಯ:':'Processing:'}</span>
+              <span class="font-semibold text-stone-800">${lang==='kn'?s.timeKn:s.timeEn}</span>
+            </div>
+            <ul class="space-y-1 text-xs text-stone-600 mb-5">${docs.map(d=>`<li>• ${d}</li>`).join('')}</ul>
+          </div>
+          <div class="pt-4 border-t border-stone-100 grid grid-cols-2 gap-2.5">
+            <button onclick="activeChecklistId='${s.id}';document.getElementById('checklist').scrollIntoView();render()" class="px-3 py-2 text-xs font-semibold bg-stone-100 hover:bg-stone-200 rounded-lg cursor-pointer">${lang==='kn'?'ದಾಖಲೆಗಳ ಪಟ್ಟಿ':'Checklist'}</button>
+            <a href="${wa}" target="_blank" rel="noreferrer" class="px-3 py-2 text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg text-center">${lang==='kn'?'ಅರ್ಜಿ ಸಲ್ಲಿಸಿ':'Apply'}</a>
+          </div>
+        </article>`;
+      }).join('');
+
+      document.getElementById('checklistServices').innerHTML = services.map(s =>
+        `<button onclick="activeChecklistId='${s.id}';render()" class="w-full text-left p-3.5 rounded-xl border text-xs font-semibold cursor-pointer ${activeChecklistId===s.id?'bg-[#0B2239] text-white border-[#0B2239]':'bg-white text-stone-800 border-stone-200'}">${lang==='kn'?s.nameKn:s.nameEn}</button>`
+      ).join('');
+
+      const activeS = services.find(s => s.id === activeChecklistId) || services[0];
+      const activeDocs = lang==='kn'?activeS.docsKn:activeS.docsEn;
+      document.getElementById('checklistPanel').innerHTML = `
+        <h3 class="text-xl font-bold text-stone-900 pb-4 border-b border-stone-200 mb-5">${lang==='kn'?activeS.nameKn:activeS.nameEn}</h3>
+        <div class="space-y-2.5 mb-6">${activeDocs.map((d,i)=>`<label class="flex items-center gap-3 p-3.5 rounded-xl border border-stone-200 bg-stone-50 cursor-pointer text-sm font-medium"><input type="checkbox" class="w-4 h-4 accent-blue-800" /><span>0${i+1}. ${d}</span></label>`).join('')}</div>
+        <a href="https://wa.me/918971691220?text=${encodeURIComponent(lang==='kn'?activeS.nameKn:activeS.nameEn)}" target="_blank" rel="noreferrer" class="inline-block px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg">${lang==='kn'?'ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಕಳುಹಿಸಿ':'Send on WhatsApp'}</a>`;
+
+      const bankItems = [
+        { num:'01', kn:'ಆಧಾರ್ ಬೆರಳಚ್ಚು ನಗದು ಡ್ರಾ (AePS)', en:'Aadhaar Biometric Cash (AePS)' },
+        { num:'02', kn:'ತಕ್ಷಣದ ಹಣ ವರ್ಗಾವಣೆ (DMT)', en:'Instant Money Transfer (DMT)' },
+        { num:'03', kn:'ವಿದ್ಯುತ್, ನೀರು & ಫಾಸ್ಟ್ಯಾಗ್ ಬಿಲ್ (BBPS)', en:'Power, Water & FASTag Bills' },
+        { num:'04', kn:'ಪಿವಿಸಿ ಸ್ಮಾರ್ಟ್ ಕಾರ್ಡ್ & ಕಲರ್ ಜೆರಾಕ್ಸ್', en:'PVC Card Print & Color Xerox' }
+      ];
+      document.getElementById('bankingGrid').innerHTML = bankItems.map(b =>
+        `<div class="p-6 rounded-xl bg-white border border-stone-200"><div class="text-xl font-bold font-mono text-blue-900 mb-3">${b.num}</div><h3 class="text-base font-bold text-stone-900">${lang==='kn'?b.kn:b.en}</h3></div>`
+      ).join('');
+
+      document.getElementById('fService').innerHTML = services.map(s => `<option>${lang==='kn'?s.nameKn:s.nameEn}</option>`).join('');
+    }
+
+    document.getElementById('langToggleBtn').onclick = () => { lang = lang === 'kn' ? 'en' : 'kn'; render(); };
+    document.getElementById('serviceSearch').oninput = render;
+    document.getElementById('contactForm').onsubmit = e => {
+      e.preventDefault();
+      const name = document.getElementById('fName').value.trim();
+      const phone = document.getElementById('fPhone').value.trim();
+      const srv = document.getElementById('fService').value;
+      const vil = document.getElementById('fVillage').value.trim();
+      const notes = document.getElementById('fNotes').value.trim();
+      if (!name || phone.replace(/\D/g,'').length < 10) return;
+      const msg = `Dhanya Enterprises Service Request:%0AName: ${encodeURIComponent(name)}%0APhone: ${encodeURIComponent(phone)}%0AService: ${encodeURIComponent(srv)}%0AVillage: ${encodeURIComponent(vil)}%0ANotes: ${encodeURIComponent(notes)}`;
+      window.open(`https://wa.me/918971691220?text=${msg}`, '_blank');
+    };
+    render();
+  </script>
+</body>
+</html>

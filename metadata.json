@@ -1,0 +1,6 @@
+{
+  "name": "Dhanya Enterprises - Samanya Seva Kendra",
+  "description": "ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಸಾಮಾನ್ಯ ಸೇವಾ ಕೇಂದ್ರ ಗುಂಡ್ಲುಪೇಟೆ - ಸೇವಾ ಸಿಂಧು, ಆಧಾರ್, ಪಾನ್ ಕಾರ್ಡ್, ಪಡಿತರ ಚೀಟಿ, ಭೂಮಿ ಪಹಣಿ ಆರ್‌ಟಿಸಿ ಮತ್ತು ಬ್ಯಾಂಕಿಂಗ್ ಸೇವೆಗಳು.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
