@@ -14,6 +14,7 @@ import {
   FileText,
   Fingerprint,
   FolderOpen,
+  GraduationCap,
   HardHat,
   HeartHandshake,
   HeartPulse,
@@ -75,6 +76,8 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <Files {...props} />;
     case 'all-online':
       return <Laptop {...props} />;
+    case 'ssp-mobile':
+      return <GraduationCap {...props} />;
     case 'caste-income-res':
       return <FileText {...props} />;
     case 'marriage':

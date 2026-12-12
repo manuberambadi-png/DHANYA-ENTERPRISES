@@ -4,6 +4,7 @@ import { BankingSection } from './components/BankingSection';
 import { ContactSection } from './components/ContactSection';
 import { DocumentBatchViewer } from './components/DocumentBatchViewer';
 import { DocumentChecklist } from './components/DocumentChecklist';
+import { FeaturedNoticesSection } from './components/FeaturedNoticesSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -133,6 +134,10 @@ export default function App() {
         ) : (
           <>
             <HeroSection lang={lang} onToggleLang={setLang} />
+            <FeaturedNoticesSection
+              lang={lang}
+              onRequestService={handleRequestService}
+            />
             <ServicesDirectory
               lang={lang}
               searchQuery={searchQuery}

@@ -1,0 +1,363 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Share2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  COPY,
+  FEATURED_NOTICES,
+  FeaturedNoticeItem,
+  Language,
+  WHATSAPP_NUMBER,
+} from '../data/servicesData';
+import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
+import { WhatsAppIcon } from './SocialLinks';
+
+interface FeaturedNoticesSectionProps {
+  lang: Language;
+  onRequestService: (serviceId: string) => void;
+}
+
+export function FeaturedNoticesSection({
+  lang,
+  onRequestService,
+}: FeaturedNoticesSectionProps) {
+  const t = COPY[lang];
+  const shouldReduceMotion = useReducedMotion();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [zoomedPoster, setZoomedPoster] = useState<FeaturedNoticeItem | null>(null);
+
+  // Re-check expiry every minute so expired date-bound notices disappear automatically
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeNotices = FEATURED_NOTICES.filter((item) => {
+    if (!item.expiresAt) return true;
+    const expiryMs = new Date(item.expiresAt).getTime();
+    return Number.isNaN(expiryMs) || nowMs <= expiryMs;
+  });
+
+  useEffect(() => {
+    if (activeIndex >= activeNotices.length) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, activeNotices.length]);
+
+  // Automatic flash rotation across active posters
+  useEffect(() => {
+    if (shouldReduceMotion || isPaused || zoomedPoster || activeNotices.length <= 1) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % activeNotices.length);
+    }, 5500);
+    return () => window.clearInterval(interval);
+  }, [shouldReduceMotion, isPaused, zoomedPoster, activeNotices.length]);
+
+  useEffect(() => {
+    if (!zoomedPoster) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomedPoster(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomedPoster]);
+
+  if (activeNotices.length === 0) return null;
+
+  const current = activeNotices[activeIndex] || activeNotices[0];
+  const currentTitle = lang === 'kn' ? current.titleKn : current.titleEn;
+  const currentDesc = lang === 'kn' ? current.descKn : current.descEn;
+  const currentHighlights = lang === 'kn' ? current.highlightsKn : current.highlightsEn;
+  const currentLastDate = lang === 'kn' ? current.lastDateKn : current.lastDateEn;
+
+  const goPrev = () =>
+    setActiveIndex((prev) => (prev - 1 + activeNotices.length) % activeNotices.length);
+  const goNext = () =>
+    setActiveIndex((prev) => (prev + 1) % activeNotices.length);
+
+  const handleShareNotice = async (item: FeaturedNoticeItem) => {
+    const title = lang === 'kn' ? item.titleKn : item.titleEn;
+    const text = `${title}\n${lang === 'kn' ? item.descKn : item.descEn}\nhttps://www.dhanyaenterprises.co.in`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title,
+          text,
+          url: 'https://www.dhanyaenterprises.co.in',
+        });
+        return;
+      } catch {
+        // fallback to WhatsApp share
+      }
+    }
+    window.location.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
+
+  return (
+    <section
+      id="notices"
+      className="py-16 sm:py-20 bg-white border-b border-slate-200"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div className="max-w-3xl">
+            <p className="text-xs font-bold text-blue-900 mb-2">{t.noticesTag}</p>
+            <h2 className="text-3xl font-bold text-slate-900 mb-2 [text-wrap:balance]">
+              {t.noticesHeading}
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              {t.noticesSub}
+            </p>
+          </div>
+
+          {activeNotices.length > 1 && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={goPrev}
+                aria-label={lang === 'kn' ? 'ಹಿಂದಿನ ಪೋಸ್ಟರ್' : 'Previous poster'}
+                className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="font-mono text-xs font-semibold text-slate-700 px-2 tabular-nums">
+                {activeIndex + 1} / {activeNotices.length}
+              </span>
+              <button
+                type="button"
+                onClick={goNext}
+                aria-label={lang === 'kn' ? 'ಮುಂದಿನ ಪೋಸ್ಟರ್' : 'Next poster'}
+                className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Flashing Active Poster Showcase */}
+        <div className="rounded-2xl border border-slate-200 bg-[#F3F6FA] p-4 sm:p-6 lg:p-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Left: Flashing Image Frame */}
+            <div className="lg:col-span-7">
+              <div className="relative rounded-xl overflow-hidden bg-white border border-slate-200">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={current.id}
+                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.985 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.99 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setZoomedPoster(current)}
+                      className="group relative w-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-800"
+                    >
+                      {current.posterVariant === 'ration-ekyc' ? (
+                        <RationEkycOfficialPoster />
+                      ) : (
+                        <img
+                          src={current.imageSrc}
+                          alt={currentTitle}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-[340px] sm:h-[460px] object-contain mx-auto bg-white"
+                        />
+                      )}
+                      <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{t.noticeZoomHint}</span>
+                      </span>
+                    </button>
+
+                    {/* Specular flash sweep on poster entrance */}
+                    {!shouldReduceMotion && (
+                      <motion.div
+                        aria-hidden="true"
+                        initial={{ x: '-120%', opacity: 0 }}
+                        animate={{ x: '220%', opacity: [0, 0.55, 0] }}
+                        transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+                        className="pointer-events-none absolute inset-y-0 w-24 -skew-x-20 bg-gradient-to-r from-transparent via-white/65 to-transparent"
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Right: Official Notice Details & Actions */}
+            <div className="lg:col-span-5 flex flex-col justify-between gap-5">
+              <div>
+                {currentLastDate && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-900 mb-3 tabular-nums">
+                    <Calendar className="w-3.5 h-3.5 text-red-700 shrink-0" aria-hidden="true" />
+                    <span>{currentLastDate}</span>
+                  </div>
+                )}
+
+                <h3 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug mb-3">
+                  {currentTitle}
+                </h3>
+
+                <p className="text-sm text-slate-700 leading-relaxed mb-4">
+                  {currentDesc}
+                </p>
+
+                <ul className="space-y-2 text-xs sm:text-sm text-slate-700 bg-white rounded-xl border border-slate-200 p-4">
+                  {currentHighlights.map((point) => (
+                    <li key={point} className="flex items-start gap-2">
+                      <span className="text-blue-900 font-bold select-none" aria-hidden="true">
+                        •
+                      </span>
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => onRequestService(current.serviceId)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Upload className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.noticeApplyBtn}</span>
+                </button>
+                <a
+                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                    current.waText
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap transition-colors"
+                >
+                  <WhatsAppIcon className="w-4 h-4" />
+                  <span>{t.noticeWaBtn} · 8971691220</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleShareNotice(current)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Share2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{t.noticeShareBtn}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Selector Strip Across Active Posters */}
+          {activeNotices.length > 1 && (
+            <div
+              className={`mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 gap-3 ${
+                activeNotices.length >= 4
+                  ? 'sm:grid-cols-2 lg:grid-cols-4'
+                  : activeNotices.length === 3
+                    ? 'sm:grid-cols-3'
+                    : 'sm:grid-cols-2'
+              }`}
+            >
+              {activeNotices.map((item, idx) => {
+                const active = idx === activeIndex;
+                const title = lang === 'kn' ? item.titleKn : item.titleEn;
+                const dateLabel = lang === 'kn' ? item.lastDateKn : item.lastDateEn;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-blue-800/40'
+                    }`}
+                  >
+                    {item.posterVariant === 'ration-ekyc' ? (
+                      <RationEkycOfficialPoster compact />
+                    ) : (
+                      <img
+                        src={item.imageSrc}
+                        alt={title}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-white"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      {dateLabel && (
+                        <div
+                          className={`text-[10px] font-bold truncate ${
+                            active ? 'text-amber-300' : 'text-red-700'
+                          }`}
+                        >
+                          {dateLabel}
+                        </div>
+                      )}
+                      <div className="text-xs font-bold line-clamp-2 leading-snug">
+                        {title}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Full-size poster lightbox */}
+      {zoomedPoster && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+          onClick={() => setZoomedPoster(null)}
+          className="fixed inset-0 z-50 bg-[#0A1E3D]/90 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden border border-slate-200 p-3 sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 mb-3">
+              <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                {lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setZoomedPoster(null)}
+                aria-label="Close"
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {zoomedPoster.posterVariant === 'ration-ekyc' ? (
+              <RationEkycOfficialPoster zoomed />
+            ) : (
+              <img
+                src={zoomedPoster.imageSrc}
+                alt={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+                referrerPolicy="no-referrer"
+                className="w-full max-h-[80vh] object-contain mx-auto"
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

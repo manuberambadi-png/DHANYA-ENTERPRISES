@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import {
   COPY,
+  LANDLINE_DISPLAY,
+  LANDLINE_TEL,
   Language,
   MOBILE_DISPLAY,
   MOBILE_TEL,
@@ -361,26 +363,65 @@ export function ContactSection({
             <p className="text-slate-700 mt-1 leading-relaxed">{t.centerAddress}</p>
           </div>
           <div>
-            <div className="font-bold text-slate-700">{t.phoneLabel}</div>
-            <div className="font-mono mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 tabular-nums">
+            <div className="font-bold text-slate-800 mb-2">{t.phoneLabel}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <a
                 href={`tel:${MOBILE_TEL}`}
-                className="inline-flex items-center gap-1.5 text-slate-900 font-bold underline hover:text-blue-900"
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:border-blue-800 transition-colors"
               >
-                <Phone className="w-4 h-4 text-blue-900" aria-hidden="true" />
-                <span>{MOBILE_DISPLAY}</span>
+                <div className="w-9 h-9 rounded-lg bg-[#F3F6FA] border border-slate-200 flex items-center justify-center text-blue-900 shrink-0">
+                  <Phone className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    {t.callMobileLabel}
+                  </div>
+                  <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {MOBILE_DISPLAY}
+                  </div>
+                </div>
               </a>
+
+              <a
+                href={`tel:${LANDLINE_TEL}`}
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:border-blue-800 transition-colors"
+              >
+                <div className="w-9 h-9 rounded-lg bg-[#F3F6FA] border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
+                  <Phone className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    {t.callOfficeLabel}
+                  </div>
+                  <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    {LANDLINE_DISPLAY}
+                  </div>
+                </div>
+              </a>
+
               <a
                 href={`https://wa.me/${WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-emerald-800 font-bold hover:underline"
+                className="sm:col-span-2 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white transition-colors"
               >
-                <WhatsAppIcon className="w-4 h-4 text-emerald-700" />
-                <span>WhatsApp · {MOBILE_DISPLAY}</span>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                    <WhatsAppIcon className="w-5 h-5 text-white" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-100">
+                      {t.officialWaLabel}
+                    </div>
+                    <div className="font-mono text-sm font-bold text-white tabular-nums">
+                      WhatsApp · {MOBILE_DISPLAY}
+                    </div>
+                  </div>
+                </div>
+                <ExternalLink className="w-4 h-4 text-emerald-100 shrink-0" aria-hidden="true" />
               </a>
             </div>
-            <p className="text-xs text-slate-600 mt-1.5">{t.deskWhatsAppNote}</p>
+            <p className="text-xs text-slate-600 mt-2">{t.deskWhatsAppNote}</p>
           </div>
           <div>
             <div className="font-bold text-slate-700">{t.emailLabel}</div>

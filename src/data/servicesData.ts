@@ -44,6 +44,8 @@ export interface BankingFacility {
 export const WHATSAPP_NUMBER = '918971691220';
 export const MOBILE_DISPLAY = '8971691220';
 export const MOBILE_TEL = '8971691220';
+export const LANDLINE_DISPLAY = '08229-450417';
+export const LANDLINE_TEL = '08229450417';
 export const WEBSITE_URL = 'https://www.dhanyaenterprises.co.in';
 export const WEBSITE_DISPLAY = 'www.dhanyaenterprises.co.in';
 
@@ -87,6 +89,127 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
     label: 'X',
     handle: '@dhanyaenterpris',
     url: 'https://x.com/dhanyaenterpris',
+  },
+];
+
+export interface FeaturedNoticeItem {
+  id: string;
+  serviceId: string;
+  imageSrc?: string;
+  posterVariant?: 'ration-ekyc';
+  /** Optional ISO timestamp (e.g. '2026-12-22T23:59:59+05:30'). Automatically hidden after this date/time. */
+  expiresAt?: string;
+  lastDateKn?: string;
+  lastDateEn?: string;
+  titleKn: string;
+  titleEn: string;
+  descKn: string;
+  descEn: string;
+  highlightsKn: string[];
+  highlightsEn: string[];
+  waText: string;
+}
+
+export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
+  {
+    id: 'ration-ekyc-2026',
+    serviceId: 'ration',
+    posterVariant: 'ration-ekyc',
+    expiresAt: '2026-12-15T23:59:59+05:30',
+    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 15 ಡಿಸೆಂಬರ್ 2026',
+    lastDateEn: 'Last Date: 15 December 2026',
+    titleKn: 'ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC — ತಕ್ಷಣವೇ ಪೂರ್ಣಗೊಳಿಸಿ',
+    titleEn: 'Ration Card e-KYC Update — Complete Before Deadline',
+    descKn:
+      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಮಾಡಿಸುವುದು ಕಡ್ಡಾಯವಾಗಿದೆ. 15 ಡಿಸೆಂಬರ್ 2026 ರೊಳಗೆ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
+    descEn:
+      'Aadhaar biometric e-KYC is mandatory for all BPL / APL Ration Card family members under Karnataka Food Dept (Ahara) norms. Complete it at Dhanya Enterprises before 15 December 2026.',
+    highlightsKn: [
+      'ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಸೇವೆ',
+      'ಪಡಿತರ ಧಾನ್ಯ ಮತ್ತು ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಸೌಲಭ್ಯ ನಿಲ್ಲದಂತೆ ತಕ್ಷಣ ಅಪ್‌ಡೇಟ್ ಮಾಡಿ',
+      'ಹಾಲಿ ರೇಷನ್ ಕಾರ್ಡ್, ಕುಟುಂಬದ ಆಧಾರ್ ಕಾರ್ಡ್‌ಗಳು ಮತ್ತು OTP ಮೊಬೈಲ್ ತಂದರೇ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'Aadhaar biometric e-KYC for all members listed on BPL / APL Ration Card',
+      'Avoid interruption of monthly ration & government welfare scheme benefits',
+      'Bring existing Ration Card, family Aadhaar cards & active OTP mobile number',
+    ],
+    waText:
+      'Dhanya Enterprises - Ration Card e-KYC (Last Date 15 Dec 2026)\nI need to complete Ration Card e-KYC for my family.',
+  },
+  {
+    id: 'fire-dept-2026',
+    serviceId: 'all-online',
+    imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_8.28.22_AM_2168425e.jpeg',
+    expiresAt: '2026-12-22T23:59:59+05:30',
+    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 22 ಡಿಸೆಂಬರ್ 2026',
+    lastDateEn: 'Last Date: 22 December 2026',
+    titleKn: 'ಕರ್ನಾಟಕ ರಾಜ್ಯ ಅಗ್ನಿಶಾಮಕ & ತುರ್ತು ಸೇವೆಗಳ ಇಲಾಖೆ — ನೇಮಕಾತಿ ಅರ್ಜಿ',
+    titleEn: 'Karnataka Fire & Emergency Services — Station Officer (FSO) & Fireman',
+    descKn:
+      'ಅಗ್ನಿಶಾಮಕ ಠಾಣಾಧಿಕಾರಿ (Station Officer / FSO) ಮತ್ತು ಫೈರ್‌ಮ್ಯಾನ್ (Fireman) ಹುದ್ದೆಗಳಿಗೆ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಆಹ್ವಾನಿಸಲಾಗಿದೆ. ಸರ್ಕಾರಿ ಉದ್ಯೋಗ ಬಯಸುವ ಅಭ್ಯರ್ಥಿಗಳಿಗೆ ಉತ್ತಮ ಅವಕಾಶ.',
+    descEn:
+      'Online applications invited for Station Officer (FSO) & Fireman posts under Karnataka State Fire & Emergency Services.',
+    highlightsKn: [
+      'ಫೈರ್‌ಮ್ಯಾನ್ ಹುದ್ದೆಗೆ: ಕನ್ನಡ ವಿಷಯದೊಂದಿಗೆ SSLC ಉತ್ತೀರ್ಣ (ಕನಿಷ್ಠ 18 ವರ್ಷ)',
+      'ಠಾಣಾಧಿಕಾರಿ (FSO) ಹುದ್ದೆಗೆ: ರಸಾಯನಶಾಸ್ತ್ರದೊಂದಿಗೆ ವಿಜ್ಞಾನ ಪದವಿ (ಕನಿಷ್ಠ 21 ವರ್ಷ)',
+      'ವಯೋಮಿತಿ (22/12/2026ಕ್ಕೆ): ಗರಿಷ್ಠ 31 ವರ್ಷ (ಸಾಮಾನ್ಯ ವರ್ಗ)',
+      'ಅರ್ಜಿ ಸಲ್ಲಿಸಲು ಬೇಕಾದ ದಾಖಲೆಗಳನ್ನು ವಾಟ್ಸಾಪ್ (8971691220) ಮೂಲಕವೂ ಕಳುಹಿಸಬಹುದು',
+    ],
+    highlightsEn: [
+      'Fireman Post: SSLC pass with Kannada subject (Min age 18 years)',
+      'Station Officer (FSO): B.Sc / Science Degree with Chemistry (Min age 21 years)',
+      'Age limit as on 22/12/2026: Max 31 years (General category)',
+      'Apply online at Dhanya Enterprises or send documents via WhatsApp (8971691220)',
+    ],
+    waText:
+      'Dhanya Enterprises - Karnataka Fire Dept Recruitment (Last Date 22 Dec 2026)\nI want to apply for Fireman / Station Officer (FSO) post.',
+  },
+  {
+    id: 'pan-pdf-poster',
+    serviceId: 'pan',
+    imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_11.13.46_AM_c3af5702.jpeg',
+    titleKn: 'ಕಳೆದುಹೋದ PAN ಕಾರ್ಡ್ — ವಾಟ್ಸಾಪ್‌ನಲ್ಲೇ PDF ಪಡೆಯಿರಿ',
+    titleEn: 'Lost Your PAN Card? Get Instant PDF on WhatsApp',
+    descKn:
+      'ನಿಮ್ಮ ಆಧಾರ್ ಕಾರ್ಡ್‌ನ ಫೋಟೋ, ಸಹಿ (Signature) ಮತ್ತು ವಿವರಗಳನ್ನು ಕಳುಹಿಸಿದರೆ ಸಾಕು — ನಿಮ್ಮ ಪಾನ್ ಕಾರ್ಡ್ PDF ಅನ್ನು ನೇರವಾಗಿ ವಾಟ್ಸಾಪ್‌ಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.',
+    descEn:
+      'Send your Aadhaar photo, signature, and basic details — we retrieve and send your official PAN Card PDF directly to your WhatsApp.',
+    highlightsKn: [
+      'ನಿಮ್ಮ ಆಧಾರ್ ಕಾರ್ಡ್ ಫೋಟೋ ಮತ್ತು ಸಹಿ (Signature) ಪ್ರತಿ ಸಾಕು',
+      'ಅಲ್ಪ ಸಮಯದಲ್ಲೇ ನಿಮ್ಮ ವಾಟ್ಸಾಪ್‌ಗೆ ಅಧಿಕೃತ PAN Card PDF ಲಭ್ಯ',
+      'ವೇಗದ • ವಿಶ್ವಾಸಾರ್ಹ • ಕಡಿಮೆ ದರದ ಸೇವೆ',
+    ],
+    highlightsEn: [
+      'Just Aadhaar photo and signature copy needed',
+      'Official PAN Card PDF delivered straight to your WhatsApp',
+      'Fast • Trusted • Low Cost Service',
+    ],
+    waText:
+      'Dhanya Enterprises - Lost PAN Card PDF Request\nPlease help retrieve my PAN Card PDF.',
+  },
+  {
+    id: 'ssp-mobile-poster',
+    serviceId: 'ssp-mobile',
+    imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_11.14.15_AM_0f363d19.jpeg',
+    titleKn: 'SSP ಸ್ಟೇಟ್ ಸ್ಕಾಲರ್‌ಷಿಪ್ — ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಸೇವೆ',
+    titleEn: 'SSP State Scholarship — New Mobile Number Link & Update',
+    descKn:
+      'ಅರ್ಜಿ ಸಲ್ಲಿಸುವಾಗ ಮೊಬೈಲ್ ನಂಬರ್ ಕಳೆದುಕೊಂಡಿದ್ದರೆ ಅಥವಾ ಬೇರೆ ನಂಬರ್ ಇದ್ದರೆ, ಅಂತಹ ಸ್ಕಾಲರ್‌ಷಿಪ್ ಅಕೌಂಟ್‌ಗೆ ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಮಾಡಿಕೊಡಲಾಗುವುದು.',
+    descEn:
+      'Lost or changed your registered mobile number on the SSP State Scholarship portal? We link your new active mobile number accurately.',
+    highlightsKn: [
+      'SSP ಸ್ಕಾಲರ್‌ಷಿಪ್ ಅಕೌಂಟ್‌ಗೆ ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಸೇವೆ',
+      'OTP ಹಾಗೂ ವಿದ್ಯಾರ್ಥಿವೇತನ ಅರ್ಜಿ ನವೀಕರಣಕ್ಕೆ ತಕ್ಷಣದ ನೆರವು',
+      'SSP ಸ್ಟೂಡೆಂಟ್ ಐಡಿ, ಆಧಾರ್ ಮತ್ತು ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'Update lost or old mobile number on SSP Scholarship account',
+      'Fast OTP & scholarship renewal support',
+      'Bring or send SSP Student ID, Aadhaar, and new mobile number',
+    ],
+    waText:
+      'Dhanya Enterprises - SSP Scholarship Mobile Number Link\nI need to update/link my new mobile number on SSP portal.',
   },
 ];
 
@@ -323,6 +446,22 @@ export const SERVICES: ServiceItem[] = [
     docsKn: ['SSLC / PUC / ಪದವಿ ಅಂಕಪಟ್ಟಿಗಳು', 'ಆಧಾರ್ ಕಾರ್ಡ್ & ಜಾತಿ/ಆದಾಯ RD ನಂಬರ್', 'ಫೋಟೋ & ಸಹಿ ಪ್ರತಿ'],
     docsEn: ['SSLC / PUC / Degree Marks Cards', 'Aadhaar & Caste/Income RD Number', 'Photo & Signature Scan'],
     keywords: 'all online application jobs scholarship ssp nsp kpsc kea ssc police',
+  },
+  {
+    id: 'ssp-mobile',
+    code: 'DE-37',
+    cat: 'gov',
+    catKn: 'ಸರ್ಕಾರಿ & ಆನ್‌ಲೈನ್',
+    catEn: 'Government & Online',
+    portalKn: 'SSP ಸ್ಟೇಟ್ ಸ್ಕಾಲರ್‌ಷಿಪ್ ಪೋರ್ಟಲ್',
+    portalEn: 'SSP State Scholarship Portal',
+    nameKn: 'SSP ಸ್ಕಾಲರ್‌ಷಿಪ್ — ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್',
+    nameEn: 'SSP Scholarship — Mobile Number Link / Update',
+    timeKn: 'ಅಂದೇ ನಂಬರ್ ಅಪ್‌ಡೇಟ್',
+    timeEn: 'Same-Day Number Update',
+    docsKn: ['SSP ಸ್ಟೂಡೆಂಟ್ ಐಡಿ / ಅರ್ಜಿ ಸಂಖ್ಯೆ', 'ಆಧಾರ್ ಕಾರ್ಡ್ ಪ್ರತಿ', 'ಹೊಸ ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಮೊಬೈಲ್ ನಂಬರ್ (OTP ಗಾಗಿ)', 'ಶಾಲಾ / ಕಾಲೇಜು ವಿವರ'],
+    docsEn: ['SSP Student ID / Application Number', 'Aadhaar Card Copy', 'New Active Mobile Number (for OTP)', 'School / College Details'],
+    keywords: 'ssp state scholarship mobile number lost link update account',
   },
 
   // 2. Certificates & Document Services
@@ -802,7 +941,21 @@ export const COPY: Record<Language, Record<string, string>> = {
     addrLabel: 'ಕಚೇರಿ ವಿಳಾಸ',
     centerAddress:
       'ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ – 571111',
-    phoneLabel: 'ಕರೆ / ವಾಟ್ಸಾಪ್ (Call / WhatsApp)',
+    phoneLabel: 'ಅಧಿಕೃತ ಕರೆ / ವಾಟ್ಸಾಪ್ (Call / WhatsApp)',
+    callMobileLabel: 'ಮೊಬೈಲ್ ಕರೆ',
+    callOfficeLabel: 'ಕಚೇರಿ ಲ್ಯಾಂಡ್‌ಲೈನ್',
+    officialWaLabel: 'ಅಧಿಕೃತ ವಾಟ್ಸಾಪ್',
+    noticesTag: 'ಪ್ರಮುಖ ವಿಶೇಷ ಸೇವೆಗಳು & ನೇಮಕಾತಿ ಪ್ರಕಟಣೆಗಳು',
+    noticesHeading: 'ತಕ್ಷಣದ ಆನ್‌ಲೈನ್ ಸೇವಾ ಪ್ರಕಟಣೆಗಳು',
+    noticesSub: 'ಪ್ರಸ್ತುತ ನಡೆಯುತ್ತಿರುವ ನೇಮಕಾತಿ ಹಾಗೂ ವಿಶೇಷ ಸೇವೆಗಳ ಪೋಸ್ಟರ್‌ಗಳು. ನಿಗದಿತ ಕೊನೆಯ ದಿನಾಂಕದ ನಂತರ ಪ್ರಕಟಣೆಗಳು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಮುಕ್ತಾಯವಾಗುತ್ತವೆ.',
+    noticePanTitle: 'ಕಳೆದುಹೋದ PAN ಕಾರ್ಡ್ — ವಾಟ್ಸಾಪ್‌ನಲ್ಲೇ PDF ಪಡೆಯಿರಿ',
+    noticePanDesc: 'ನಿಮ್ಮ ಆಧಾರ್ ಕಾರ್ಡ್ ಫೋಟೋ, ಸಹಿ (Signature) ಮತ್ತು ವಿವರಗಳನ್ನು ಕಳುಹಿಸಿದರೆ ಸಾಕು — ನಿಮ್ಮ ಪಾನ್ ಕಾರ್ಡ್ PDF ಅನ್ನು ನೇರವಾಗಿ ವಾಟ್ಸಾಪ್‌ಗೆ ಕಳುಹಿಸಲಾಗುತ್ತದೆ.',
+    noticeSspTitle: 'SSP ಸ್ಟೇಟ್ ಸ್ಕಾಲರ್‌ಷಿಪ್ — ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಸೇವೆ',
+    noticeSspDesc: 'ಸ್ಕಾಲರ್‌ಷಿಪ್ ಅರ್ಜಿ ಸಲ್ಲಿಸುವಾಗ ಮೊಬೈಲ್ ನಂಬರ್ ಕಳೆದುಕೊಂಡಿದ್ದರೆ ಅಥವಾ ಬೇರೆ ನಂಬರ್ ಇದ್ದರೆ, ಅಂತಹ ಅಕೌಂಟ್‌ಗೆ ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಮಾಡಿಕೊಡಲಾಗುವುದು.',
+    noticeApplyBtn: 'ಅರ್ಜಿ ಸಲ್ಲಿಸಿ / ದಾಖಲೆ ಅಪ್‌ಲೋಡ್',
+    noticeWaBtn: 'ವಾಟ್ಸಾಪ್ ಕಳುಹಿಸಿ',
+    noticeShareBtn: 'ಹಂಚಿಕೊಳ್ಳಿ',
+    noticeZoomHint: 'ದೊಡ್ಡದಾಗಿ ನೋಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ',
     emailLabel: 'ಇಮೇಲ್ & ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್',
     timingsLabel: 'ಕೇಂದ್ರ ತೆರೆಯುವ ಸಮಯ',
     centerTimings:
@@ -932,7 +1085,21 @@ export const COPY: Record<Language, Record<string, string>> = {
     addrLabel: 'Office Address',
     centerAddress:
       'Ooty–Mysore Main Road, Opp. KSRTC Bus Stand, Near Ramaswamy Clinic, Gundlupet – 571111',
-    phoneLabel: 'Call / WhatsApp',
+    phoneLabel: 'Official Call / WhatsApp',
+    callMobileLabel: 'Mobile Call',
+    callOfficeLabel: 'Office Landline',
+    officialWaLabel: 'Official WhatsApp',
+    noticesTag: 'Featured Services & Active Recruitment Notices',
+    noticesHeading: 'Live Online Service & Job Highlights',
+    noticesSub: 'Active posters & time-bound job notifications. Time-bound notices automatically expire after their last date.',
+    noticePanTitle: 'Lost Your PAN Card? Get Instant PDF on WhatsApp',
+    noticePanDesc: 'Send your Aadhaar photo, signature, and basic details — we retrieve and send your PAN Card PDF directly to your WhatsApp.',
+    noticeSspTitle: 'SSP State Scholarship — New Mobile Number Link',
+    noticeSspDesc: 'Lost or changed your mobile number on the SSP Scholarship portal? We link your new active mobile number to your scholarship account.',
+    noticeApplyBtn: 'Apply / Upload Docs',
+    noticeWaBtn: 'Send via WhatsApp',
+    noticeShareBtn: 'Share Notice',
+    noticeZoomHint: 'Click poster to zoom',
     emailLabel: 'Email & Official Website',
     timingsLabel: 'Center Working Hours',
     centerTimings:

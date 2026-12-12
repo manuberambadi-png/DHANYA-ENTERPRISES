@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Clock, Globe, MapPin, Phone } from 'lucide-react';
 import {
   COPY,
+  LANDLINE_DISPLAY,
+  LANDLINE_TEL,
   Language,
   MOBILE_DISPLAY,
   MOBILE_TEL,
@@ -146,22 +148,50 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                 </div>
               </dl>
 
-              <div className="px-1 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="px-1 pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <a
                   href={`tel:${MOBILE_TEL}`}
-                  className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-slate-900 hover:text-blue-900"
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-blue-800 transition-colors"
                 >
-                  <Phone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
-                  <span>{MOBILE_DISPLAY}</span>
+                  <Phone className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold text-slate-500 leading-none">
+                      {t.callMobileLabel}
+                    </div>
+                    <div className="text-xs font-mono font-bold text-slate-900 tabular-nums mt-0.5">
+                      {MOBILE_DISPLAY}
+                    </div>
+                  </div>
+                </a>
+                <a
+                  href={`tel:${LANDLINE_TEL}`}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:border-blue-800 transition-colors"
+                >
+                  <Phone className="w-4 h-4 text-slate-700 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold text-slate-500 leading-none">
+                      {t.callOfficeLabel}
+                    </div>
+                    <div className="text-xs font-mono font-bold text-slate-900 tabular-nums mt-0.5">
+                      {LANDLINE_DISPLAY}
+                    </div>
+                  </div>
                 </a>
                 <a
                   href={`https://wa.me/${WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-emerald-800 hover:underline"
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition-colors"
                 >
-                  <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>WhatsApp · {MOBILE_DISPLAY}</span>
+                  <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-semibold text-emerald-100 leading-none">
+                      WhatsApp
+                    </div>
+                    <div className="text-xs font-mono font-bold text-white tabular-nums mt-0.5">
+                      {MOBILE_DISPLAY}
+                    </div>
+                  </div>
                 </a>
               </div>
             </div>

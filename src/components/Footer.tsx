@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Phone } from 'lucide-react';
 import {
   COPY,
+  LANDLINE_DISPLAY,
+  LANDLINE_TEL,
   Language,
   MOBILE_DISPLAY,
   MOBILE_TEL,
@@ -53,30 +55,35 @@ export function Footer({ lang }: FooterProps) {
             <p className="text-xs text-slate-300 leading-relaxed max-w-md pt-1">
               {t.centerAddress}
             </p>
-            <div className="text-xs font-mono text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 tabular-nums">
+            <div className="text-xs font-mono text-slate-200 flex flex-wrap items-center gap-2 pt-2 tabular-nums">
               <a
                 href={`tel:${MOBILE_TEL}`}
-                className="inline-flex items-center gap-1.5 hover:text-white underline"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 hover:bg-white/20 text-white transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 <span>{MOBILE_DISPLAY}</span>
               </a>
-              <span aria-hidden="true">·</span>
+              <a
+                href={`tel:${LANDLINE_TEL}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 hover:bg-white/20 text-white transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span>{LANDLINE_DISPLAY}</span>
+              </a>
               <a
                 href={`https://wa.me/${WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 underline"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold transition-colors"
               >
-                <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-300" />
-                <span>WhatsApp</span>
+                <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                <span>WhatsApp · {MOBILE_DISPLAY}</span>
               </a>
-              <span aria-hidden="true">·</span>
               <a
                 href={WEBSITE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white underline"
+                className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/15 text-slate-200 transition-colors"
               >
                 {WEBSITE_DISPLAY}
               </a>
