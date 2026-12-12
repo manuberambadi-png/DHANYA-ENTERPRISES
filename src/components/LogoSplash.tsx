@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { COPY, Language } from '../data/servicesData';
-import { CivicCrest } from './CivicCrest';
+import { BrandLogo } from './BrandLogo';
 
 interface LogoSplashProps {
   lang: Language;
@@ -10,7 +10,6 @@ interface LogoSplashProps {
 export function LogoSplash({ lang }: LogoSplashProps) {
   const shouldReduceMotion = useReducedMotion();
   const [visible, setVisible] = useState(() => !shouldReduceMotion);
-  const [logoError, setLogoError] = useState(false);
   const t = COPY[lang];
 
   useEffect(() => {
@@ -83,17 +82,7 @@ export function LogoSplash({ lang }: LogoSplashProps) {
                 aria-hidden="true"
               />
 
-              {logoError ? (
-                <CivicCrest className="w-20 h-20 relative z-10" />
-              ) : (
-                <img
-                  src="/assets/aistudio/logo20kb_67d02b29.jpeg"
-                  alt={t.brandName}
-                  referrerPolicy="no-referrer"
-                  onError={() => setLogoError(true)}
-                  className="relative z-10 h-20 sm:h-24 w-auto object-contain"
-                />
-              )}
+              <BrandLogo className="relative z-10 h-20 sm:h-24 w-auto" />
             </div>
 
             <motion.p

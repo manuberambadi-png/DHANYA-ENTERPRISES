@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Phone } from 'lucide-react';
 import {
   COPY,
@@ -11,7 +10,7 @@ import {
   WEBSITE_URL,
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
-import { CivicCrest } from './CivicCrest';
+import { BrandLogo } from './BrandLogo';
 import { SocialLinks, WhatsAppIcon } from './SocialLinks';
 
 interface FooterProps {
@@ -21,7 +20,6 @@ interface FooterProps {
 export function Footer({ lang }: FooterProps) {
   const t = COPY[lang];
   const year = new Date().getFullYear();
-  const [logoError, setLogoError] = useState(false);
 
   return (
     <footer className="bg-[#0A1E3D] text-slate-300 border-t-2 border-amber-400">
@@ -30,18 +28,8 @@ export function Footer({ lang }: FooterProps) {
           {/* Official Brand Column */}
           <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-3">
-              <div className="bg-white rounded-lg px-2 py-1 shrink-0">
-                {logoError ? (
-                  <CivicCrest className="w-10 h-10" />
-                ) : (
-                  <img
-                    src="/assets/aistudio/logo20kb_67d02b29.jpeg"
-                    alt={t.brandName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setLogoError(true)}
-                    className="h-9 w-auto object-contain"
-                  />
-                )}
+              <div className="bg-white rounded-xl px-2.5 py-1.5 shrink-0">
+                <BrandLogo className="h-12 w-auto" />
               </div>
               <div>
                 <div className="text-base font-bold text-white">
