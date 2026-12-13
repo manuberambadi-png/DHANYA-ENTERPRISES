@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  CreditCard,
   Download,
   Eye,
   FileText,
@@ -12,12 +13,14 @@ import {
   LogOut,
   Mail,
   Phone,
+  QrCode,
   RefreshCw,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -45,6 +48,20 @@ interface AdminBatchItem {
   serviceLabel: string;
   village: string;
   notes: string;
+  panDetails?: {
+    applicationType: 'new' | 'correction';
+    dob?: string;
+    fatherName?: string;
+    existingPan?: string;
+    correctionDetails?: string;
+  };
+  payment?: {
+    method: 'paytm_qr';
+    amount: number;
+    transactionId: string;
+    status: 'submitted' | 'verified';
+    paidAt: string;
+  };
   status: BatchStatus;
   createdAt: string;
   expiresAt: string;
@@ -247,7 +264,9 @@ export function AdminPortal({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'documents' | 'clients'>('documents');
+  const [activeTab, setActiveTab] = useState<'documents' | 'clients' | 'panSettings'>(
+    'documents'
+  );
   const [batches, setBatches] = useState<AdminBatchItem[]>([]);
   const [clientsList, setClientsList] = useState<AdminClientAccount[]>([]);
   const [loadingBatches, setLoadingBatches] = useState(false);
@@ -255,6 +274,20 @@ export function AdminPortal({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | BatchStatus>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // PAN Fees & Paytm QR Scanner Config
+  const [newPanFee, setNewPanFee] = useState('200');
+  const [correctionPanFee, setCorrectionPanFee] = useState('200');
+  const [upiIdInput, setUpiIdInput] = useState('');
+  const [merchantNameInput, setMerchantNameInput] = useState('Dhanya Enterprises');
+  const [hasQrImage, setHasQrImage] = useState(false);
+  const [qrUpdatedAt, setQrUpdatedAt] = useState<string | null>(null);
+  const [pendingQrBase64, setPendingQrBase64] = useState<string | null>(null);
+  const [pendingQrType, setPendingQrType] = useState<string | null>(null);
+  const [pendingQrPreview, setPendingQrPreview] = useState<string | null>(null);
+  const [savingPanConfig, setSavingPanConfig] = useState(false);
+  const [panConfigMsg, setPanConfigMsg] = useState<string | null>(null);
+  const [panConfigErr, setPanConfigErr] = useState<string | null>(null);
 
   const [previewModal, setPreviewModal] = useState<{
     batchId: string;
@@ -305,13 +338,14 @@ export function AdminPortal({
     setLoadingBatches(true);
     setBatchError(null);
     try {
-      const [batchRes, clientsRes] = await Promise.all([
+      const [batchRes, clientsRes, panRes] = await Promise.all([
         fetch('/api/admin/batches', {
           headers: { Authorization: `Bearer ${token}` },
         }),
         fetch('/api/admin/clients', {
           headers: { Authorization: `Bearer ${token}` },
         }),
+        fetch('/api/pan-portal/config'),
       ]);
       if (batchRes.status === 401 || clientsRes.status === 401) {
         setAdminToken(null);
@@ -325,6 +359,22 @@ export function AdminPortal({
       if (clientsRes.ok) {
         const clientData = (await clientsRes.json()) as { clients: AdminClientAccount[] };
         setClientsList(Array.isArray(clientData.clients) ? clientData.clients : []);
+      }
+      if (panRes.ok) {
+        const panData = (await panRes.json()) as {
+          newPanFee: number;
+          correctionPanFee: number;
+          upiId: string;
+          merchantName: string;
+          hasQrImage: boolean;
+          updatedAt: string | null;
+        };
+        setNewPanFee(String(panData.newPanFee ?? 200));
+        setCorrectionPanFee(String(panData.correctionPanFee ?? 200));
+        setUpiIdInput(panData.upiId || '');
+        setMerchantNameInput(panData.merchantName || 'Dhanya Enterprises');
+        setHasQrImage(Boolean(panData.hasQrImage));
+        setQrUpdatedAt(panData.updatedAt || null);
       }
     } catch {
       setBatchError(
@@ -342,6 +392,106 @@ export function AdminPortal({
       void fetchBatches(adminToken);
     }
   }, [adminToken, fetchBatches]);
+
+  const handleSelectQrFile = (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setPanConfigErr(null);
+    setPanConfigMsg(null);
+    const mime = file.type.toLowerCase();
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)) {
+      setPanConfigErr(
+        lang === 'kn'
+          ? 'ದಯವಿಟ್ಟು JPG, PNG ಅಥವಾ WEBP QR ಚಿತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ.'
+          : 'Please choose a JPG, PNG, or WEBP image.'
+      );
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPanConfigErr(
+        lang === 'kn' ? 'QR ಚಿತ್ರ 5 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು.' : 'QR image must be under 5 MB.'
+      );
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      const comma = dataUrl.indexOf(',');
+      if (comma >= 0) {
+        setPendingQrBase64(dataUrl.slice(comma + 1));
+        setPendingQrType(mime === 'image/jpg' ? 'image/jpeg' : mime);
+        setPendingQrPreview(dataUrl);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSavePanConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || savingPanConfig) return;
+    setPanConfigErr(null);
+    setPanConfigMsg(null);
+    setSavingPanConfig(true);
+    try {
+      const res = await fetch('/api/admin/pan-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          newPanFee: Number(newPanFee) || 200,
+          correctionPanFee: Number(correctionPanFee) || 200,
+          upiId: upiIdInput.trim(),
+          merchantName: merchantNameInput.trim() || 'Dhanya Enterprises',
+          ...(pendingQrBase64 ? { qrImageBase64: pendingQrBase64, qrImageType: pendingQrType } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        hasQrImage?: boolean;
+        updatedAt?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setPanConfigErr(data.error || 'Could not save settings.');
+        return;
+      }
+      setHasQrImage(Boolean(data.hasQrImage));
+      setQrUpdatedAt(data.updatedAt || String(Date.now()));
+      setPendingQrBase64(null);
+      setPendingQrType(null);
+      setPendingQrPreview(null);
+      setPanConfigMsg(
+        lang === 'kn'
+          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ ಮತ್ತು PAN ಶುಲ್ಕವನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ!'
+          : 'Paytm QR scanner & PAN fees saved successfully!'
+      );
+    } catch {
+      setPanConfigErr(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to save settings.'
+      );
+    } finally {
+      setSavingPanConfig(false);
+    }
+  };
+
+  const handleRemoveQrImage = async () => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch('/api/admin/pan-config/qr', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.ok) {
+        setHasQrImage(false);
+        setPendingQrBase64(null);
+        setPendingQrPreview(null);
+        setQrUpdatedAt(String(Date.now()));
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleSendSetupOwnerOtp = async () => {
     setAuthError(null);
@@ -1133,6 +1283,22 @@ export function AdminPortal({
                         : `Registered Clients (${clientsList.length})`}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('panSettings')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'panSettings'
+                        ? 'bg-[#002970] border-[#002970] text-white'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <QrCode className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'Paytm QR & PAN ಶುಲ್ಕ'
+                        : 'Paytm QR & PAN Fees'}
+                    </span>
+                  </button>
                 </div>
 
                 <button
@@ -1201,8 +1367,173 @@ export function AdminPortal({
               </div>
             )}
 
-            {/* Registered Clients Table OR 6-Column Document Submissions */}
-            {activeTab === 'clients' ? (
+            {/* Paytm QR & PAN Settings OR Registered Clients Table OR 6-Column Document Submissions */}
+            {activeTab === 'panSettings' ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+                <div className="border-b border-slate-200 pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <QrCode className="w-5 h-5 text-[#002970]" aria-hidden="true" />
+                      <span>
+                        {lang === 'kn'
+                          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ & ಪ್ಯಾನ್ ಕಾರ್ಡ್ ಶುಲ್ಕ ಸೆಟ್ಟಿಂಗ್ಸ್'
+                          : 'Paytm QR Scanner & PAN Card Fee Settings'}
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {lang === 'kn'
+                        ? 'ಇಲ್ಲಿ ನೀವು ಅಪ್‌ಲೋಡ್ ಮಾಡುವ Paytm QR ಮತ್ತು ಶುಲ್ಕವು ನಾಗರಿಕ ಲಾಗಿನ್ ಪೋರ್ಟಲ್‌ನ PAN ಅರ್ಜಿ ಪುಟದಲ್ಲಿ ತಕ್ಷಣ ಕಾಣಿಸುತ್ತದೆ.'
+                        : 'The Paytm QR and fees set here immediately show on the logged-in Citizen PAN application page.'}
+                    </p>
+                  </div>
+                </div>
+
+                {panConfigErr && (
+                  <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                    {panConfigErr}
+                  </div>
+                )}
+                {panConfigMsg && (
+                  <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                    {panConfigMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handleSavePanConfig} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-5 bg-[#F3F8FF] border border-blue-200 rounded-xl p-4 flex flex-col items-center text-center space-y-3">
+                    <p className="text-xs font-bold text-[#002970]">
+                      {lang === 'kn' ? 'ನಿಮ್ಮ Paytm / UPI QR ಸ್ಕ್ಯಾನರ್ ಚಿತ್ರ' : 'Your Paytm / UPI QR Scanner'}
+                    </p>
+
+                    {pendingQrPreview || hasQrImage ? (
+                      <img
+                        src={
+                          pendingQrPreview ||
+                          `/api/pan-portal/qr${qrUpdatedAt ? `?v=${encodeURIComponent(qrUpdatedAt)}` : ''}`
+                        }
+                        alt="Owner Paytm QR Scanner"
+                        className="w-52 h-52 object-contain bg-white rounded-lg border border-slate-200 p-1"
+                      />
+                    ) : (
+                      <div className="w-52 h-52 rounded-xl border-2 border-dashed border-blue-300 bg-white flex flex-col items-center justify-center p-4 text-xs text-slate-500 gap-2">
+                        <QrCode className="w-10 h-10 text-blue-300" aria-hidden="true" />
+                        <span>
+                          {lang === 'kn'
+                            ? 'Paytm QR ಚಿತ್ರವನ್ನು ಇನ್ನೂ ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ'
+                            : 'No Paytm QR image uploaded yet'}
+                        </span>
+                      </div>
+                    )}
+
+                    <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#002970] hover:bg-blue-900 rounded-lg cursor-pointer">
+                      <Upload className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {lang === 'kn' ? 'Paytm QR ಚಿತ್ರ ಆಯ್ಕೆಮಾಡಿ' : 'Upload Paytm QR Image'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => handleSelectQrFile(e.target.files)}
+                      />
+                    </label>
+
+                    {hasQrImage && !pendingQrPreview && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveQrImage()}
+                        className="text-xs font-semibold text-red-700 hover:underline cursor-pointer"
+                      >
+                        {lang === 'kn' ? 'QR ತೆಗೆದುಹಾಕಿ' : 'Remove QR Image'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-7 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          {lang === 'kn'
+                            ? 'ಹೊಸ ಪ್ಯಾನ್ ಕಾರ್ಡ್ ಶುಲ್ಕ (₹) *'
+                            : 'New PAN Apply Fee (₹) *'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={50000}
+                          required
+                          value={newPanFee}
+                          onChange={(e) => setNewPanFee(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          {lang === 'kn'
+                            ? 'ಪ್ಯಾನ್ ತಿದ್ದುಪಡಿ ಶುಲ್ಕ (₹) *'
+                            : 'PAN Correction Fee (₹) *'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={50000}
+                          required
+                          value={correctionPanFee}
+                          onChange={(e) => setCorrectionPanFee(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        {lang === 'kn'
+                          ? 'ವ್ಯಾಪಾರಿ ಹೆಸರು (Merchant Name)'
+                          : 'Merchant Display Name'}
+                      </label>
+                      <input
+                        type="text"
+                        value={merchantNameInput}
+                        onChange={(e) => setMerchantNameInput(e.target.value)}
+                        placeholder="Dhanya Enterprises"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        {lang === 'kn'
+                          ? 'Paytm / UPI ID (ಐಚ್ಛಿಕ — ಗ್ರಾಹಕರಿಗೆ ನೇರ ಲಿಂಕ್‌ಗಾಗಿ)'
+                          : 'Paytm / UPI ID (Optional — enables direct Pay Now tap on mobile)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={upiIdInput}
+                        onChange={(e) => setUpiIdInput(e.target.value)}
+                        placeholder="e.g. 8971691220@paytm"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={savingPanConfig}
+                      className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer"
+                    >
+                      {savingPanConfig ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CreditCard className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn' ? 'Paytm QR & ಶುಲ್ಕ ಉಳಿಸಿ' : 'Save Paytm QR & Fees'}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : activeTab === 'clients' ? (
               clientsList.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
                   <p className="text-base font-bold text-slate-800">
@@ -1331,6 +1662,14 @@ export function AdminPortal({
                             <span className="font-mono font-bold text-slate-900 tabular-nums">
                               {batch.phone}
                             </span>
+                            {batch.payment && (
+                              <>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-mono font-bold text-[#002970] bg-sky-100 border border-sky-300 px-2 py-0.5 rounded">
+                                  Paytm ₹{batch.payment.amount} · UTR: {batch.payment.transactionId}
+                                </span>
+                              </>
+                            )}
                             <span className="text-slate-400">·</span>
                             <span className="font-mono tabular-nums">
                               {new Date(batch.createdAt).toLocaleString()}
@@ -1422,18 +1761,41 @@ export function AdminPortal({
                       {/* 6 Dedicated Document Columns Grid */}
                       <div className="p-4 sm:p-5">
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                          {sixColumns.map((docItem, colIdx) => (
-                            <div key={colIdx} className="flex flex-col gap-1.5">
-                              <div className="text-[11px] font-bold text-slate-600 px-0.5 flex items-center justify-between">
-                                <span>
-                                  {lang === 'kn'
-                                    ? `ಕಾಲಮ್ ${colIdx + 1}`
-                                    : `Column ${colIdx + 1}`}
-                                </span>
-                                {docItem && (
-                                  <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                                )}
-                              </div>
+                          {sixColumns.map((docItem, colIdx) => {
+                            const isPanBatch =
+                              batch.serviceId === 'pan-new' || batch.serviceId === 'pan-correction';
+                            const panColNamesKn = [
+                              'ಫೋಟೋ',
+                              'SSLC (DOB)',
+                              'ಆಧಾರ್ (Address)',
+                              'ಸಹಿ (Sign)',
+                              'ಹಳೆಯ PAN / ಇತರೆ',
+                              'Paytm ರಶೀದಿ',
+                            ];
+                            const panColNamesEn = [
+                              'Photo',
+                              'SSLC (DOB)',
+                              'Aadhaar',
+                              'Signature',
+                              'Old PAN / Extra',
+                              'Paytm Receipt',
+                            ];
+                            const colTitle = isPanBatch
+                              ? lang === 'kn'
+                                ? panColNamesKn[colIdx]
+                                : panColNamesEn[colIdx]
+                              : lang === 'kn'
+                              ? `ಕಾಲಮ್ ${colIdx + 1}`
+                              : `Column ${colIdx + 1}`;
+
+                            return (
+                              <div key={colIdx} className="flex flex-col gap-1.5">
+                                <div className="text-[11px] font-bold text-slate-600 px-0.5 flex items-center justify-between">
+                                  <span>{colTitle}</span>
+                                  {docItem && (
+                                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                                  )}
+                                </div>
 
                               {docItem ? (
                                 <ProtectedAdminDocCell
@@ -1457,8 +1819,9 @@ export function AdminPortal({
                                   <span>{lang === 'kn' ? 'ದಾಖಲೆ ಇಲ್ಲ' : 'Empty'}</span>
                                 </div>
                               )}
-                            </div>
-                          ))}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </article>

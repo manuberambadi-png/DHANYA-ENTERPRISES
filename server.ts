@@ -23,7 +23,10 @@ const CLIENT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45 seconds
 const OTP_PROOF_TTL_MS = 20 * 60 * 1000; // 20 minutes
+const SMS_WALLET_RECHECK_MS = 2 * 60 * 1000; // 2 minutes
 const CLIENTS_DB_FILE = path.resolve(UPLOAD_ROOT, '.clients.json');
+const SMS_GATEWAY_STATE_FILE = path.resolve(UPLOAD_ROOT, '.sms-gateway-state.json');
+const PAN_PORTAL_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.pan-portal-config.json');
 
 const BATCH_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -45,6 +48,32 @@ interface StoredFileMeta {
   slotIndex?: number;
 }
 
+interface PanApplicationDetails {
+  applicationType: 'new' | 'correction';
+  dob?: string;
+  fatherName?: string;
+  existingPan?: string;
+  correctionDetails?: string;
+}
+
+interface PaymentSubmissionInfo {
+  method: 'paytm_qr';
+  amount: number;
+  transactionId: string;
+  status: 'submitted' | 'verified';
+  paidAt: string;
+}
+
+interface StoredPanPortalConfig {
+  newPanFee: number;
+  correctionPanFee: number;
+  upiId: string;
+  merchantName: string;
+  qrStoredName?: string;
+  qrMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  updatedAt?: string;
+}
+
 interface StoredBatchMeta {
   batchId: string;
   referenceId: string;
@@ -56,6 +85,8 @@ interface StoredBatchMeta {
   serviceLabel: string;
   village: string;
   notes: string;
+  panDetails?: PanApplicationDetails;
+  payment?: PaymentSubmissionInfo;
   status?: BatchStatus;
   createdAt: string;
   expiresAt: string;
@@ -111,6 +142,18 @@ interface UploadRequestBody {
   serviceLabel?: unknown;
   village?: unknown;
   notes?: unknown;
+  panDetails?: {
+    applicationType?: unknown;
+    dob?: unknown;
+    fatherName?: unknown;
+    existingPan?: unknown;
+    correctionDetails?: unknown;
+  };
+  payment?: {
+    method?: unknown;
+    amount?: unknown;
+    transactionId?: unknown;
+  };
   files?: unknown;
 }
 
@@ -284,8 +327,132 @@ function isTwilioConfigured(): boolean {
   );
 }
 
+interface SmsGatewayRuntimeState {
+  balanceDepleted: boolean;
+  usingQuickRoute: boolean;
+  lastWalletCheckAt: number;
+  lastKnownBalance: number | null;
+  depletedAt: number | null;
+}
+
+const smsGatewayState: SmsGatewayRuntimeState = {
+  balanceDepleted: false,
+  usingQuickRoute: false,
+  lastWalletCheckAt: 0,
+  lastKnownBalance: null,
+  depletedAt: null,
+};
+
+let smsGatewayStateLoaded = false;
+
+async function ensureSmsGatewayStateLoaded(): Promise<void> {
+  if (smsGatewayStateLoaded) return;
+  smsGatewayStateLoaded = true;
+  try {
+    const raw = await fs.readFile(SMS_GATEWAY_STATE_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<SmsGatewayRuntimeState>;
+    if (typeof parsed.balanceDepleted === 'boolean') {
+      smsGatewayState.balanceDepleted = parsed.balanceDepleted;
+    }
+    if (typeof parsed.usingQuickRoute === 'boolean') {
+      smsGatewayState.usingQuickRoute = parsed.usingQuickRoute;
+    }
+    if (typeof parsed.lastKnownBalance === 'number') {
+      smsGatewayState.lastKnownBalance = parsed.lastKnownBalance;
+    }
+    if (typeof parsed.depletedAt === 'number') {
+      smsGatewayState.depletedAt = parsed.depletedAt;
+    }
+  } catch {
+    // No persisted SMS state yet
+  }
+}
+
+async function persistSmsGatewayState(): Promise<void> {
+  try {
+    await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+    await fs.writeFile(
+      SMS_GATEWAY_STATE_FILE,
+      JSON.stringify(smsGatewayState, null, 2),
+      { encoding: 'utf8', mode: 0o600 }
+    );
+  } catch {
+    // Ignore persistence errors
+  }
+}
+
+function isSmsLowBalanceError(message: string): boolean {
+  return /insufficient|low\s*balance|no\s*balance|not\s*enough\s*(?:balance|fund|credit|money)|recharge|wallet\s*(?:is\s*)?(?:empty|low)|minimum.*(?:rs|inr|balance|amount)|balance.*(?:low|zero|0)/i.test(
+    message
+  );
+}
+
+async function markSmsBalanceDepleted(depleted: boolean): Promise<void> {
+  await ensureSmsGatewayStateLoaded();
+  smsGatewayState.balanceDepleted = depleted;
+  smsGatewayState.depletedAt = depleted ? Date.now() : null;
+  await persistSmsGatewayState();
+}
+
+async function refreshFast2SmsWalletBalanceIfDue(): Promise<void> {
+  await ensureSmsGatewayStateLoaded();
+  const fast2SmsKey = process.env.FAST2SMS_API_KEY?.trim();
+  if (!fast2SmsKey) return;
+
+  const now = Date.now();
+  if (now - smsGatewayState.lastWalletCheckAt < SMS_WALLET_RECHECK_MS) {
+    return;
+  }
+  smsGatewayState.lastWalletCheckAt = now;
+
+  try {
+    const res = await fetch('https://www.fast2sms.com/dev/wallet', {
+      method: 'POST',
+      headers: {
+        authorization: fast2SmsKey,
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(3500),
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      return?: boolean;
+      wallet?: unknown;
+    };
+    if (!res.ok || payload.return !== true) {
+      return;
+    }
+    const numericBalance = Number(payload.wallet);
+    if (!Number.isFinite(numericBalance)) {
+      return;
+    }
+    smsGatewayState.lastKnownBalance = numericBalance;
+    const explicitQuick = process.env.FAST2SMS_ROUTE?.trim().toLowerCase() === 'q';
+    const minNeeded = explicitQuick || smsGatewayState.usingQuickRoute ? 7 : 0.25;
+    if (numericBalance < minNeeded) {
+      smsGatewayState.balanceDepleted = true;
+      smsGatewayState.depletedAt = smsGatewayState.depletedAt || now;
+    } else {
+      smsGatewayState.balanceDepleted = false;
+      smsGatewayState.depletedAt = null;
+    }
+    await persistSmsGatewayState();
+  } catch {
+    // Ignore transient wallet check errors
+  }
+}
+
+// Owner pause flag: keeps SMS OTP off (Email OTP only) during testing until re-enabled.
+const SMS_OTP_PAUSED_BY_OWNER = true;
+
 function isSmsOtpConfigured(): boolean {
   return isFast2SmsConfigured() || isTwilioConfigured();
+}
+
+async function isSmsOtpEffectivelyActive(): Promise<boolean> {
+  if (SMS_OTP_PAUSED_BY_OWNER) return false;
+  if (!isSmsOtpConfigured()) return false;
+  await refreshFast2SmsWalletBalanceIfDue();
+  return !smsGatewayState.balanceDepleted;
 }
 
 function maskPhone(phone10: string): string {
@@ -481,6 +648,12 @@ async function dispatchSmsOtp(phone10: string, code: string): Promise<void> {
     const initialRoute: 'otp' | 'q' = explicitRoute === 'q' ? 'q' : 'otp';
     const firstAttempt = await sendFast2SmsRequest(fast2SmsKey, initialRoute, phone10, code);
     if (firstAttempt.ok) {
+      smsGatewayState.usingQuickRoute = initialRoute === 'q';
+      if (smsGatewayState.balanceDepleted) {
+        await markSmsBalanceDepleted(false);
+      } else {
+        await persistSmsGatewayState();
+      }
       return;
     }
 
@@ -491,9 +664,29 @@ async function dispatchSmsOtp(phone10: string, code: string): Promise<void> {
     ) {
       const fallbackAttempt = await sendFast2SmsRequest(fast2SmsKey, 'q', phone10, code);
       if (fallbackAttempt.ok) {
+        smsGatewayState.usingQuickRoute = true;
+        if (smsGatewayState.balanceDepleted) {
+          await markSmsBalanceDepleted(false);
+        } else {
+          await persistSmsGatewayState();
+        }
         return;
       }
+      if (isSmsLowBalanceError(fallbackAttempt.errorReason)) {
+        smsGatewayState.usingQuickRoute = true;
+        await markSmsBalanceDepleted(true);
+        const balErr = new Error(`SMS Gateway (Fast2SMS): ${fallbackAttempt.errorReason}`);
+        balErr.name = 'SmsBalanceExhaustedError';
+        throw balErr;
+      }
       throw new Error(`SMS Gateway (Fast2SMS): ${fallbackAttempt.errorReason}`);
+    }
+
+    if (isSmsLowBalanceError(firstAttempt.errorReason)) {
+      await markSmsBalanceDepleted(true);
+      const balErr = new Error(`SMS Gateway (Fast2SMS): ${firstAttempt.errorReason}`);
+      balErr.name = 'SmsBalanceExhaustedError';
+      throw balErr;
     }
 
     throw new Error(`SMS Gateway (Fast2SMS): ${firstAttempt.errorReason}`);
@@ -700,6 +893,60 @@ async function writeClientsStore(clients: StoredClientAccount[]): Promise<void> 
     mode: 0o600,
   });
   await fs.rename(tempPath, CLIENTS_DB_FILE);
+}
+
+const DEFAULT_PAN_PORTAL_CONFIG: StoredPanPortalConfig = {
+  newPanFee: 200,
+  correctionPanFee: 200,
+  upiId: '',
+  merchantName: 'Dhanya Enterprises',
+};
+
+async function readPanPortalConfig(): Promise<StoredPanPortalConfig> {
+  try {
+    const raw = await fs.readFile(PAN_PORTAL_CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredPanPortalConfig>;
+    return {
+      newPanFee:
+        typeof parsed.newPanFee === 'number' && parsed.newPanFee >= 1 && parsed.newPanFee <= 50000
+          ? Math.round(parsed.newPanFee)
+          : DEFAULT_PAN_PORTAL_CONFIG.newPanFee,
+      correctionPanFee:
+        typeof parsed.correctionPanFee === 'number' &&
+        parsed.correctionPanFee >= 1 &&
+        parsed.correctionPanFee <= 50000
+          ? Math.round(parsed.correctionPanFee)
+          : DEFAULT_PAN_PORTAL_CONFIG.correctionPanFee,
+      upiId: typeof parsed.upiId === 'string' ? parsed.upiId.trim().slice(0, 120) : '',
+      merchantName:
+        typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
+          ? parsed.merchantName.trim().slice(0, 120)
+          : DEFAULT_PAN_PORTAL_CONFIG.merchantName,
+      qrStoredName:
+        typeof parsed.qrStoredName === 'string' && /^[A-Za-z0-9._-]+$/.test(parsed.qrStoredName)
+          ? parsed.qrStoredName
+          : undefined,
+      qrMimeType:
+        parsed.qrMimeType === 'image/jpeg' ||
+        parsed.qrMimeType === 'image/png' ||
+        parsed.qrMimeType === 'image/webp'
+          ? parsed.qrMimeType
+          : undefined,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+    };
+  } catch {
+    return { ...DEFAULT_PAN_PORTAL_CONFIG };
+  }
+}
+
+async function writePanPortalConfig(config: StoredPanPortalConfig): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tempPath = `${PAN_PORTAL_CONFIG_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(config, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, PAN_PORTAL_CONFIG_FILE);
 }
 
 async function readClaimedAdminCredential(): Promise<StoredAdminCredential | null> {
@@ -1113,6 +1360,66 @@ async function createApp() {
         });
       }
 
+      let parsedPanDetails: PanApplicationDetails | undefined;
+      if (body.panDetails && typeof body.panDetails === 'object') {
+        const appType = body.panDetails.applicationType === 'correction' ? 'correction' : 'new';
+        const dob =
+          typeof body.panDetails.dob === 'string' ? body.panDetails.dob.trim().slice(0, 20) : '';
+        const fatherName =
+          typeof body.panDetails.fatherName === 'string'
+            ? body.panDetails.fatherName.trim().slice(0, 120)
+            : '';
+        const existingPan =
+          typeof body.panDetails.existingPan === 'string'
+            ? body.panDetails.existingPan.trim().toUpperCase().slice(0, 20)
+            : '';
+        const correctionDetails =
+          typeof body.panDetails.correctionDetails === 'string'
+            ? body.panDetails.correctionDetails.trim().slice(0, 240)
+            : '';
+        parsedPanDetails = {
+          applicationType: appType,
+          ...(dob ? { dob } : {}),
+          ...(fatherName ? { fatherName } : {}),
+          ...(existingPan ? { existingPan } : {}),
+          ...(correctionDetails ? { correctionDetails } : {}),
+        };
+      }
+
+      let parsedPayment: PaymentSubmissionInfo | undefined;
+      if (body.payment && typeof body.payment === 'object') {
+        const txnId =
+          typeof body.payment.transactionId === 'string'
+            ? body.payment.transactionId.trim().slice(0, 64)
+            : '';
+        if (txnId.length < 6) {
+          res.status(400).json({
+            error: 'Please enter a valid Paytm / UPI Transaction ID (UTR number).',
+          });
+          await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+          return;
+        }
+        const panCfg = await readPanPortalConfig();
+        const serverFee =
+          serviceId === 'pan-correction'
+            ? panCfg.correctionPanFee
+            : serviceId === 'pan-new'
+            ? panCfg.newPanFee
+            : typeof body.payment.amount === 'number' &&
+              Number.isFinite(body.payment.amount) &&
+              body.payment.amount > 0
+            ? Math.round(body.payment.amount)
+            : 200;
+
+        parsedPayment = {
+          method: 'paytm_qr',
+          amount: serverFee,
+          transactionId: txnId,
+          status: 'submitted',
+          paidAt: new Date().toISOString(),
+        };
+      }
+
       const now = new Date();
       const expiresAt = new Date(now.getTime() + BATCH_TTL_MS);
       const batchMeta: StoredBatchMeta = {
@@ -1126,6 +1433,8 @@ async function createApp() {
         serviceLabel,
         village,
         notes,
+        ...(parsedPanDetails ? { panDetails: parsedPanDetails } : {}),
+        ...(parsedPayment ? { payment: parsedPayment } : {}),
         status: 'pending',
         createdAt: now.toISOString(),
         expiresAt: expiresAt.toISOString(),
@@ -1270,13 +1579,175 @@ async function createApp() {
 
   // ---------------- OTP CONFIGURATION STATUS ----------------
 
-  app.get('/api/otp/config-status', (_req: Request, res: Response) => {
+  app.get('/api/otp/config-status', async (_req: Request, res: Response) => {
+    const emailConfigured = isEmailOtpConfigured();
+    const smsConfigured = isSmsOtpConfigured();
+    const smsActive = await isSmsOtpEffectivelyActive();
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
-      emailConfigured: isEmailOtpConfigured(),
-      smsConfigured: isSmsOtpConfigured(),
-      owner2faConfigured: Boolean(getEnvOwnerEmail() && isEmailOtpConfigured()),
+      emailConfigured,
+      smsConfigured,
+      smsActive,
+      smsPaused: SMS_OTP_PAUSED_BY_OWNER,
+      smsDepleted: Boolean(!SMS_OTP_PAUSED_BY_OWNER && smsConfigured && !smsActive),
+      owner2faConfigured: Boolean(getEnvOwnerEmail() && emailConfigured),
     });
+  });
+
+  // ---------------- PAN PORTAL & PAYTM QR CONFIGURATION ----------------
+
+  app.get('/api/pan-portal/config', async (_req: Request, res: Response) => {
+    const cfg = await readPanPortalConfig();
+    let hasQrImage = false;
+    if (cfg.qrStoredName && cfg.qrMimeType) {
+      const qrPath = resolveInsideUploadRoot(cfg.qrStoredName);
+      if (qrPath) {
+        const stat = await fs.stat(qrPath).catch(() => null);
+        hasQrImage = Boolean(stat && stat.isFile());
+      }
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      newPanFee: cfg.newPanFee,
+      correctionPanFee: cfg.correctionPanFee,
+      upiId: cfg.upiId,
+      merchantName: cfg.merchantName,
+      hasQrImage,
+      updatedAt: cfg.updatedAt || null,
+    });
+  });
+
+  app.get('/api/pan-portal/qr', async (_req: Request, res: Response) => {
+    const cfg = await readPanPortalConfig();
+    if (!cfg.qrStoredName || !cfg.qrMimeType) {
+      res.status(404).json({ error: 'Paytm QR scanner not uploaded yet.' });
+      return;
+    }
+    const qrPath = resolveInsideUploadRoot(cfg.qrStoredName);
+    if (!qrPath) {
+      res.status(404).end();
+      return;
+    }
+    const stat = await fs.stat(qrPath).catch(() => null);
+    if (!stat || !stat.isFile()) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', cfg.qrMimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(qrPath);
+  });
+
+  app.post('/api/admin/pan-config', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const current = await readPanPortalConfig();
+      const rawNewFee = Number(req.body?.newPanFee);
+      const rawCorrFee = Number(req.body?.correctionPanFee);
+      const newPanFee =
+        Number.isFinite(rawNewFee) && rawNewFee >= 1 && rawNewFee <= 50000
+          ? Math.round(rawNewFee)
+          : current.newPanFee;
+      const correctionPanFee =
+        Number.isFinite(rawCorrFee) && rawCorrFee >= 1 && rawCorrFee <= 50000
+          ? Math.round(rawCorrFee)
+          : current.correctionPanFee;
+      const upiId =
+        typeof req.body?.upiId === 'string'
+          ? req.body.upiId.trim().slice(0, 120)
+          : current.upiId;
+      const merchantName =
+        typeof req.body?.merchantName === 'string' && req.body.merchantName.trim()
+          ? req.body.merchantName.trim().slice(0, 120)
+          : current.merchantName;
+
+      let qrStoredName = current.qrStoredName;
+      let qrMimeType = current.qrMimeType;
+
+      const rawQrBase64 =
+        typeof req.body?.qrImageBase64 === 'string' ? req.body.qrImageBase64.trim() : '';
+      const rawQrType =
+        typeof req.body?.qrImageType === 'string' ? req.body.qrImageType.trim().toLowerCase() : '';
+
+      if (rawQrBase64) {
+        if (rawQrBase64.length > Math.ceil(5 * 1024 * 1024 * 1.4)) {
+          res.status(400).json({ error: 'Paytm QR image must be 5 MB or smaller.' });
+          return;
+        }
+        const buf = Buffer.from(rawQrBase64, 'base64');
+        const verifiedMime = verifyMagicBytes(buf, rawQrType);
+        if (
+          verifiedMime !== 'image/png' &&
+          verifiedMime !== 'image/jpeg' &&
+          verifiedMime !== 'image/webp'
+        ) {
+          res.status(400).json({ error: 'Paytm QR scanner must be a JPG, PNG, or WEBP image.' });
+          return;
+        }
+        const ext = MIME_TO_EXT[verifiedMime];
+        const nextFileName = `.payment-qr${ext}`;
+        const nextFilePath = resolveInsideUploadRoot(nextFileName);
+        if (!nextFilePath) {
+          res.status(500).json({ error: 'Unable to save QR image.' });
+          return;
+        }
+        if (qrStoredName && qrStoredName !== nextFileName) {
+          const oldPath = resolveInsideUploadRoot(qrStoredName);
+          if (oldPath) {
+            await fs.rm(oldPath, { force: true }).catch(() => undefined);
+          }
+        }
+        await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+        await fs.writeFile(nextFilePath, buf, { mode: 0o600 });
+        qrStoredName = nextFileName;
+        qrMimeType = verifiedMime;
+      }
+
+      const nextConfig: StoredPanPortalConfig = {
+        newPanFee,
+        correctionPanFee,
+        upiId,
+        merchantName,
+        qrStoredName,
+        qrMimeType,
+        updatedAt: new Date().toISOString(),
+      };
+      await writePanPortalConfig(nextConfig);
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        newPanFee: nextConfig.newPanFee,
+        correctionPanFee: nextConfig.correctionPanFee,
+        upiId: nextConfig.upiId,
+        merchantName: nextConfig.merchantName,
+        hasQrImage: Boolean(nextConfig.qrStoredName),
+        updatedAt: nextConfig.updatedAt,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to save PAN & Paytm QR configuration.' });
+    }
+  });
+
+  app.delete('/api/admin/pan-config/qr', requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      const current = await readPanPortalConfig();
+      if (current.qrStoredName) {
+        const oldPath = resolveInsideUploadRoot(current.qrStoredName);
+        if (oldPath) {
+          await fs.rm(oldPath, { force: true }).catch(() => undefined);
+        }
+      }
+      const nextConfig: StoredPanPortalConfig = {
+        ...current,
+        qrStoredName: undefined,
+        qrMimeType: undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      await writePanPortalConfig(nextConfig);
+      res.json({ removed: true });
+    } catch {
+      res.status(500).json({ error: 'Unable to remove Paytm QR image.' });
+    }
   });
 
   // ---------------- OWNER-ONLY ADMIN PORTAL ROUTES ----------------
@@ -1585,6 +2056,8 @@ async function createApp() {
         serviceLabel: string;
         village: string;
         notes: string;
+        panDetails?: PanApplicationDetails;
+        payment?: PaymentSubmissionInfo;
         status: BatchStatus;
         createdAt: string;
         expiresAt: string;
@@ -1619,6 +2092,8 @@ async function createApp() {
             serviceLabel: meta.serviceLabel,
             village: meta.village,
             notes: meta.notes,
+            ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
+            ...(meta.payment ? { payment: meta.payment } : {}),
             status: meta.status === 'completed' ? 'completed' : 'pending',
             createdAt: meta.createdAt,
             expiresAt: meta.expiresAt,
@@ -1815,6 +2290,19 @@ async function createApp() {
         return;
       }
 
+      if (channel === 'mobile') {
+        const smsActive = await isSmsOtpEffectivelyActive();
+        if (!smsActive && isEmailOtpConfigured()) {
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.json({
+            skippedSmsDueToBalance: true,
+            smsActive: false,
+            message: 'SMS balance is exhausted. Automatically switched to Email OTP verification.',
+          });
+          return;
+        }
+      }
+
       const sent = await createAndSendOtpChallenge({
         purpose: 'client_register',
         channel,
@@ -1824,6 +2312,20 @@ async function createApp() {
       res.setHeader('Cache-Control', 'private, no-store');
       res.json(sent);
     } catch (err) {
+      if (
+        channel === 'mobile' &&
+        err instanceof Error &&
+        err.name === 'SmsBalanceExhaustedError' &&
+        isEmailOtpConfigured()
+      ) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          skippedSmsDueToBalance: true,
+          smsActive: false,
+          message: 'SMS balance is exhausted. Automatically switched to Email OTP verification.',
+        });
+        return;
+      }
       const status =
         err instanceof Error && err.name === 'OtpProviderMissingError'
           ? 503
@@ -1926,14 +2428,22 @@ async function createApp() {
       return;
     }
 
-    if (
-      !mobileVerificationToken ||
-      !verifyAndConsumeOtpProofToken(mobileVerificationToken, {
+    const smsActive = await isSmsOtpEffectivelyActive();
+    let hasVerifiedMobile = false;
+
+    if (mobileVerificationToken) {
+      hasVerifiedMobile = verifyAndConsumeOtpProofToken(mobileVerificationToken, {
         purpose: 'client_register',
         channel: 'mobile',
         target: cleanPhone,
-      })
-    ) {
+      });
+      if (!hasVerifiedMobile) {
+        res.status(403).json({
+          error: 'Mobile OTP verification expired or is invalid. Please verify again.',
+        });
+        return;
+      }
+    } else if (smsActive || !isEmailOtpConfigured()) {
       res.status(403).json({
         error: 'Please verify your 10-digit Mobile Number OTP before creating your account.',
       });
@@ -1978,7 +2488,7 @@ async function createApp() {
         name: rawName,
         phone: cleanPhone,
         email: cleanEmail,
-        mobileVerified: true,
+        mobileVerified: hasVerifiedMobile,
         emailVerified: true,
         salt,
         passwordHash,
@@ -2033,29 +2543,44 @@ async function createApp() {
         return;
       }
 
-      if (!isSmsOtpConfigured() || !isEmailOtpConfigured()) {
+      if (!isEmailOtpConfigured()) {
         res.status(503).json({
           error:
-            'Mobile SMS OTP and Email OTP services must both be configured on the server to complete 2-factor citizen login.',
+            'Email OTP service must be configured on the server to complete citizen login.',
         });
         return;
       }
 
-      const [mobileOtp, emailOtp] = await Promise.all([
-        createAndSendOtpChallenge({
-          purpose: 'client_login',
-          channel: 'mobile',
-          target: matched.phone,
-          userIdNormalized: matched.userIdNormalized,
-        }),
-        createAndSendOtpChallenge({
-          purpose: 'client_login',
-          channel: 'email',
-          target: matched.email,
-          userIdNormalized: matched.userIdNormalized,
-          emailSubjectLabel: 'Citizen Portal Sign-In OTP',
-        }),
-      ]);
+      let mobileOtp: { challengeId: string; maskedTarget: string; expiresInSeconds: number } | null =
+        null;
+      let smsAutoDisabled = false;
+
+      if (await isSmsOtpEffectivelyActive()) {
+        try {
+          mobileOtp = await createAndSendOtpChallenge({
+            purpose: 'client_login',
+            channel: 'mobile',
+            target: matched.phone,
+            userIdNormalized: matched.userIdNormalized,
+          });
+        } catch (smsErr) {
+          if (smsErr instanceof Error && smsErr.name === 'SmsBalanceExhaustedError') {
+            smsAutoDisabled = true;
+          } else {
+            throw smsErr;
+          }
+        }
+      }
+
+      const emailOtp = await createAndSendOtpChallenge({
+        purpose: 'client_login',
+        channel: 'email',
+        target: matched.email,
+        userIdNormalized: matched.userIdNormalized,
+        emailSubjectLabel: 'Citizen Portal Sign-In OTP',
+      });
+
+      const smsRequired = Boolean(mobileOtp);
 
       const loginPreAuthToken = signPayloadToken({
         type: 'client_login_pre_auth',
@@ -2063,18 +2588,21 @@ async function createApp() {
         userIdNormalized: matched.userIdNormalized,
         phone: matched.phone,
         email: matched.email,
+        smsRequired,
         exp: Date.now() + OTP_TTL_MS,
       });
 
       res.setHeader('Cache-Control', 'private, no-store');
       res.json({
         requiresOtp: true,
+        smsRequired,
+        smsAutoDisabled,
         loginPreAuthToken,
-        mobileChallengeId: mobileOtp.challengeId,
+        mobileChallengeId: mobileOtp ? mobileOtp.challengeId : null,
         emailChallengeId: emailOtp.challengeId,
-        maskedPhone: mobileOtp.maskedTarget,
+        maskedPhone: mobileOtp ? mobileOtp.maskedTarget : null,
         maskedEmail: emailOtp.maskedTarget,
-        expiresInSeconds: mobileOtp.expiresInSeconds,
+        expiresInSeconds: emailOtp.expiresInSeconds,
       });
     } catch (err) {
       const status =
@@ -2109,6 +2637,11 @@ async function createApp() {
       typeof decoded.userIdNormalized !== 'string'
     ) {
       res.status(401).json({ error: 'Login verification session expired. Please sign in again.' });
+      return;
+    }
+
+    if (channel === 'mobile' && !decoded.smsRequired) {
+      res.status(400).json({ error: 'Mobile OTP is disabled for this session. Please verify using Email OTP.' });
       return;
     }
 
@@ -2165,14 +2698,16 @@ async function createApp() {
       return;
     }
 
+    const smsRequired = decoded.smsRequired !== false;
     if (
-      !mobileVerificationToken ||
-      !verifyAndConsumeOtpProofToken(mobileVerificationToken, {
-        purpose: 'client_login',
-        channel: 'mobile',
-        target: decoded.phone,
-        userIdNormalized: decoded.userIdNormalized,
-      })
+      smsRequired &&
+      (!mobileVerificationToken ||
+        !verifyAndConsumeOtpProofToken(mobileVerificationToken, {
+          purpose: 'client_login',
+          channel: 'mobile',
+          target: decoded.phone,
+          userIdNormalized: decoded.userIdNormalized,
+        }))
     ) {
       res.status(403).json({
         error: 'Please verify your Mobile OTP before completing sign-in.',
@@ -2228,7 +2763,7 @@ async function createApp() {
 
   app.post('/api/client/login', (_req: Request, res: Response) => {
     res.status(400).json({
-      error: 'Mobile OTP and Email OTP verification are required for citizen sign-in.',
+      error: 'OTP verification is required for citizen sign-in.',
     });
   });
 
@@ -2279,6 +2814,8 @@ async function createApp() {
           serviceLabel: string;
           village: string;
           notes: string;
+          panDetails?: PanApplicationDetails;
+          payment?: PaymentSubmissionInfo;
           status: BatchStatus;
           createdAt: string;
           files: Array<{
@@ -2311,6 +2848,8 @@ async function createApp() {
               serviceLabel: meta.serviceLabel,
               village: meta.village,
               notes: meta.notes,
+              ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
+              ...(meta.payment ? { payment: meta.payment } : {}),
               status: meta.status === 'completed' ? 'completed' : 'pending',
               createdAt: meta.createdAt,
               files: (meta.files || []).map((f, idx) => ({

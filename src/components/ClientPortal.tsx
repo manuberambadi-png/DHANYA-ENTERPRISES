@@ -21,6 +21,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { Language } from '../data/servicesData';
+import { CitizenPanDesk } from './CitizenPanDesk';
 
 export interface ClientProfile {
   clientId: string;
@@ -46,6 +47,20 @@ interface ClientSubmissionItem {
   serviceLabel: string;
   village: string;
   notes: string;
+  panDetails?: {
+    applicationType: 'new' | 'correction';
+    dob?: string;
+    fatherName?: string;
+    existingPan?: string;
+    correctionDetails?: string;
+  };
+  payment?: {
+    method: 'paytm_qr';
+    amount: number;
+    transactionId: string;
+    status: 'submitted' | 'verified';
+    paidAt: string;
+  };
   status: 'pending' | 'completed';
   createdAt: string;
   files: ClientSubmissionFile[];
@@ -84,12 +99,15 @@ export function ClientPortal({
   const [otpConfig, setOtpConfig] = useState<{
     emailConfigured: boolean;
     smsConfigured: boolean;
+    smsActive: boolean;
+    smsDepleted: boolean;
   } | null>(null);
 
-  // Login form state (Step 1: Credentials, Step 2: Mobile OTP + Email OTP)
+  // Login form state (Step 1: Credentials, Step 2: OTP Verification)
   const [loginUserId, setLoginUserId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginStep, setLoginStep] = useState<'credentials' | 'otp'>('credentials');
+  const [loginSmsRequired, setLoginSmsRequired] = useState(true);
   const [loginPreAuthToken, setLoginPreAuthToken] = useState<string | null>(null);
   const [loginMaskedPhone, setLoginMaskedPhone] = useState('');
   const [loginMaskedEmail, setLoginMaskedEmail] = useState('');
@@ -140,12 +158,25 @@ export function ClientPortal({
   useEffect(() => {
     let active = true;
     fetch('/api/otp/config-status')
-      .then((res) => res.json() as Promise<{ emailConfigured: boolean; smsConfigured: boolean }>)
+      .then(
+        (res) =>
+          res.json() as Promise<{
+            emailConfigured: boolean;
+            smsConfigured: boolean;
+            smsActive?: boolean;
+            smsDepleted?: boolean;
+          }>
+      )
       .then((data) => {
         if (active) {
+          const smsConfigured = Boolean(data.smsConfigured);
+          const smsActive =
+            typeof data.smsActive === 'boolean' ? data.smsActive : smsConfigured;
           setOtpConfig({
             emailConfigured: Boolean(data.emailConfigured),
-            smsConfigured: Boolean(data.smsConfigured),
+            smsConfigured,
+            smsActive,
+            smsDepleted: Boolean(data.smsDepleted ?? (smsConfigured && !smsActive)),
           });
         }
       })
@@ -245,8 +276,32 @@ export function ClientPortal({
       const data = (await res.json().catch(() => ({}))) as {
         challengeId?: string;
         maskedTarget?: string;
+        skippedSmsDueToBalance?: boolean;
+        smsActive?: boolean;
         error?: string;
       };
+      if (res.ok && data.skippedSmsDueToBalance) {
+        setOtpConfig((prev) =>
+          prev
+            ? { ...prev, smsActive: false, smsDepleted: true }
+            : {
+                emailConfigured: true,
+                smsConfigured: true,
+                smsActive: false,
+                smsDepleted: true,
+              }
+        );
+        setRegMobileChallengeId(null);
+        setRegMobileCode('');
+        setRegMobileToken(null);
+        setInfoMsg(
+          lang === 'kn'
+            ? 'SMS ಬ್ಯಾಲೆನ್ಸ್ ಮುಗಿದಿರುವುದರಿಂದ ಮೊಬೈಲ್ OTP ಅನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಆಫ್ ಮಾಡಲಾಗಿದೆ. ದಯವಿಟ್ಟು Email OTP ಮಾತ್ರ ದೃಢೀಕರಿಸಿ.'
+            : 'SMS balance is exhausted, so Mobile OTP has been turned off automatically. Please complete verification via Email OTP.'
+        );
+        return;
+      }
+
       if (!res.ok || !data.challengeId) {
         setErrorMsg(
           data.error ||
@@ -343,13 +398,15 @@ export function ClientPortal({
     }
   };
 
+  const smsOtpActive = otpConfig ? otpConfig.smsActive : false;
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
     setInfoMsg(null);
 
-    if (!regMobileToken) {
+    if (smsOtpActive && !regMobileToken) {
       setErrorMsg(
         lang === 'kn'
           ? 'ದಯವಿಟ್ಟು ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗೆ OTP ಕಳುಹಿಸಿ ದೃಢೀಕರಿಸಿ.'
@@ -386,7 +443,7 @@ export function ClientPortal({
           email: regEmail.trim(),
           userId: regUserId.trim(),
           password: regPassword,
-          mobileVerificationToken: regMobileToken,
+          ...(regMobileToken ? { mobileVerificationToken: regMobileToken } : {}),
           emailVerificationToken: regEmailToken,
         }),
       });
@@ -420,6 +477,7 @@ export function ClientPortal({
 
   const resetLoginOtpStep = () => {
     setLoginStep('credentials');
+    setLoginSmsRequired(true);
     setLoginPreAuthToken(null);
     setLoginMobileChallengeId(null);
     setLoginEmailChallengeId(null);
@@ -448,19 +506,22 @@ export function ClientPortal({
       });
       const data = (await res.json().catch(() => ({}))) as {
         requiresOtp?: boolean;
+        smsRequired?: boolean;
+        smsAutoDisabled?: boolean;
         loginPreAuthToken?: string;
-        mobileChallengeId?: string;
+        mobileChallengeId?: string | null;
         emailChallengeId?: string;
-        maskedPhone?: string;
+        maskedPhone?: string | null;
         maskedEmail?: string;
         error?: string;
       };
+      const needsSms = data.smsRequired !== false;
       if (
         !res.ok ||
         !data.requiresOtp ||
         !data.loginPreAuthToken ||
-        !data.mobileChallengeId ||
-        !data.emailChallengeId
+        !data.emailChallengeId ||
+        (needsSms && !data.mobileChallengeId)
       ) {
         setErrorMsg(
           data.error ||
@@ -471,9 +532,23 @@ export function ClientPortal({
         return;
       }
 
+      if (!needsSms) {
+        setOtpConfig((prev) =>
+          prev ? { ...prev, smsActive: false, smsDepleted: prev.smsConfigured } : prev
+        );
+      }
+      if (data.smsAutoDisabled) {
+        setInfoMsg(
+          lang === 'kn'
+            ? 'SMS ಬ್ಯಾಲೆನ್ಸ್ ಮುಗಿದಿರುವುದರಿಂದ Email OTP ಮೂಲಕ ಲಾಗಿನ್ ಕಳುಹಿಸಲಾಗಿದೆ.'
+            : 'SMS balance exhausted; verification OTP sent to your registered email.'
+        );
+      }
+
       setLoginPassword('');
+      setLoginSmsRequired(needsSms);
       setLoginPreAuthToken(data.loginPreAuthToken);
-      setLoginMobileChallengeId(data.mobileChallengeId);
+      setLoginMobileChallengeId(data.mobileChallengeId || null);
       setLoginEmailChallengeId(data.emailChallengeId);
       setLoginMaskedPhone(data.maskedPhone || '******');
       setLoginMaskedEmail(data.maskedEmail || '***');
@@ -562,7 +637,7 @@ export function ClientPortal({
       let resolvedMobileToken = loginMobileToken;
       let resolvedEmailToken = loginEmailToken;
 
-      if (!resolvedMobileToken) {
+      if (loginSmsRequired && !resolvedMobileToken) {
         if (!loginMobileChallengeId || loginMobileCode.trim().length !== 6) {
           setErrorMsg(
             lang === 'kn'
@@ -603,8 +678,12 @@ export function ClientPortal({
         if (!loginEmailChallengeId || loginEmailCode.trim().length !== 6) {
           setErrorMsg(
             lang === 'kn'
-              ? 'ಮೊಬೈಲ್ OTP ಸರಿಯಾಗಿದೆ! ಈಗ ಇಮೇಲ್ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.'
-              : 'Mobile OTP verified! Now please enter the 6-digit Email OTP.'
+              ? loginSmsRequired
+                ? 'ಮೊಬೈಲ್ OTP ಸರಿಯಾಗಿದೆ! ಈಗ ಇಮೇಲ್ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.'
+                : 'ದಯವಿಟ್ಟು ಇಮೇಲ್ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.'
+              : loginSmsRequired
+              ? 'Mobile OTP verified! Now please enter the 6-digit Email OTP.'
+              : 'Please enter the 6-digit Email OTP.'
           );
           setSubmitting(false);
           return;
@@ -641,7 +720,7 @@ export function ClientPortal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           loginPreAuthToken,
-          mobileVerificationToken: resolvedMobileToken,
+          ...(resolvedMobileToken ? { mobileVerificationToken: resolvedMobileToken } : {}),
           emailVerificationToken: resolvedEmailToken,
         }),
       });
@@ -699,8 +778,7 @@ export function ClientPortal({
     }
   };
 
-  const missingProviders =
-    otpConfig && (!otpConfig.smsConfigured || !otpConfig.emailConfigured);
+  const missingEmailProvider = otpConfig && !otpConfig.emailConfigured;
 
   return (
     <section className="py-10 sm:py-14 bg-[#F3F6FA] min-h-[78vh]">
@@ -778,9 +856,13 @@ export function ClientPortal({
                   : 'Citizen e-Seva Portal Login'}
               </h1>
               <p className="text-xs text-slate-300 mt-1">
-                {lang === 'kn'
-                  ? 'ಭದ್ರತೆಗಾಗಿ ಮೊಬೈಲ್ OTP ಮತ್ತು ಇಮೇಲ್ OTP ಎರಡೂ ದೃಢೀಕರಣ ಕಡ್ಡಾಯವಾಗಿದೆ.'
-                  : 'Both Mobile OTP and Email OTP verification are mandatory for security.'}
+                {smsOtpActive
+                  ? lang === 'kn'
+                    ? 'ಭದ್ರತೆಗಾಗಿ ಮೊಬೈಲ್ OTP ಮತ್ತು ಇಮೇಲ್ OTP ಎರಡೂ ದೃಢೀಕರಣ ಕಡ್ಡಾಯವಾಗಿದೆ.'
+                    : 'Both Mobile OTP and Email OTP verification are mandatory for security.'
+                  : lang === 'kn'
+                  ? 'ಭದ್ರತೆಗಾಗಿ ಇಮೇಲ್ OTP ದೃಢೀಕರಣ ಕಡ್ಡಾಯವಾಗಿದೆ.'
+                  : 'Email OTP verification is required for portal security.'}
               </p>
             </div>
 
@@ -813,24 +895,16 @@ export function ClientPortal({
             </div>
 
             <div className="p-6 space-y-4">
-              {missingProviders && (
+              {missingEmailProvider && (
                 <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="leading-relaxed">
                     <span className="font-bold">
                       {lang === 'kn'
-                        ? 'ಲೈವ್ OTP ಸೇವೆ ಸೆಟಪ್ ಬಾಕಿ ಇದೆ: '
-                        : 'Live OTP Gateway Setup Needed: '}
+                        ? 'ಲೈವ್ Email OTP ಸೇವೆ ಸೆಟಪ್ ಬಾಕಿ ಇದೆ: '
+                        : 'Live Email OTP Gateway Setup Needed: '}
                     </span>
-                    {!otpConfig.smsConfigured && !otpConfig.emailConfigured
-                      ? lang === 'kn'
-                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY) ಮತ್ತು ಇಮೇಲ್ (BREVO_API_KEY + OWNER_EMAIL) ವಿವರಗಳನ್ನು Secrets ನಲ್ಲಿ ಸೇರಿಸಿದ ನಂತರ OTP ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.'
-                        : 'Add Mobile SMS (FAST2SMS_API_KEY) and Email (BREVO_API_KEY + OWNER_EMAIL) in Secrets to send live OTPs.'
-                      : !otpConfig.smsConfigured
-                      ? lang === 'kn'
-                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY) ಕೀ ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
-                        : 'Configure FAST2SMS_API_KEY on the server to send Mobile OTPs.'
-                      : lang === 'kn'
+                    {lang === 'kn'
                       ? 'ಇಮೇಲ್ OTP ಗಾಗಿ BREVO_API_KEY + OWNER_EMAIL (ಅಥವಾ SMTP) ವಿವರಗಳನ್ನು Secrets ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
                       : 'Configure BREVO_API_KEY + OWNER_EMAIL (or SMTP) on the server to send Email OTPs.'}
                   </div>
@@ -872,7 +946,7 @@ export function ClientPortal({
                     />
                   </div>
 
-                  {/* Mobile Number + Mobile OTP Verification Box */}
+                  {/* Mobile Number (+ Mobile OTP while SMS balance active) */}
                   <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <label
@@ -880,14 +954,26 @@ export function ClientPortal({
                         className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
                       >
                         <Smartphone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
-                        <span>{lang === 'kn' ? 'ಮೊಬೈಲ್ ನಂಬರ್ & OTP *' : 'Mobile Number & OTP *'}</span>
+                        <span>
+                          {smsOtpActive
+                            ? lang === 'kn'
+                              ? 'ಮೊಬೈಲ್ ನಂಬರ್ & OTP *'
+                              : 'Mobile Number & OTP *'
+                            : lang === 'kn'
+                            ? 'ಮೊಬೈಲ್ ನಂಬರ್ *'
+                            : 'Mobile Number *'}
+                        </span>
                       </label>
-                      {regMobileToken && (
+                      {regMobileToken ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
                           <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                           <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
                         </span>
-                      )}
+                      ) : !smsOtpActive ? (
+                        <span className="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                          {lang === 'kn' ? 'Email OTP ಮೋಡ್' : 'Email OTP Mode'}
+                        </span>
+                      ) : null}
                     </div>
 
                     <div className="flex gap-2">
@@ -896,7 +982,7 @@ export function ClientPortal({
                         type="tel"
                         inputMode="numeric"
                         required
-                        disabled={Boolean(regMobileToken)}
+                        disabled={Boolean(smsOtpActive && regMobileToken)}
                         value={regPhone}
                         onChange={(e) => {
                           setRegPhone(e.target.value);
@@ -907,46 +993,47 @@ export function ClientPortal({
                         placeholder="10-digit mobile"
                         className="flex-1 px-3 py-2 bg-white border border-slate-300 disabled:bg-slate-100 rounded-lg text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
                       />
-                      {regMobileToken ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRegMobileToken(null);
-                            setRegMobileChallengeId(null);
-                            setRegMobileCode('');
-                          }}
-                          className="px-3 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          {lang === 'kn' ? 'ಬದಲಿಸಿ' : 'Change'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={regMobileBusy || regMobileCooldown > 0}
-                          onClick={() => void handleSendRegOtp('mobile')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          {regMobileBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Send className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                          )}
-                          <span>
-                            {regMobileCooldown > 0
-                              ? `${regMobileCooldown}s`
-                              : regMobileChallengeId
-                              ? lang === 'kn'
-                                ? 'ಮರುಕಳುಹಿಸಿ'
-                                : 'Resend'
-                              : lang === 'kn'
-                              ? 'OTP ಕಳುಹಿಸಿ'
-                              : 'Send OTP'}
-                          </span>
-                        </button>
-                      )}
+                      {smsOtpActive &&
+                        (regMobileToken ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRegMobileToken(null);
+                              setRegMobileChallengeId(null);
+                              setRegMobileCode('');
+                            }}
+                            className="px-3 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer"
+                          >
+                            {lang === 'kn' ? 'ಬದಲಿಸಿ' : 'Change'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={regMobileBusy || regMobileCooldown > 0}
+                            onClick={() => void handleSendRegOtp('mobile')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                          >
+                            {regMobileBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                            )}
+                            <span>
+                              {regMobileCooldown > 0
+                                ? `${regMobileCooldown}s`
+                                : regMobileChallengeId
+                                ? lang === 'kn'
+                                  ? 'ಮರುಕಳುಹಿಸಿ'
+                                  : 'Resend'
+                                : lang === 'kn'
+                                ? 'OTP ಕಳುಹಿಸಿ'
+                                : 'Send OTP'}
+                            </span>
+                          </button>
+                        ))}
                     </div>
 
-                    {regMobileChallengeId && !regMobileToken && (
+                    {smsOtpActive && regMobileChallengeId && !regMobileToken && (
                       <div className="flex gap-2 pt-1">
                         <input
                           type="text"
@@ -1140,7 +1227,7 @@ export function ClientPortal({
 
                   <button
                     type="submit"
-                    disabled={submitting || !regMobileToken || !regEmailToken}
+                    disabled={submitting || !regEmailToken || (smsOtpActive && !regMobileToken)}
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
                   >
                     {submitting ? (
@@ -1206,9 +1293,13 @@ export function ClientPortal({
                       <KeyRound className="w-4 h-4 text-amber-300" aria-hidden="true" />
                     )}
                     <span>
-                      {lang === 'kn'
-                        ? 'ಪರಿಶೀಲಿಸಿ & ಮೊಬೈಲ್ + ಇಮೇಲ್ OTP ಪಡೆಯಿರಿ'
-                        : 'Verify Password & Send Mobile + Email OTP'}
+                      {smsOtpActive
+                        ? lang === 'kn'
+                          ? 'ಪರಿಶೀಲಿಸಿ & ಮೊಬೈಲ್ + ಇಮೇಲ್ OTP ಪಡೆಯಿರಿ'
+                          : 'Verify Password & Send Mobile + Email OTP'
+                        : lang === 'kn'
+                        ? 'ಪರಿಶೀಲಿಸಿ & ಇಮೇಲ್ OTP ಪಡೆಯಿರಿ'
+                        : 'Verify Password & Send Email OTP'}
                     </span>
                   </button>
 
@@ -1228,14 +1319,22 @@ export function ClientPortal({
                   <div className="rounded-xl bg-[#F3F6FA] border border-slate-200 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-2">
                     <div>
                       <p className="font-bold text-[#0A1E3D]">
-                        {lang === 'kn'
-                          ? '2-ಹಂತದ OTP ದೃಢೀಕರಣ'
-                          : '2-Channel OTP Verification'}
+                        {loginSmsRequired
+                          ? lang === 'kn'
+                            ? '2-ಹಂತದ OTP ದೃಢೀಕರಣ'
+                            : '2-Channel OTP Verification'
+                          : lang === 'kn'
+                          ? 'ಇಮೇಲ್ OTP ದೃಢೀಕರಣ'
+                          : 'Email OTP Verification'}
                       </p>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        {lang === 'kn'
-                          ? 'ನಿಮ್ಮ ಮೊಬೈಲ್ ಮತ್ತು ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಿದ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.'
-                          : 'Enter both 6-digit OTPs sent to your registered mobile and email.'}
+                        {loginSmsRequired
+                          ? lang === 'kn'
+                            ? 'ನಿಮ್ಮ ಮೊಬೈಲ್ ಮತ್ತು ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಿದ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.'
+                            : 'Enter both 6-digit OTPs sent to your registered mobile and email.'
+                          : lang === 'kn'
+                          ? 'ನಿಮ್ಮ ನೋಂದಾಯಿತ ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಿದ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.'
+                          : 'Enter the 6-digit OTP sent to your registered email.'}
                       </p>
                     </div>
                     <button
@@ -1247,56 +1346,58 @@ export function ClientPortal({
                     </button>
                   </div>
 
-                  {/* Login Mobile OTP */}
-                  <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="loginMobileOtp"
-                        className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
-                      >
-                        <Smartphone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
-                        <span>
-                          {lang === 'kn'
-                            ? `ಮೊಬೈಲ್ OTP (${loginMaskedPhone}) *`
-                            : `Mobile OTP (${loginMaskedPhone}) *`}
-                        </span>
-                      </label>
-                      {loginMobileToken ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                          <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={resendingChannel === 'mobile' || loginMobileCooldown > 0}
-                          onClick={() => void handleLoginResendOtp('mobile')}
-                          className="text-[11px] font-bold text-blue-800 hover:underline disabled:text-slate-400 cursor-pointer"
+                  {/* Login Mobile OTP (shown only when SMS OTP is active for this session) */}
+                  {loginSmsRequired && (
+                    <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="loginMobileOtp"
+                          className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
                         >
-                          {loginMobileCooldown > 0
-                            ? `${loginMobileCooldown}s`
-                            : lang === 'kn'
-                            ? 'ಮರುಕಳುಹಿಸಿ'
-                            : 'Resend'}
-                        </button>
+                          <Smartphone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                          <span>
+                            {lang === 'kn'
+                              ? `ಮೊಬೈಲ್ OTP (${loginMaskedPhone}) *`
+                              : `Mobile OTP (${loginMaskedPhone}) *`}
+                          </span>
+                        </label>
+                        {loginMobileToken ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                            <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={resendingChannel === 'mobile' || loginMobileCooldown > 0}
+                            onClick={() => void handleLoginResendOtp('mobile')}
+                            className="text-[11px] font-bold text-blue-800 hover:underline disabled:text-slate-400 cursor-pointer"
+                          >
+                            {loginMobileCooldown > 0
+                              ? `${loginMobileCooldown}s`
+                              : lang === 'kn'
+                              ? 'ಮರುಕಳುಹಿಸಿ'
+                              : 'Resend'}
+                          </button>
+                        )}
+                      </div>
+                      {!loginMobileToken && (
+                        <input
+                          id="loginMobileOtp"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          required
+                          value={loginMobileCode}
+                          onChange={(e) =>
+                            setLoginMobileCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
+                          placeholder="6-digit Mobile OTP"
+                          className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                        />
                       )}
                     </div>
-                    {!loginMobileToken && (
-                      <input
-                        id="loginMobileOtp"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        required
-                        value={loginMobileCode}
-                        onChange={(e) =>
-                          setLoginMobileCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                        }
-                        placeholder="6-digit Mobile OTP"
-                        className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
-                      />
-                    )}
-                  </div>
+                  )}
 
                   {/* Login Email OTP */}
                   <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2">
@@ -1360,9 +1461,13 @@ export function ClientPortal({
                       <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                     )}
                     <span>
-                      {lang === 'kn'
-                        ? 'OTP ದೃಢೀಕರಿಸಿ & ಖಾತೆ ತೆರೆಯಿರಿ'
-                        : 'Verify Both OTPs & Sign In'}
+                      {loginSmsRequired
+                        ? lang === 'kn'
+                          ? 'OTP ದೃಢೀಕರಿಸಿ & ಖಾತೆ ತೆರೆಯಿರಿ'
+                          : 'Verify Both OTPs & Sign In'
+                        : lang === 'kn'
+                        ? 'ಇಮೇಲ್ OTP ದೃಢೀಕರಿಸಿ & ಖಾತೆ ತೆರೆಯಿರಿ'
+                        : 'Verify Email OTP & Sign In'}
                     </span>
                   </button>
                 </form>
@@ -1409,11 +1514,19 @@ export function ClientPortal({
                 <Upload className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {lang === 'kn'
-                    ? 'ಹೊಸ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ'
-                    : 'Upload New Documents'}
+                    ? 'ಇತರೆ ಸೇವೆ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್'
+                    : 'Upload Other Service Docs'}
                 </span>
               </button>
             </div>
+
+            {/* Online PAN Card New Apply / Correction + Paytm QR Payment Desk */}
+            <CitizenPanDesk
+              lang={lang}
+              clientToken={clientToken}
+              clientProfile={clientProfile}
+              onSubmitted={() => void fetchSubmissions(clientToken)}
+            />
 
             {/* Client Own Submissions List */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
@@ -1516,9 +1629,14 @@ export function ClientPortal({
                           </span>
                         </div>
 
-                        <div className="text-xs text-slate-500 font-mono tabular-nums">
-                          {new Date(sub.createdAt).toLocaleString()}
-                          {sub.village ? ` · ${sub.village}` : ''}
+                        <div className="text-xs text-slate-500 font-mono tabular-nums flex flex-wrap items-center gap-2">
+                          <span>{new Date(sub.createdAt).toLocaleString()}</span>
+                          {sub.village ? <span>· {sub.village}</span> : null}
+                          {sub.payment && (
+                            <span className="bg-sky-50 text-sky-900 border border-sky-200 px-2 py-0.5 rounded font-bold">
+                              Paytm ₹{sub.payment.amount} · UTR: {sub.payment.transactionId}
+                            </span>
+                          )}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
