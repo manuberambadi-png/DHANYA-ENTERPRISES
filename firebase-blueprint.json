@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "CitizenProfile": {
+      "title": "CitizenProfile",
+      "description": "Permanent cloud profile for a registered citizen e-Seva account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the citizen.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Citizen chosen portal User ID.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9_.\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the citizen.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit Indian mobile number.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{10}$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Gmail / email address.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Fixed account role.",
+          "enum": ["citizen"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "userId", "name", "phone", "email", "role", "createdAt", "updatedAt"]
+    },
+    "ApplicationRecord": {
+      "title": "ApplicationRecord",
+      "description": "Permanent record of a PAN card, e-Seva, or photo print application submitted by a citizen.",
+      "type": "object",
+      "properties": {
+        "batchId": {
+          "type": "string",
+          "description": "Unique batch identifier.",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceId": {
+          "type": "string",
+          "description": "Human-readable DE reference ID.",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^DE-[0-9]{4,8}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the applicant.",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientUserId": {
+          "type": "string",
+          "description": "Citizen User ID.",
+          "maxLength": 32
+        },
+        "name": {
+          "type": "string",
+          "description": "Applicant full name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "10-digit applicant mobile number.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{10}$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Applicant email.",
+          "maxLength": 120
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Service identifier.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "serviceLabel": {
+          "type": "string",
+          "description": "Readable service title.",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "village": {
+          "type": "string",
+          "description": "Village or taluk.",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "description": "Application notes.",
+          "maxLength": 800
+        },
+        "applicationType": {
+          "type": "string",
+          "description": "Category of application.",
+          "enum": ["new", "correction", "standard", "photo"]
+        },
+        "dob": {
+          "type": "string",
+          "description": "Date of birth if applicable.",
+          "maxLength": 20
+        },
+        "fatherName": {
+          "type": "string",
+          "description": "Father name for PAN application.",
+          "maxLength": 120
+        },
+        "existingPan": {
+          "type": "string",
+          "description": "Existing PAN number for correction.",
+          "maxLength": 20
+        },
+        "correctionDetails": {
+          "type": "string",
+          "description": "Requested PAN correction details.",
+          "maxLength": 240
+        },
+        "paymentAmount": {
+          "type": "number",
+          "description": "Paytm payment amount in INR."
+        },
+        "paymentUtr": {
+          "type": "string",
+          "description": "UPI / Paytm UTR reference number.",
+          "maxLength": 64
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment mode.",
+          "enum": ["none", "paytm_qr"]
+        },
+        "fileNames": {
+          "type": "array",
+          "description": "Uploaded file display names (max 6)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Processing status.",
+          "enum": ["pending", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last status change."
+        }
+      },
+      "required": [
+        "batchId",
+        "referenceId",
+        "ownerUid",
+        "clientUserId",
+        "name",
+        "phone",
+        "email",
+        "serviceId",
+        "serviceLabel",
+        "village",
+        "notes",
+        "applicationType",
+        "dob",
+        "fatherName",
+        "existingPan",
+        "correctionDetails",
+        "paymentAmount",
+        "paymentUtr",
+        "paymentMethod",
+        "fileNames",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalConfig": {
+      "title": "PortalConfig",
+      "description": "Public business fee schedule and Paytm UPI merchant settings managed by owner.",
+      "type": "object",
+      "properties": {
+        "newPanFee": {
+          "type": "number",
+          "description": "Fee in INR for New PAN Card."
+        },
+        "correctionPanFee": {
+          "type": "number",
+          "description": "Fee in INR for PAN Correction."
+        },
+        "photoDigitalFee": {
+          "type": "number",
+          "description": "Fee in INR for HD digital photo download."
+        },
+        "photoPrintFee": {
+          "type": "number",
+          "description": "Fee in INR for shop print order."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Merchant UPI ID.",
+          "maxLength": 120
+        },
+        "merchantName": {
+          "type": "string",
+          "description": "Merchant display name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "agentPanPortalUrl": {
+          "type": "string",
+          "description": "External agent PAN portal URL.",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "newPanFee",
+        "correctionPanFee",
+        "photoDigitalFee",
+        "photoPrintFee",
+        "upiId",
+        "merchantName",
+        "agentPanPortalUrl",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized admin membership marker.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin UID.",
+          "minLength": 6,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "Admin email.",
+          "maxLength": 120
+        }
+      },
+      "required": ["uid", "email"]
+    }
+  },
+  "firestore": {
+    "/citizenProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/CitizenProfile" },
+      "description": "Citizen profile document containing PII restricted strictly to owner and admin."
+    },
+    "/applications/{batchId}": {
+      "schema": { "$ref": "#/entities/ApplicationRecord" },
+      "description": "Application records scoped strictly to applicant ownerUid and admin."
+    },
+    "/portalConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PortalConfig" },
+      "description": "Public service fee schedule and UPI settings writable only by admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin role marker collection."
+    }
+  }
+}

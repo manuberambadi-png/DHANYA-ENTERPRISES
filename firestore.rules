@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'manuberambadi@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCitizenProfile(data) {
+      return data.keys().hasAll(['uid', 'userId', 'name', 'phone', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'userId', 'name', 'phone', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 6 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.userId is string
+        && data.userId.size() >= 4 && data.userId.size() <= 32
+        && data.userId.matches('^[A-Za-z0-9_.\\-]+$')
+        && data.name is string
+        && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() == 10
+        && data.phone.matches('^\\d{10}$')
+        && data.email is string
+        && data.email.size() >= 5 && data.email.size() <= 120
+        && data.role == 'citizen'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplicationRecord(data) {
+      return data.keys().hasAll([
+          'batchId', 'referenceId', 'ownerUid', 'clientUserId', 'name', 'phone', 'email',
+          'serviceId', 'serviceLabel', 'village', 'notes', 'applicationType',
+          'dob', 'fatherName', 'existingPan', 'correctionDetails',
+          'paymentAmount', 'paymentUtr', 'paymentMethod', 'fileNames',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'batchId', 'referenceId', 'ownerUid', 'clientUserId', 'name', 'phone', 'email',
+          'serviceId', 'serviceLabel', 'village', 'notes', 'applicationType',
+          'dob', 'fatherName', 'existingPan', 'correctionDetails',
+          'paymentAmount', 'paymentUtr', 'paymentMethod', 'fileNames',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.batchId is string
+        && data.batchId.size() >= 16 && data.batchId.size() <= 64
+        && data.batchId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.referenceId is string
+        && data.referenceId.size() >= 4 && data.referenceId.size() <= 24
+        && data.referenceId.matches('^DE-[0-9]{4,8}$')
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 6 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.clientUserId is string && data.clientUserId.size() <= 32
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() == 10 && data.phone.matches('^\\d{10}$')
+        && data.email is string && data.email.size() <= 120
+        && data.serviceId is string && data.serviceId.size() >= 2 && data.serviceId.size() <= 60
+        && data.serviceLabel is string && data.serviceLabel.size() >= 2 && data.serviceLabel.size() <= 180
+        && data.village is string && data.village.size() <= 120
+        && data.notes is string && data.notes.size() <= 800
+        && data.applicationType in ['new', 'correction', 'standard', 'photo']
+        && data.dob is string && data.dob.size() <= 20
+        && data.fatherName is string && data.fatherName.size() <= 120
+        && data.existingPan is string && data.existingPan.size() <= 20
+        && data.correctionDetails is string && data.correctionDetails.size() <= 240
+        && data.paymentAmount is number && data.paymentAmount >= 0 && data.paymentAmount <= 100000
+        && data.paymentUtr is string && data.paymentUtr.size() <= 64
+        && data.paymentMethod in ['none', 'paytm_qr']
+        && data.fileNames is list
+        && data.fileNames.size() <= 6
+        && (data.fileNames.size() == 0 || (data.fileNames[0] is string && data.fileNames[0].size() <= 120))
+        && data.status in ['pending', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortalConfig(data) {
+      return data.keys().hasAll([
+          'newPanFee', 'correctionPanFee', 'photoDigitalFee', 'photoPrintFee',
+          'upiId', 'merchantName', 'agentPanPortalUrl', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'newPanFee', 'correctionPanFee', 'photoDigitalFee', 'photoPrintFee',
+          'upiId', 'merchantName', 'agentPanPortalUrl', 'updatedAt'
+        ])
+        && data.newPanFee is number && data.newPanFee >= 1 && data.newPanFee <= 50000
+        && data.correctionPanFee is number && data.correctionPanFee >= 1 && data.correctionPanFee <= 50000
+        && data.photoDigitalFee is number && data.photoDigitalFee >= 1 && data.photoDigitalFee <= 5000
+        && data.photoPrintFee is number && data.photoPrintFee >= 1 && data.photoPrintFee <= 5000
+        && data.upiId is string && data.upiId.size() <= 120
+        && data.merchantName is string && data.merchantName.size() >= 2 && data.merchantName.size() <= 120
+        && data.agentPanPortalUrl is string && data.agentPanPortalUrl.size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    match /citizenProfiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidCitizenProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidCitizenProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'name', 'phone', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /applications/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(batchId)
+        && isValidApplicationRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/citizenProfiles/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidId(batchId)
+        && isAdmin()
+        && isValidApplicationRecord(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(batchId);
+    }
+
+    match /portalConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && configId == 'main'
+        && isValidPortalConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'main'
+        && isValidPortalConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

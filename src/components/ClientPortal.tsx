@@ -23,7 +23,14 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { Language } from '../data/servicesData';
+import { auth, googleProvider } from '../firebase';
+import {
+  getCitizenProfileFromCloud,
+  listMyApplicationsFromCloud,
+  saveCitizenProfileToCloud,
+} from '../utils/cloudPortalStore';
 import { CitizenPanDesk } from './CitizenPanDesk';
 import { CitizenServicesDesk } from './CitizenServicesDesk';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
@@ -108,10 +115,15 @@ export function ClientPortal({
     smsDepleted: boolean;
   } | null>(null);
 
-  // Login form state (Step 1: Credentials, Step 2: OTP Verification)
+  // Login form state (Step 1: Credentials, Step 2: OTP Verification, Step 3: Forgot Password)
   const [loginUserId, setLoginUserId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [loginStep, setLoginStep] = useState<'credentials' | 'otp'>('credentials');
+  const [loginStep, setLoginStep] = useState<'credentials' | 'otp' | 'forgot'>('credentials');
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotChallengeId, setForgotChallengeId] = useState<string | null>(null);
+  const [forgotMaskedEmail, setForgotMaskedEmail] = useState('');
+  const [forgotOtpCode, setForgotOtpCode] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [loginSmsRequired, setLoginSmsRequired] = useState(true);
   const [loginPreAuthToken, setLoginPreAuthToken] = useState<string | null>(null);
   const [loginMaskedPhone, setLoginMaskedPhone] = useState('');
@@ -155,6 +167,16 @@ export function ClientPortal({
   const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionErr, setSubmissionErr] = useState<string | null>(null);
+
+  // Google Permanent Cloud Account (Firestore) onboarding / link state
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googlePendingSetup, setGooglePendingSetup] = useState<{
+    email: string;
+    name: string;
+    phone: string;
+    userId: string;
+  } | null>(null);
+  const [cloudUid, setCloudUid] = useState<string | null>(() => auth.currentUser?.uid || null);
 
   useEffect(() => {
     setErrorMsg(null);
@@ -216,11 +238,69 @@ export function ClientPortal({
           onLogout();
           return;
         }
-        if (!res.ok) {
-          throw new Error('Load error');
+        const serverItems: ClientSubmissionItem[] = res.ok
+          ? (((await res.json()) as { submissions?: ClientSubmissionItem[] }).submissions || [])
+          : [];
+
+        const uid = auth.currentUser?.uid;
+        let cloudItems: ClientSubmissionItem[] = [];
+        if (uid && auth.currentUser?.emailVerified) {
+          const cloudRecords = await listMyApplicationsFromCloud(uid).catch(() => []);
+          cloudItems = cloudRecords.map((rec) => ({
+            batchId: rec.batchId,
+            referenceId: rec.referenceId,
+            serviceId: rec.serviceId,
+            serviceLabel: rec.serviceLabel,
+            village: rec.village,
+            notes: rec.notes,
+            ...(rec.applicationType === 'new' || rec.applicationType === 'correction'
+              ? {
+                  panDetails: {
+                    applicationType: rec.applicationType,
+                    ...(rec.dob ? { dob: rec.dob } : {}),
+                    ...(rec.fatherName ? { fatherName: rec.fatherName } : {}),
+                    ...(rec.existingPan ? { existingPan: rec.existingPan } : {}),
+                    ...(rec.correctionDetails
+                      ? { correctionDetails: rec.correctionDetails }
+                      : {}),
+                  },
+                }
+              : {}),
+            ...(rec.paymentMethod === 'paytm_qr'
+              ? {
+                  payment: {
+                    method: 'paytm_qr' as const,
+                    amount: rec.paymentAmount,
+                    transactionId: rec.paymentUtr,
+                    status: 'submitted' as const,
+                    paidAt: rec.createdAt,
+                  },
+                }
+              : {}),
+            status: rec.status,
+            createdAt: rec.createdAt,
+            files: rec.fileNames.map((fname, idx) => ({
+              fileId: `cloud-${idx}`,
+              originalName: fname,
+              mimeType: 'application/octet-stream',
+              sizeBytes: 0,
+              slotIndex: idx,
+            })),
+          }));
         }
-        const data = (await res.json()) as { submissions: ClientSubmissionItem[] };
-        setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
+
+        const mergedMap = new Map<string, ClientSubmissionItem>();
+        for (const c of cloudItems) {
+          mergedMap.set(c.batchId, c);
+        }
+        for (const s of serverItems) {
+          const prev = mergedMap.get(s.batchId);
+          mergedMap.set(s.batchId, prev ? { ...s, status: prev.status } : s);
+        }
+        const merged = Array.from(mergedMap.values()).sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        setSubmissions(merged);
       } catch {
         setSubmissionErr(
           lang === 'kn'
@@ -239,6 +319,38 @@ export function ClientPortal({
       void fetchSubmissions(clientToken);
     }
   }, [clientToken, fetchSubmissions]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setCloudUid(user?.uid || null);
+      if (!user || !user.emailVerified || clientToken) return;
+      try {
+        const cloudProfile = await getCitizenProfileFromCloud(user.uid);
+        if (!cloudProfile) return;
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/client/google-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            idToken,
+            name: cloudProfile.name,
+            phone: cloudProfile.phone,
+            userId: cloudProfile.userId,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          token?: string;
+          client?: ClientProfile;
+        };
+        if (res.ok && data.token && data.client) {
+          onAuthSuccess(data.token, data.client);
+        }
+      } catch {
+        // user can manually click sign-in if session restore skipped
+      }
+    });
+    return unsub;
+  }, [clientToken, onAuthSuccess]);
 
   const suggestUserId = () => {
     const cleanWord =
@@ -756,6 +868,281 @@ export function ClientPortal({
     }
   };
 
+  const handleForgotSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/client/forgot/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: forgotIdentifier.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeId?: string;
+        maskedEmail?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.challengeId) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'ಖಾತೆ ಕಂಡುಬಂದಿಲ್ಲ ಅಥವಾ OTP ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ.' : 'Account not found.')
+        );
+        return;
+      }
+      setForgotChallengeId(data.challengeId);
+      setForgotMaskedEmail(data.maskedEmail || '');
+      setForgotOtpCode('');
+      setInfoMsg(
+        lang === 'kn'
+          ? `ನಿಮ್ಮ ಇಮೇಲ್ (${data.maskedEmail || ''}) ಗೆ 6 ಅಂಕಿಯ Reset OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+          : `6-digit password reset OTP sent to ${data.maskedEmail || 'your email'}.`
+      );
+    } catch {
+      setErrorMsg(lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotComplete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting || !forgotChallengeId) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/client/forgot/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: forgotChallengeId,
+          otpCode: forgotOtpCode.trim(),
+          newPassword: forgotNewPassword,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        reset?: boolean;
+        userId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.reset) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Could not reset password.')
+        );
+        return;
+      }
+      setLoginUserId(data.userId || '');
+      setLoginPassword('');
+      setForgotChallengeId(null);
+      setForgotOtpCode('');
+      setForgotNewPassword('');
+      setLoginStep('credentials');
+      setInfoMsg(
+        lang === 'kn'
+          ? `ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಲಾಗಿದೆ! ನಿಮ್ಮ User ID: ${data.userId || ''} — ಈಗ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಹಾಕಿ ಲಾಗಿನ್ ಮಾಡಿ.`
+          : `Password updated! Your User ID is ${data.userId || ''} — sign in with your new password.`
+      );
+    } catch {
+      setErrorMsg(lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (googleBusy) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setGoogleBusy(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const user = cred.user;
+      if (!user || !user.email) {
+        setErrorMsg(
+          lang === 'kn' ? 'Google ಖಾತೆ ದೃಢೀಕರಿಸಲಾಗಲಿಲ್ಲ.' : 'Could not verify Google account.'
+        );
+        return;
+      }
+
+      const idToken = await user.getIdToken();
+      let existingCloud = await getCitizenProfileFromCloud(user.uid).catch(() => null);
+
+      // If logged-in password user is linking Google for permanent backup, prefill from existing profile
+      if (!existingCloud && clientProfile && clientProfile.email.toLowerCase() === user.email.toLowerCase()) {
+        existingCloud = await saveCitizenProfileToCloud({
+          name: clientProfile.name,
+          phone: clientProfile.phone,
+          userId: clientProfile.userId,
+        });
+      }
+
+      if (existingCloud) {
+        const res = await fetch('/api/client/google-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            idToken,
+            name: existingCloud.name,
+            phone: existingCloud.phone,
+            userId: existingCloud.userId,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          token?: string;
+          client?: ClientProfile;
+          error?: string;
+        };
+        if (res.ok && data.token && data.client) {
+          setGooglePendingSetup(null);
+          onAuthSuccess(data.token, data.client);
+          setInfoMsg(
+            lang === 'kn'
+              ? 'ನಿಮ್ಮ ಶಾಶ್ವತ Google Cloud ಖಾತೆ ಯಶಸ್ವಿಯಾಗಿ ಸಂಪರ್ಕಗೊಂಡಿದೆ!'
+              : 'Connected to your permanent Cloud account!'
+          );
+          return;
+        }
+        setErrorMsg(data.error || 'Could not start session.');
+        return;
+      }
+
+      // Check if server already has an account for this email before prompting mobile/User ID
+      const res = await fetch('/api/client/google-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        needsProfileSetup?: boolean;
+        suggestedName?: string;
+        email?: string;
+        token?: string;
+        client?: ClientProfile;
+        error?: string;
+      };
+      if (res.ok && data.token && data.client) {
+        const savedCloud = await saveCitizenProfileToCloud({
+          name: data.client.name,
+          phone: data.client.phone,
+          userId: data.client.userId,
+        });
+        onAuthSuccess(data.token, {
+          clientId: savedCloud.uid,
+          userId: savedCloud.userId,
+          name: savedCloud.name,
+          phone: savedCloud.phone,
+          email: savedCloud.email,
+          createdAt: savedCloud.createdAt,
+        });
+        return;
+      }
+
+      const baseWord =
+        (user.displayName || user.email.split('@')[0] || 'citizen')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '')
+          .slice(0, 10) || 'citizen';
+      const suggestedUid = `${baseWord}${Math.floor(100 + Math.random() * 899)}`;
+
+      setGooglePendingSetup({
+        email: user.email.toLowerCase(),
+        name: (data.suggestedName || user.displayName || '').trim(),
+        phone: clientProfile?.phone || '',
+        userId: clientProfile?.userId || suggestedUid,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user')) {
+        setErrorMsg(
+          lang === 'kn'
+            ? 'Google ಲಾಗಿನ್ ಪೂರ್ಣಗೊಳ್ಳಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮರುಪ್ರಯತ್ನಿಸಿ.'
+            : 'Google Sign-In failed. Please try again.'
+        );
+      }
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleCompleteGoogleProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!googlePendingSetup || googleBusy) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const cleanName = googlePendingSetup.name.trim();
+    const cleanPhone = googlePendingSetup.phone.replace(/\D/g, '').slice(-10);
+    const cleanUserId = googlePendingSetup.userId.trim();
+
+    if (cleanName.length < 2) {
+      setErrorMsg(lang === 'kn' ? 'ದಯವಿಟ್ಟು ಪೂರ್ಣ ಹೆಸರು ನಮೂದಿಸಿ.' : 'Enter your full name.');
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setErrorMsg(
+        lang === 'kn' ? '10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ನಮೂದಿಸಿ.' : 'Enter a valid 10-digit mobile number.'
+      );
+      return;
+    }
+    if (!/^[A-Za-z0-9_.-]{4,32}$/.test(cleanUserId)) {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'User ID ಕನಿಷ್ಠ 4 ಅಕ್ಷರ/ಅಂಕಿಗಳಿರಬೇಕು.'
+          : 'User ID must be 4–32 valid characters.'
+      );
+      return;
+    }
+
+    setGoogleBusy(true);
+    try {
+      const user = auth.currentUser;
+      if (!user) {
+        setGooglePendingSetup(null);
+        setErrorMsg(lang === 'kn' ? 'ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ Google ಲಾಗಿನ್ ಮಾಡಿ.' : 'Please sign in again.');
+        return;
+      }
+
+      const savedProfile = await saveCitizenProfileToCloud({
+        name: cleanName,
+        phone: cleanPhone,
+        userId: cleanUserId,
+      });
+
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/client/google-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idToken,
+          name: savedProfile.name,
+          phone: savedProfile.phone,
+          userId: savedProfile.userId,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        client?: ClientProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.client) {
+        setErrorMsg(data.error || 'Could not complete cloud setup.');
+        return;
+      }
+      setGooglePendingSetup(null);
+      onAuthSuccess(data.token, data.client);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to save permanent cloud profile.'
+      );
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
   const handleClientDownload = async (batchId: string, file: ClientSubmissionFile) => {
     if (!clientToken) return;
     try {
@@ -804,7 +1191,10 @@ export function ClientPortal({
             {clientToken && (
               <button
                 type="button"
-                onClick={onLogout}
+                onClick={() => {
+                  void signOut(auth).catch(() => undefined);
+                  onLogout();
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
@@ -931,6 +1321,143 @@ export function ClientPortal({
                   {infoMsg}
                 </div>
               )}
+
+              {/* Permanent Google Cloud Login / Profile Completion Card */}
+              {googlePendingSetup ? (
+                <form
+                  onSubmit={handleCompleteGoogleProfile}
+                  className="rounded-xl border-2 border-emerald-400 bg-emerald-50/70 p-4 space-y-3"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-emerald-950">
+                      {lang === 'kn'
+                        ? `Google ಖಾತೆ (${googlePendingSetup.email}) ದೃಢೀಕರಿಸಲಾಗಿದೆ!`
+                        : `Google Account (${googlePendingSetup.email}) Verified!`}
+                    </p>
+                    <p className="text-[11px] text-emerald-900 mt-0.5">
+                      {lang === 'kn'
+                        ? 'ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಶಾಶ್ವತವಾಗಿ ಉಳಿಸಲು ಹೆಸರು, ಮೊಬೈಲ್ ಮತ್ತು User ID ನೀಡಿ.'
+                        : 'Complete your Name, Mobile Number & User ID to save your permanent account.'}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {lang === 'kn' ? 'ಪೂರ್ಣ ಹೆಸರು *' : 'Full Name *'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={googlePendingSetup.name}
+                      onChange={(e) =>
+                        setGooglePendingSetup((prev) =>
+                          prev ? { ...prev, name: e.target.value } : prev
+                        )
+                      }
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {lang === 'kn' ? '10 ಅಂಕಿಯ ಮೊಬೈಲ್ *' : '10-Digit Mobile *'}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        value={googlePendingSetup.phone}
+                        onChange={(e) =>
+                          setGooglePendingSetup((prev) =>
+                            prev ? { ...prev, phone: e.target.value } : prev
+                          )
+                        }
+                        placeholder="e.g. 9876543210"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'User ID *' : 'Portal User ID *'}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={googlePendingSetup.userId}
+                        onChange={(e) =>
+                          setGooglePendingSetup((prev) =>
+                            prev ? { ...prev, userId: e.target.value } : prev
+                          )
+                        }
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={googleBusy}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+                    >
+                      {googleBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn'
+                          ? 'ಶಾಶ್ವತ ಖಾತೆ ಉಳಿಸಿ & ತೆರೆಯಿರಿ'
+                          : 'Save Permanent Account & Open'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGooglePendingSetup(null);
+                        void signOut(auth).catch(() => undefined);
+                      }}
+                      className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                    >
+                      {lang === 'kn' ? 'ರದ್ದು' : 'Cancel'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="rounded-xl border border-blue-200 bg-[#F3F8FF] p-3.5 space-y-2">
+                  <button
+                    type="button"
+                    disabled={googleBusy}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#0A1E3D] bg-white hover:bg-blue-50 border border-blue-300 rounded-xl shadow-xs cursor-pointer transition-colors"
+                  >
+                    {googleBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-blue-900" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'Google ಮೂಲಕ 1-ಕ್ಲಿಕ್ ಶಾಶ್ವತ ಖಾತೆ ಲಾಗಿನ್ / ನೋಂದಣಿ'
+                        : 'Continue with Google (Permanent Cloud Account)'}
+                    </span>
+                  </button>
+                  <p className="text-[11px] text-center text-slate-600">
+                    {lang === 'kn'
+                      ? 'ಶಾಶ್ವತ Cloud ಸುರಕ್ಷತೆ — ಸರ್ವರ್ ಅಪ್‌ಡೇಟ್ ಆದರೂ ನಿಮ್ಮ ಖಾತೆ & ಅರ್ಜಿಗಳು ಎಂದಿಗೂ ಅಳಿಸುವುದಿಲ್ಲ.'
+                      : 'Permanent cloud storage — your account & applications never reset across updates.'}
+                  </p>
+                </div>
+              )}
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="shrink mx-3 text-[11px] font-bold text-slate-400">
+                  {lang === 'kn' ? 'ಅಥವಾ User ID / ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ' : 'OR USE USER ID & PASSWORD'}
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
 
               {mode === 'register' ? (
                 <form onSubmit={handleRegister} className="space-y-4">
@@ -1255,7 +1782,9 @@ export function ClientPortal({
                       htmlFor="loginUid"
                       className="block text-xs font-semibold text-slate-700 mb-1.5"
                     >
-                      {lang === 'kn' ? 'ಯೂಸರ್ ಐಡಿ (User ID) *' : 'User ID *'}
+                      {lang === 'kn'
+                        ? 'ಯೂಸರ್ ಐಡಿ / ಮೊಬೈಲ್ / ಇಮೇಲ್ *'
+                        : 'User ID / Mobile Number / Email *'}
                     </label>
                     <input
                       id="loginUid"
@@ -1264,18 +1793,41 @@ export function ClientPortal({
                       required
                       value={loginUserId}
                       onChange={(e) => setLoginUserId(e.target.value)}
-                      placeholder="e.g. ramesh1234"
+                      placeholder={
+                        lang === 'kn'
+                          ? 'User ID, 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಅಥವಾ Email'
+                          : 'e.g. manubm, 8971691220, or email'
+                      }
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
                     />
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="loginPass"
-                      className="block text-xs font-semibold text-slate-700 mb-1.5"
-                    >
-                      {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ (Password) *' : 'Password *'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="loginPass"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ (Password) *' : 'Password *'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setInfoMsg(null);
+                          setForgotIdentifier(loginUserId);
+                          setForgotChallengeId(null);
+                          setForgotOtpCode('');
+                          setForgotNewPassword('');
+                          setLoginStep('forgot');
+                        }}
+                        className="text-[11px] font-bold text-blue-800 hover:underline cursor-pointer"
+                      >
+                        {lang === 'kn'
+                          ? 'User ID / ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿದ್ದೀರಾ?'
+                          : 'Forgot User ID / Password?'}
+                      </button>
+                    </div>
                     <input
                       id="loginPass"
                       type="password"
@@ -1320,6 +1872,130 @@ export function ClientPortal({
                     </button>
                   </p>
                 </form>
+              ) : loginStep === 'forgot' ? (
+                !forgotChallengeId ? (
+                  <form onSubmit={handleForgotSendOtp} className="space-y-4">
+                    <div className="rounded-xl bg-[#F3F6FA] border border-slate-200 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-2">
+                      <span>
+                        {lang === 'kn'
+                          ? 'ನಿಮ್ಮ User ID, ಮೊಬೈಲ್ ಅಥವಾ ಇಮೇಲ್ ನಮೂದಿಸಿ — Email OTP ಮೂಲಕ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಸೆಟ್ ಮಾಡಿ.'
+                          : 'Enter your User ID, Mobile, or Email to reset password via Email OTP.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setInfoMsg(null);
+                          setLoginStep('credentials');
+                        }}
+                        className="font-bold text-blue-800 hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        {lang === 'kn' ? 'ಹಿಂದೆ' : 'Back'}
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {lang === 'kn'
+                          ? 'ಯೂಸರ್ ಐಡಿ / ಮೊಬೈಲ್ / ಇಮೇಲ್ *'
+                          : 'User ID / Mobile Number / Email *'}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={forgotIdentifier}
+                        onChange={(e) => setForgotIdentifier(e.target.value)}
+                        placeholder="e.g. 8971691220 or manubm or email"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-xl cursor-pointer"
+                    >
+                      {submitting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Send className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn' ? 'Email OTP ಕಳುಹಿಸಿ' : 'Send Reset Email OTP'}
+                      </span>
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleForgotComplete} className="space-y-4">
+                    <div className="rounded-xl bg-[#F3F6FA] border border-slate-200 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-2">
+                      <span>
+                        {lang === 'kn'
+                          ? `ಇಮೇಲ್ (${forgotMaskedEmail}) ಗೆ ಬಂದ OTP ಮತ್ತು ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.`
+                          : `Enter OTP sent to ${forgotMaskedEmail} and choose a new password.`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotChallengeId(null);
+                          setLoginStep('credentials');
+                        }}
+                        className="font-bold text-blue-800 hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        {lang === 'kn' ? 'ಹಿಂದೆ' : 'Back'}
+                      </button>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {lang === 'kn' ? '6 ಅಂಕಿಯ ಇಮೇಲ್ OTP *' : '6-digit Email OTP *'}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={forgotOtpCode}
+                        onChange={(e) =>
+                          setForgotOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                        }
+                        placeholder="6-digit OTP"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        {lang === 'kn'
+                          ? 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರ) *'
+                          : 'New Password (min 6 characters) *'}
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={forgotNewPassword}
+                        onChange={(e) => setForgotNewPassword(e.target.value)}
+                        placeholder="••••••"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer"
+                    >
+                      {submitting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಿ' : 'Reset Password'}
+                      </span>
+                    </button>
+                  </form>
+                )
               ) : (
                 <form onSubmit={handleLoginCompleteOtp} className="space-y-4">
                   <div className="rounded-xl bg-[#F3F6FA] border border-slate-200 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-2">
@@ -1509,6 +2185,26 @@ export function ClientPortal({
                     <Mail className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                     {clientProfile.email}
                   </span>
+                  {cloudUid ? (
+                    <span className="inline-flex items-center gap-1 font-bold text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 rounded-md">
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      {lang === 'kn' ? 'Cloud ಖಾತೆ ಸುರಕ್ಷಿತವಾಗಿದೆ' : 'Cloud Synced'}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={googleBusy}
+                      onClick={() => void handleGoogleSignIn()}
+                      className="inline-flex items-center gap-1 font-bold text-slate-950 bg-amber-300 hover:bg-amber-200 px-2.5 py-0.5 rounded-md cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {lang === 'kn'
+                          ? 'ಶಾಶ್ವತ Cloud Backup ಗಾಗಿ Gmail ಜೋಡಿಸಿ'
+                          : 'Link Google for Permanent Backup'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1706,18 +2402,24 @@ export function ClientPortal({
                                     {idx + 1}. {file.originalName}
                                   </p>
                                   <p className="text-[10px] font-mono text-slate-500 tabular-nums">
-                                    {formatBytes(file.sizeBytes)}
+                                    {file.sizeBytes > 0
+                                      ? formatBytes(file.sizeBytes)
+                                      : lang === 'kn'
+                                      ? 'Cloud ದಾಖಲೆ'
+                                      : 'Cloud Record'}
                                   </p>
                                 </div>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => void handleClientDownload(sub.batchId, file)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md shrink-0 cursor-pointer"
-                              >
-                                <Download className="w-3 h-3" aria-hidden="true" />
-                                <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
-                              </button>
+                              {!file.fileId.startsWith('cloud-') && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleClientDownload(sub.batchId, file)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md shrink-0 cursor-pointer"
+                                >
+                                  <Download className="w-3 h-3" aria-hidden="true" />
+                                  <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>

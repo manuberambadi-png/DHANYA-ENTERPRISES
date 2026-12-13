@@ -4,7 +4,34 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import nodemailer from 'nodemailer';
+
+let cachedFirebaseProjectId: string | null | undefined = undefined;
+async function getFirebaseAuthVerifier() {
+  if (cachedFirebaseProjectId === undefined) {
+    try {
+      const rawCfg = await fs.readFile(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
+      const parsed = JSON.parse(rawCfg) as { projectId?: string };
+      cachedFirebaseProjectId =
+        typeof parsed.projectId === 'string' &&
+        parsed.projectId &&
+        parsed.projectId !== 'remixed-project-id'
+          ? parsed.projectId
+          : null;
+    } catch {
+      cachedFirebaseProjectId = null;
+    }
+  }
+  if (!cachedFirebaseProjectId) {
+    throw new Error('Cloud database authentication is not configured.');
+  }
+  const app = getApps().length
+    ? getApp()
+    : initializeApp({ projectId: cachedFirebaseProjectId });
+  return getFirebaseAdminAuth(app);
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
@@ -37,7 +64,12 @@ const OTP_CODE_RE = /^\d{6}$/;
 type AllowedMime = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
 type BatchStatus = 'pending' | 'completed';
 type OtpChannel = 'mobile' | 'email';
-type OtpPurpose = 'client_register' | 'client_login' | 'owner_login' | 'owner_setup';
+type OtpPurpose =
+  | 'client_register'
+  | 'client_login'
+  | 'client_forgot'
+  | 'owner_login'
+  | 'owner_setup';
 
 interface StoredFileMeta {
   fileId: string;
@@ -2602,10 +2634,24 @@ async function createApp() {
 
     try {
       const clients = await readClientsStore();
+      if (clients.length === 0) {
+        res.status(401).json({
+          error:
+            'No registered accounts exist on this server yet. Please click Register to create your account.',
+        });
+        return;
+      }
+
       const normalized = rawUserId.toLowerCase();
-      const matched = clients.find((c) => c.userIdNormalized === normalized);
+      const phoneCandidate = normalizeTenDigitPhone(rawUserId);
+      const matched = clients.find(
+        (c) =>
+          c.userIdNormalized === normalized ||
+          c.email === normalized ||
+          (phoneCandidate.length === 10 && c.phone === phoneCandidate)
+      );
       if (!matched || !verifySecretScrypt(password, matched.salt, matched.passwordHash)) {
-        res.status(401).json({ error: 'Invalid User ID or Password.' });
+        res.status(401).json({ error: 'Invalid User ID / Mobile / Email or Password.' });
         return;
       }
 
@@ -2827,10 +2873,253 @@ async function createApp() {
     }
   });
 
+  app.post('/api/client/forgot/initiate', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many requests. Please wait 15 minutes.' });
+      return;
+    }
+
+    const identifier =
+      typeof req.body?.identifier === 'string' ? req.body.identifier.trim().slice(0, 120) : '';
+    if (!identifier) {
+      res.status(400).json({ error: 'Please enter your User ID, Mobile Number, or Email.' });
+      return;
+    }
+
+    if (!isEmailOtpConfigured()) {
+      res.status(503).json({
+        error: 'Email OTP service is not configured on the server yet.',
+      });
+      return;
+    }
+
+    try {
+      const clients = await readClientsStore();
+      const normalized = identifier.toLowerCase();
+      const phoneCandidate = normalizeTenDigitPhone(identifier);
+      const matched = clients.find(
+        (c) =>
+          c.userIdNormalized === normalized ||
+          c.email === normalized ||
+          (phoneCandidate.length === 10 && c.phone === phoneCandidate)
+      );
+      if (!matched) {
+        res.status(404).json({
+          error:
+            clients.length === 0
+              ? 'No registered accounts found on this server yet. Please Register first.'
+              : 'No registered account found with that User ID, Mobile, or Email.',
+        });
+        return;
+      }
+
+      const sent = await createAndSendOtpChallenge({
+        purpose: 'client_forgot',
+        channel: 'email',
+        target: matched.email,
+        userIdNormalized: matched.userIdNormalized,
+        emailSubjectLabel: 'Citizen Password Reset OTP',
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        challengeId: sent.challengeId,
+        maskedEmail: sent.maskedTarget,
+        expiresInSeconds: sent.expiresInSeconds,
+      });
+    } catch (err) {
+      const status =
+        err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Unable to send password reset OTP.',
+      });
+    }
+  });
+
+  app.post('/api/client/forgot/complete', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const challengeId =
+      typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim() : '';
+    const newPassword =
+      typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!challengeId || !otpCode) {
+      res.status(400).json({ error: 'Verification challenge and 6-digit OTP are required.' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+      return;
+    }
+
+    try {
+      const verified = verifyOtpChallengeCode(challengeId, otpCode);
+      if (verified.purpose !== 'client_forgot' || verified.channel !== 'email') {
+        res.status(403).json({ error: 'Invalid password reset OTP.' });
+        return;
+      }
+
+      const clients = await readClientsStore();
+      const idx = clients.findIndex(
+        (c) =>
+          c.email === verified.target &&
+          (!verified.userIdNormalized || c.userIdNormalized === verified.userIdNormalized)
+      );
+      if (idx === -1) {
+        res.status(404).json({ error: 'Account no longer exists. Please register again.' });
+        return;
+      }
+
+      const newSalt = crypto.randomBytes(16).toString('hex');
+      const newHash = hashSecretScrypt(newPassword, newSalt);
+      clients[idx] = {
+        ...clients[idx],
+        salt: newSalt,
+        passwordHash: newHash,
+      };
+      await writeClientsStore(clients);
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        reset: true,
+        userId: clients[idx].userId,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid or expired OTP.',
+      });
+    }
+  });
+
   app.post('/api/client/login', (_req: Request, res: Response) => {
     res.status(400).json({
       error: 'OTP verification is required for citizen sign-in.',
     });
+  });
+
+  app.post('/api/client/google-session', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+    if (!idToken) {
+      res.status(400).json({ error: 'Google verification token is required.' });
+      return;
+    }
+
+    try {
+      const verifier = await getFirebaseAuthVerifier();
+      const decoded = await verifier.verifyIdToken(idToken);
+      const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+      if (!decoded.uid || !email || decoded.email_verified !== true) {
+        res.status(401).json({ error: 'Verified Google email account is required.' });
+        return;
+      }
+
+      const clients = await readClientsStore();
+      let matchedIdx = clients.findIndex(
+        (c) => c.email === email || c.clientId === decoded.uid
+      );
+
+      const rawName =
+        typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+      const cleanPhone = normalizeTenDigitPhone(req.body?.phone);
+      const rawUserId =
+        typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+
+      if (matchedIdx === -1) {
+        if (!rawName || rawName.length < 2 || cleanPhone.length !== 10 || !USER_ID_RE.test(rawUserId)) {
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.json({
+            needsProfileSetup: true,
+            email,
+            suggestedName:
+              typeof decoded.name === 'string' ? decoded.name.trim().slice(0, 120) : '',
+          });
+          return;
+        }
+
+        const candidateNorm = rawUserId.toLowerCase();
+        const uniqueUserId = clients.some((c) => c.userIdNormalized === candidateNorm)
+          ? `${rawUserId.slice(0, 24)}${crypto.randomInt(100, 999)}`
+          : rawUserId;
+
+        const salt = crypto.randomBytes(16).toString('hex');
+        const placeholderHash = hashSecretScrypt(crypto.randomBytes(24).toString('hex'), salt);
+        const created: StoredClientAccount = {
+          clientId: decoded.uid,
+          userId: uniqueUserId,
+          userIdNormalized: uniqueUserId.toLowerCase(),
+          name: rawName,
+          phone: cleanPhone,
+          email,
+          mobileVerified: false,
+          emailVerified: true,
+          salt,
+          passwordHash: placeholderHash,
+          createdAt: new Date().toISOString(),
+        };
+        clients.push(created);
+        await writeClientsStore(clients);
+        matchedIdx = clients.length - 1;
+      } else {
+        const existingAcc = clients[matchedIdx];
+        const nextName = rawName.length >= 2 ? rawName : existingAcc.name;
+        const nextPhone = cleanPhone.length === 10 ? cleanPhone : existingAcc.phone;
+        const nextUserId =
+          USER_ID_RE.test(rawUserId) &&
+          !clients.some(
+            (c, i) => i !== matchedIdx && c.userIdNormalized === rawUserId.toLowerCase()
+          )
+            ? rawUserId
+            : existingAcc.userId;
+
+        if (
+          nextName !== existingAcc.name ||
+          nextPhone !== existingAcc.phone ||
+          nextUserId !== existingAcc.userId
+        ) {
+          clients[matchedIdx] = {
+            ...existingAcc,
+            name: nextName,
+            phone: nextPhone,
+            userId: nextUserId,
+            userIdNormalized: nextUserId.toLowerCase(),
+          };
+          await writeClientsStore(clients);
+        }
+      }
+
+      const clientAccount = clients[matchedIdx];
+      const session = issueClientToken(clientAccount);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        token: session.token,
+        expiresAt: session.expiresAt,
+        client: {
+          clientId: clientAccount.clientId,
+          userId: clientAccount.userId,
+          name: clientAccount.name,
+          phone: clientAccount.phone,
+          email: clientAccount.email,
+          createdAt: clientAccount.createdAt,
+        },
+      });
+    } catch {
+      res.status(401).json({ error: 'Could not verify Google account. Please sign in again.' });
+    }
   });
 
   app.get('/api/client/me', requireClient, async (req: ClientAuthedRequest, res: Response) => {
