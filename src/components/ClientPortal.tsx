@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
+  ClipboardList,
   Clock,
+  CreditCard,
   Download,
   FileText,
   KeyRound,
@@ -22,6 +25,8 @@ import {
 } from 'lucide-react';
 import { Language } from '../data/servicesData';
 import { CitizenPanDesk } from './CitizenPanDesk';
+import { CitizenServicesDesk } from './CitizenServicesDesk';
+import { PhotoStudioDesk } from './PhotoStudioDesk';
 
 export interface ClientProfile {
   clientId: string;
@@ -145,7 +150,8 @@ export function ClientPortal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  // Logged-in dashboard submissions
+  // Logged-in dashboard state & submissions
+  const [dashboardTab, setDashboardTab] = useState<'pan' | 'services' | 'photo'>('pan');
   const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionErr, setSubmissionErr] = useState<string | null>(null);
@@ -1506,27 +1512,75 @@ export function ClientPortal({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onStartUpload}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Upload className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {lang === 'kn'
-                    ? 'ಇತರೆ ಸೇವೆ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್'
-                    : 'Upload Other Service Docs'}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('pan')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                    dashboardTab === 'pan'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                  }`}
+                >
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  <span>{lang === 'kn' ? 'PAN ಕಾರ್ಡ್ ಅರ್ಜಿ' : 'PAN Card Apply'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('services')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                    dashboardTab === 'services'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                  }`}
+                >
+                  <ClipboardList className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn' ? 'ಎಲ್ಲಾ ಇತರೆ ಸೇವೆಗಳು (40+)' : 'All Other Services (40+)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('photo')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                    dashboardTab === 'photo'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                  }`}
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn'
+                      ? 'ಫೋಟೋ ಸ್ಟುಡಿಯೋ (Passport / BG / Clear)'
+                      : 'Photo Studio (Passport / BG / Clear)'}
+                  </span>
+                </button>
+              </div>
             </div>
 
-            {/* Online PAN Card New Apply / Correction + Paytm QR Payment Desk */}
-            <CitizenPanDesk
-              lang={lang}
-              clientToken={clientToken}
-              clientProfile={clientProfile}
-              onSubmitted={() => void fetchSubmissions(clientToken)}
-            />
+            {dashboardTab === 'pan' ? (
+              <CitizenPanDesk
+                lang={lang}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
+            ) : dashboardTab === 'services' ? (
+              <CitizenServicesDesk
+                lang={lang}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
+            ) : (
+              <PhotoStudioDesk
+                lang={lang}
+                isOwnerMode={false}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
+            )}
 
             {/* Client Own Submissions List */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">

@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
   Download,
+  ExternalLink,
   Eye,
   FileText,
   KeyRound,
@@ -26,6 +29,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../data/servicesData';
 import { WhatsAppIcon } from './SocialLinks';
+import { PhotoStudioDesk } from './PhotoStudioDesk';
 
 type BatchStatus = 'pending' | 'completed';
 
@@ -264,7 +268,7 @@ export function AdminPortal({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'documents' | 'clients' | 'panSettings'>(
+  const [activeTab, setActiveTab] = useState<'documents' | 'clients' | 'panSettings' | 'photoStudio'>(
     'documents'
   );
   const [batches, setBatches] = useState<AdminBatchItem[]>([]);
@@ -275,11 +279,17 @@ export function AdminPortal({
   const [statusFilter, setStatusFilter] = useState<'all' | BatchStatus>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // PAN Fees & Paytm QR Scanner Config
+  // PAN Fees, Photo Studio Fees, Agent Portal URL & Paytm QR Scanner Config
   const [newPanFee, setNewPanFee] = useState('200');
   const [correctionPanFee, setCorrectionPanFee] = useState('200');
+  const [photoDigitalFee, setPhotoDigitalFee] = useState('20');
+  const [photoPrintFee, setPhotoPrintFee] = useState('50');
   const [upiIdInput, setUpiIdInput] = useState('');
   const [merchantNameInput, setMerchantNameInput] = useState('Dhanya Enterprises');
+  const [agentPanPortalUrl, setAgentPanPortalUrl] = useState(
+    'https://ruraleservices.com/agent/register_pan'
+  );
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [hasQrImage, setHasQrImage] = useState(false);
   const [qrUpdatedAt, setQrUpdatedAt] = useState<string | null>(null);
   const [pendingQrBase64, setPendingQrBase64] = useState<string | null>(null);
@@ -364,15 +374,23 @@ export function AdminPortal({
         const panData = (await panRes.json()) as {
           newPanFee: number;
           correctionPanFee: number;
+          photoDigitalFee?: number;
+          photoPrintFee?: number;
           upiId: string;
           merchantName: string;
+          agentPanPortalUrl?: string;
           hasQrImage: boolean;
           updatedAt: string | null;
         };
         setNewPanFee(String(panData.newPanFee ?? 200));
         setCorrectionPanFee(String(panData.correctionPanFee ?? 200));
+        setPhotoDigitalFee(String(panData.photoDigitalFee ?? 20));
+        setPhotoPrintFee(String(panData.photoPrintFee ?? 50));
         setUpiIdInput(panData.upiId || '');
         setMerchantNameInput(panData.merchantName || 'Dhanya Enterprises');
+        if (panData.agentPanPortalUrl) {
+          setAgentPanPortalUrl(panData.agentPanPortalUrl);
+        }
         setHasQrImage(Boolean(panData.hasQrImage));
         setQrUpdatedAt(panData.updatedAt || null);
       }
@@ -442,13 +460,18 @@ export function AdminPortal({
         body: JSON.stringify({
           newPanFee: Number(newPanFee) || 200,
           correctionPanFee: Number(correctionPanFee) || 200,
+          photoDigitalFee: Number(photoDigitalFee) || 20,
+          photoPrintFee: Number(photoPrintFee) || 50,
           upiId: upiIdInput.trim(),
           merchantName: merchantNameInput.trim() || 'Dhanya Enterprises',
+          agentPanPortalUrl:
+            agentPanPortalUrl.trim() || 'https://ruraleservices.com/agent/register_pan',
           ...(pendingQrBase64 ? { qrImageBase64: pendingQrBase64, qrImageType: pendingQrType } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         hasQrImage?: boolean;
+        agentPanPortalUrl?: string;
         updatedAt?: string;
         error?: string;
       };
@@ -1295,8 +1318,24 @@ export function AdminPortal({
                     <QrCode className="w-4 h-4" aria-hidden="true" />
                     <span>
                       {lang === 'kn'
-                        ? 'Paytm QR & PAN ಶುಲ್ಕ'
-                        : 'Paytm QR & PAN Fees'}
+                        ? 'Paytm QR & ಶುಲ್ಕ'
+                        : 'Paytm QR & Fees'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('photoStudio')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'photoStudio'
+                        ? 'bg-amber-400 border-amber-400 text-slate-950'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <Camera className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'ಫೋಟೋ ಸ್ಟುಡಿಯೋ (Shop)'
+                        : 'Photo Studio (Shop)'}
                     </span>
                   </button>
                 </div>
@@ -1367,8 +1406,10 @@ export function AdminPortal({
               </div>
             )}
 
-            {/* Paytm QR & PAN Settings OR Registered Clients Table OR 6-Column Document Submissions */}
-            {activeTab === 'panSettings' ? (
+            {/* Photo Studio OR Paytm QR & Fee Settings OR Registered Clients Table OR 6-Column Document Submissions */}
+            {activeTab === 'photoStudio' ? (
+              <PhotoStudioDesk lang={lang} isOwnerMode={true} />
+            ) : activeTab === 'panSettings' ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
                 <div className="border-b border-slate-200 pb-4 mb-5 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1484,6 +1525,40 @@ export function AdminPortal({
                           className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                         />
                       </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          {lang === 'kn'
+                            ? 'ಫೋಟೋ HD ಡೌನ್‌ಲೋಡ್ ಶುಲ್ಕ (₹) *'
+                            : 'Photo HD Download Fee (₹) *'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5000}
+                          required
+                          value={photoDigitalFee}
+                          onChange={(e) => setPhotoDigitalFee(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          {lang === 'kn'
+                            ? 'ಫೋಟೋ ಪ್ರಿಂಟ್ ಆರ್ಡರ್ ಶುಲ್ಕ (₹) *'
+                            : 'Photo Shop Print Order Fee (₹) *'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5000}
+                          required
+                          value={photoPrintFee}
+                          onChange={(e) => setPhotoPrintFee(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -1514,6 +1589,32 @@ export function AdminPortal({
                         placeholder="e.g. 8971691220@paytm"
                         className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                       />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        {lang === 'kn'
+                          ? 'PAN ಪೋರ್ಟಲ್ ಲಿಂಕ್ (Rural e-Services / NSDL / UTI)'
+                          : 'Agent PAN Portal URL (Rural e-Services / NSDL / UTI)'}
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={agentPanPortalUrl}
+                          onChange={(e) => setAgentPanPortalUrl(e.target.value)}
+                          placeholder="https://ruraleservices.com/agent/register_pan"
+                          className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
+                        />
+                        <a
+                          href={agentPanPortalUrl || 'https://ruraleservices.com/agent/register_pan'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-[#002970] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{lang === 'kn' ? 'ತೆರೆಯಿರಿ' : 'Open'}</span>
+                        </a>
+                      </div>
                     </div>
 
                     <button
@@ -1758,12 +1859,133 @@ export function AdminPortal({
                         </div>
                       </div>
 
+                      {/* PAN Card Operator Fast-Apply Desk (1-Click Copy + Rural e-Services Portal Launcher) */}
+                      {(batch.serviceId === 'pan-new' || batch.serviceId === 'pan-correction') && (
+                        <div className="px-5 py-3.5 bg-[#EFF6FF] border-b border-blue-200 flex flex-col gap-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs font-bold text-[#0A1E3D]">
+                              {lang === 'kn'
+                                ? 'Rural e-Services 1-Click Fast Apply (ವಿವರ ಕಾಪಿ ಮಾಡಿ ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಪೇಸ್ಟ್ ಮಾಡಿ):'
+                                : 'PAN Agent Portal 1-Click Copy Desk:'}
+                            </div>
+                            <a
+                              href={
+                                agentPanPortalUrl || 'https://ruraleservices.com/agent/register_pan'
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#002970] hover:bg-blue-900 rounded-lg transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                              <span>
+                                {lang === 'kn'
+                                  ? 'Rural e-Services ನಲ್ಲಿ Apply ಮಾಡಿ'
+                                  : 'Open Rural e-Services PAN Portal'}
+                              </span>
+                            </a>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(
+                              [
+                                {
+                                  key: 'name',
+                                  label: lang === 'kn' ? 'ಹೆಸರು' : 'Name',
+                                  value: batch.name,
+                                },
+                                batch.panDetails?.fatherName
+                                  ? {
+                                      key: 'father',
+                                      label: lang === 'kn' ? 'ತಂದೆ' : 'Father',
+                                      value: batch.panDetails.fatherName,
+                                    }
+                                  : null,
+                                batch.panDetails?.dob
+                                  ? {
+                                      key: 'dob',
+                                      label: 'DOB',
+                                      value: batch.panDetails.dob,
+                                    }
+                                  : null,
+                                {
+                                  key: 'phone',
+                                  label: lang === 'kn' ? 'ಮೊಬೈಲ್' : 'Mobile',
+                                  value: batch.phone,
+                                },
+                                batch.email
+                                  ? {
+                                      key: 'email',
+                                      label: 'Email',
+                                      value: batch.email,
+                                    }
+                                  : null,
+                                batch.panDetails?.existingPan
+                                  ? {
+                                      key: 'oldpan',
+                                      label: lang === 'kn' ? 'ಹಳೆಯ PAN' : 'Old PAN',
+                                      value: batch.panDetails.existingPan,
+                                    }
+                                  : null,
+                                batch.panDetails?.correctionDetails
+                                  ? {
+                                      key: 'corr',
+                                      label: lang === 'kn' ? 'ತಿದ್ದುಪಡಿ' : 'Correction',
+                                      value: batch.panDetails.correctionDetails,
+                                    }
+                                  : null,
+                                batch.village
+                                  ? {
+                                      key: 'village',
+                                      label: lang === 'kn' ? 'ಗ್ರಾಮ' : 'Village',
+                                      value: batch.village,
+                                    }
+                                  : null,
+                              ].filter(Boolean) as Array<{ key: string; label: string; value: string }>
+                            ).map((field) => {
+                              const compoundKey = `${batch.batchId}:${field.key}`;
+                              const isCopied = copiedKey === compoundKey;
+                              return (
+                                <button
+                                  key={field.key}
+                                  type="button"
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(field.value);
+                                    setCopiedKey(compoundKey);
+                                    window.setTimeout(() => {
+                                      setCopiedKey((prev) => (prev === compoundKey ? null : prev));
+                                    }, 1800);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] bg-white hover:bg-blue-50 border border-blue-200 rounded-md text-slate-800 cursor-pointer transition-colors"
+                                  title="Click to copy"
+                                >
+                                  <span className="font-semibold text-slate-500">{field.label}:</span>
+                                  <span className="font-mono font-bold text-slate-900 max-w-[180px] truncate">
+                                    {field.value}
+                                  </span>
+                                  {isCopied ? (
+                                    <CheckCircle2
+                                      className="w-3 h-3 text-emerald-700 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Copy className="w-3 h-3 text-blue-700 shrink-0" aria-hidden="true" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* 6 Dedicated Document Columns Grid */}
                       <div className="p-4 sm:p-5">
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                           {sixColumns.map((docItem, colIdx) => {
                             const isPanBatch =
                               batch.serviceId === 'pan-new' || batch.serviceId === 'pan-correction';
+                            const isPhotoBatch =
+                              batch.serviceId === 'photo-studio-digital' ||
+                              batch.serviceId === 'photo-studio-print';
                             const panColNamesKn = [
                               'ಫೋಟೋ',
                               'SSLC (DOB)',
@@ -1780,10 +2002,30 @@ export function AdminPortal({
                               'Old PAN / Extra',
                               'Paytm Receipt',
                             ];
+                            const photoColNamesKn = [
+                              'ಪಾಸ್‌ಪೋರ್ಟ್ HD',
+                              'ಪ್ರಿಂಟ್ ಶೀಟ್',
+                              'ಕಾಲಮ್ 3',
+                              'ಕಾಲಮ್ 4',
+                              'ಕಾಲಮ್ 5',
+                              'Paytm ರಶೀದಿ',
+                            ];
+                            const photoColNamesEn = [
+                              'Passport HD',
+                              'Print Sheet',
+                              'Column 3',
+                              'Column 4',
+                              'Column 5',
+                              'Paytm Receipt',
+                            ];
                             const colTitle = isPanBatch
                               ? lang === 'kn'
                                 ? panColNamesKn[colIdx]
                                 : panColNamesEn[colIdx]
+                              : isPhotoBatch
+                              ? lang === 'kn'
+                                ? photoColNamesKn[colIdx]
+                                : photoColNamesEn[colIdx]
                               : lang === 'kn'
                               ? `ಕಾಲಮ್ ${colIdx + 1}`
                               : `Column ${colIdx + 1}`;

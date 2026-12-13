@@ -67,8 +67,11 @@ interface PaymentSubmissionInfo {
 interface StoredPanPortalConfig {
   newPanFee: number;
   correctionPanFee: number;
+  photoDigitalFee: number;
+  photoPrintFee: number;
   upiId: string;
   merchantName: string;
+  agentPanPortalUrl: string;
   qrStoredName?: string;
   qrMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
   updatedAt?: string;
@@ -895,11 +898,31 @@ async function writeClientsStore(clients: StoredClientAccount[]): Promise<void> 
   await fs.rename(tempPath, CLIENTS_DB_FILE);
 }
 
+const DEFAULT_AGENT_PAN_PORTAL_URL = 'https://ruraleservices.com/agent/register_pan';
+
+function sanitizePortalUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore invalid url
+  }
+  return '';
+}
+
 const DEFAULT_PAN_PORTAL_CONFIG: StoredPanPortalConfig = {
   newPanFee: 200,
   correctionPanFee: 200,
+  photoDigitalFee: 20,
+  photoPrintFee: 50,
   upiId: '',
   merchantName: 'Dhanya Enterprises',
+  agentPanPortalUrl: DEFAULT_AGENT_PAN_PORTAL_URL,
 };
 
 async function readPanPortalConfig(): Promise<StoredPanPortalConfig> {
@@ -917,11 +940,25 @@ async function readPanPortalConfig(): Promise<StoredPanPortalConfig> {
         parsed.correctionPanFee <= 50000
           ? Math.round(parsed.correctionPanFee)
           : DEFAULT_PAN_PORTAL_CONFIG.correctionPanFee,
+      photoDigitalFee:
+        typeof parsed.photoDigitalFee === 'number' &&
+        parsed.photoDigitalFee >= 1 &&
+        parsed.photoDigitalFee <= 5000
+          ? Math.round(parsed.photoDigitalFee)
+          : DEFAULT_PAN_PORTAL_CONFIG.photoDigitalFee,
+      photoPrintFee:
+        typeof parsed.photoPrintFee === 'number' &&
+        parsed.photoPrintFee >= 1 &&
+        parsed.photoPrintFee <= 5000
+          ? Math.round(parsed.photoPrintFee)
+          : DEFAULT_PAN_PORTAL_CONFIG.photoPrintFee,
       upiId: typeof parsed.upiId === 'string' ? parsed.upiId.trim().slice(0, 120) : '',
       merchantName:
         typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
           ? parsed.merchantName.trim().slice(0, 120)
           : DEFAULT_PAN_PORTAL_CONFIG.merchantName,
+      agentPanPortalUrl:
+        sanitizePortalUrl(parsed.agentPanPortalUrl) || DEFAULT_AGENT_PAN_PORTAL_URL,
       qrStoredName:
         typeof parsed.qrStoredName === 'string' && /^[A-Za-z0-9._-]+$/.test(parsed.qrStoredName)
           ? parsed.qrStoredName
@@ -1405,6 +1442,10 @@ async function createApp() {
             ? panCfg.correctionPanFee
             : serviceId === 'pan-new'
             ? panCfg.newPanFee
+            : serviceId === 'photo-studio-digital'
+            ? panCfg.photoDigitalFee
+            : serviceId === 'photo-studio-print'
+            ? panCfg.photoPrintFee
             : typeof body.payment.amount === 'number' &&
               Number.isFinite(body.payment.amount) &&
               body.payment.amount > 0
@@ -1610,8 +1651,11 @@ async function createApp() {
     res.json({
       newPanFee: cfg.newPanFee,
       correctionPanFee: cfg.correctionPanFee,
+      photoDigitalFee: cfg.photoDigitalFee,
+      photoPrintFee: cfg.photoPrintFee,
       upiId: cfg.upiId,
       merchantName: cfg.merchantName,
+      agentPanPortalUrl: cfg.agentPanPortalUrl,
       hasQrImage,
       updatedAt: cfg.updatedAt || null,
     });
@@ -1644,6 +1688,8 @@ async function createApp() {
       const current = await readPanPortalConfig();
       const rawNewFee = Number(req.body?.newPanFee);
       const rawCorrFee = Number(req.body?.correctionPanFee);
+      const rawPhotoDigitalFee = Number(req.body?.photoDigitalFee);
+      const rawPhotoPrintFee = Number(req.body?.photoPrintFee);
       const newPanFee =
         Number.isFinite(rawNewFee) && rawNewFee >= 1 && rawNewFee <= 50000
           ? Math.round(rawNewFee)
@@ -1652,6 +1698,16 @@ async function createApp() {
         Number.isFinite(rawCorrFee) && rawCorrFee >= 1 && rawCorrFee <= 50000
           ? Math.round(rawCorrFee)
           : current.correctionPanFee;
+      const photoDigitalFee =
+        Number.isFinite(rawPhotoDigitalFee) &&
+        rawPhotoDigitalFee >= 1 &&
+        rawPhotoDigitalFee <= 5000
+          ? Math.round(rawPhotoDigitalFee)
+          : current.photoDigitalFee;
+      const photoPrintFee =
+        Number.isFinite(rawPhotoPrintFee) && rawPhotoPrintFee >= 1 && rawPhotoPrintFee <= 5000
+          ? Math.round(rawPhotoPrintFee)
+          : current.photoPrintFee;
       const upiId =
         typeof req.body?.upiId === 'string'
           ? req.body.upiId.trim().slice(0, 120)
@@ -1660,6 +1716,10 @@ async function createApp() {
         typeof req.body?.merchantName === 'string' && req.body.merchantName.trim()
           ? req.body.merchantName.trim().slice(0, 120)
           : current.merchantName;
+      const agentPanPortalUrl =
+        typeof req.body?.agentPanPortalUrl === 'string'
+          ? sanitizePortalUrl(req.body.agentPanPortalUrl) || DEFAULT_AGENT_PAN_PORTAL_URL
+          : current.agentPanPortalUrl;
 
       let qrStoredName = current.qrStoredName;
       let qrMimeType = current.qrMimeType;
@@ -1706,8 +1766,11 @@ async function createApp() {
       const nextConfig: StoredPanPortalConfig = {
         newPanFee,
         correctionPanFee,
+        photoDigitalFee,
+        photoPrintFee,
         upiId,
         merchantName,
+        agentPanPortalUrl,
         qrStoredName,
         qrMimeType,
         updatedAt: new Date().toISOString(),
@@ -1718,8 +1781,11 @@ async function createApp() {
       res.json({
         newPanFee: nextConfig.newPanFee,
         correctionPanFee: nextConfig.correctionPanFee,
+        photoDigitalFee: nextConfig.photoDigitalFee,
+        photoPrintFee: nextConfig.photoPrintFee,
         upiId: nextConfig.upiId,
         merchantName: nextConfig.merchantName,
+        agentPanPortalUrl: nextConfig.agentPanPortalUrl,
         hasQrImage: Boolean(nextConfig.qrStoredName),
         updatedAt: nextConfig.updatedAt,
       });
