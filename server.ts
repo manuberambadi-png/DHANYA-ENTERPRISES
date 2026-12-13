@@ -1,22 +1,40 @@
+import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import nodemailer from 'nodemailer';
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
 const UPLOAD_ROOT = path.resolve(ROOT_DIR, 'uploads');
 const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
+const ADMIN_AUTH_FILE = path.resolve(UPLOAD_ROOT, '.admin-auth.json');
 
-const MAX_FILES = 5;
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB per file
-const BATCH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const SESSION_SIGNING_SECRET =
+  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+const MAX_FILES = 6;
+const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB per file
+const BATCH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const CLIENT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45 seconds
+const OTP_PROOF_TTL_MS = 20 * 60 * 1000; // 20 minutes
+const CLIENTS_DB_FILE = path.resolve(UPLOAD_ROOT, '.clients.json');
 
 const BATCH_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const USER_ID_RE = /^[A-Za-z0-9_.-]{4,32}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const OTP_CODE_RE = /^\d{6}$/;
 
 type AllowedMime = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+type BatchStatus = 'pending' | 'completed';
+type OtpChannel = 'mobile' | 'email';
+type OtpPurpose = 'client_register' | 'client_login' | 'owner_login' | 'owner_setup';
 
 interface StoredFileMeta {
   fileId: string;
@@ -24,31 +42,71 @@ interface StoredFileMeta {
   storedName: string;
   mimeType: AllowedMime;
   sizeBytes: number;
+  slotIndex?: number;
 }
 
 interface StoredBatchMeta {
   batchId: string;
   referenceId: string;
+  clientUserId?: string;
   name: string;
   phone: string;
+  email?: string;
   serviceId: string;
   serviceLabel: string;
   village: string;
   notes: string;
+  status?: BatchStatus;
   createdAt: string;
   expiresAt: string;
   files: StoredFileMeta[];
+}
+
+interface StoredClientAccount {
+  clientId: string;
+  userId: string;
+  userIdNormalized: string;
+  name: string;
+  phone: string;
+  email: string;
+  mobileVerified?: boolean;
+  emailVerified?: boolean;
+  salt: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+interface StoredAdminCredential {
+  salt: string;
+  hash: string;
+  ownerEmail?: string;
+  createdAt: string;
+}
+
+interface OtpChallengeRecord {
+  challengeId: string;
+  purpose: OtpPurpose;
+  channel: OtpChannel;
+  target: string;
+  userIdNormalized?: string;
+  salt: string;
+  codeHash: string;
+  attempts: number;
+  createdAt: number;
+  expiresAt: number;
 }
 
 interface UploadFilePayload {
   name?: unknown;
   type?: unknown;
   dataBase64?: unknown;
+  slotIndex?: unknown;
 }
 
 interface UploadRequestBody {
   name?: unknown;
   phone?: unknown;
+  email?: unknown;
   serviceId?: unknown;
   serviceLabel?: unknown;
   village?: unknown;
@@ -64,11 +122,18 @@ const MIME_TO_EXT: Record<AllowedMime, string> = {
 };
 
 const ipWindowCounts = new Map<string, { count: number; resetAt: number }>();
+const adminAuthWindowCounts = new Map<string, { count: number; resetAt: number }>();
+const adminFailedLockouts = new Map<string, { failures: number; lockedUntil: number }>();
+const clientAuthWindowCounts = new Map<string, { count: number; resetAt: number }>();
+const otpSendWindowCounts = new Map<string, { count: number; resetAt: number }>();
+const otpSendCooldowns = new Map<string, number>();
+const otpChallenges = new Map<string, OtpChallengeRecord>();
+const usedOtpProofJtis = new Map<string, number>();
 
 function checkUploadRateLimit(ip: string): boolean {
   const now = Date.now();
   const windowMs = 15 * 60 * 1000;
-  const maxRequests = 25;
+  const maxRequests = 40;
 
   const entry = ipWindowCounts.get(ip);
   if (!entry || entry.resetAt <= now) {
@@ -76,6 +141,83 @@ function checkUploadRateLimit(ip: string): boolean {
     return true;
   }
   if (entry.count >= maxRequests) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function checkAdminAuthRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxAttempts = 12;
+
+  const entry = adminAuthWindowCounts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    adminAuthWindowCounts.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxAttempts) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function getAdminLockoutRemainingMs(ip: string): number {
+  const entry = adminFailedLockouts.get(ip);
+  if (!entry) return 0;
+  const now = Date.now();
+  if (entry.lockedUntil > now) {
+    return entry.lockedUntil - now;
+  }
+  if (entry.lockedUntil > 0 && entry.lockedUntil <= now) {
+    adminFailedLockouts.delete(ip);
+  }
+  return 0;
+}
+
+function recordAdminAuthFailure(ip: string): number {
+  const now = Date.now();
+  const existing = adminFailedLockouts.get(ip);
+  const failures = (existing ? existing.failures : 0) + 1;
+  const lockedUntil = failures >= 5 ? now + 30 * 60 * 1000 : 0;
+  adminFailedLockouts.set(ip, { failures, lockedUntil });
+  return Math.max(0, 5 - failures);
+}
+
+function clearAdminAuthFailure(ip: string): void {
+  adminFailedLockouts.delete(ip);
+}
+
+function checkClientAuthRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxAttempts = 24;
+
+  const entry = clientAuthWindowCounts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    clientAuthWindowCounts.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxAttempts) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+function checkOtpSendRateLimit(key: string): boolean {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxSends = 8;
+
+  const entry = otpSendWindowCounts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    otpSendWindowCounts.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxSends) {
     return false;
   }
   entry.count += 1;
@@ -90,14 +232,558 @@ function resolveInsideUploadRoot(...segments: string[]): string | null {
   return resolved;
 }
 
+function getEnvAdminPasscode(): string {
+  return (process.env.ADMIN_PASSCODE || '').trim();
+}
+
+function getEnvOwnerEmail(): string {
+  const raw = (process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  return EMAIL_RE.test(raw) ? raw : '';
+}
+
+function isEmailOtpConfigured(): boolean {
+  return Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim()
+  );
+}
+
+function isFast2SmsConfigured(): boolean {
+  return Boolean(process.env.FAST2SMS_API_KEY?.trim());
+}
+
+function isTwilioConfigured(): boolean {
+  return Boolean(
+    process.env.TWILIO_ACCOUNT_SID?.trim() &&
+      process.env.TWILIO_AUTH_TOKEN?.trim() &&
+      process.env.TWILIO_PHONE_NUMBER?.trim()
+  );
+}
+
+function isSmsOtpConfigured(): boolean {
+  return isFast2SmsConfigured() || isTwilioConfigured();
+}
+
+function maskPhone(phone10: string): string {
+  if (phone10.length !== 10) return '******';
+  return `******${phone10.slice(-4)}`;
+}
+
+function maskEmail(email: string): string {
+  const atIdx = email.indexOf('@');
+  if (atIdx <= 1) return `***${email.slice(Math.max(0, atIdx))}`;
+  const local = email.slice(0, atIdx);
+  const domain = email.slice(atIdx + 1);
+  return `${local.slice(0, 2)}${'*'.repeat(Math.min(5, Math.max(2, local.length - 2)))}@${domain}`;
+}
+
+function normalizeTenDigitPhone(raw: unknown): string {
+  const digits = typeof raw === 'string' ? raw.replace(/\D/g, '') : '';
+  return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+}
+
+function constantTimeCompareStrings(a: string, b: string): boolean {
+  const digestA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const digestB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
+function hashSecretScrypt(secret: string, salt: string): string {
+  return crypto.scryptSync(secret, salt, 64).toString('hex');
+}
+
+function verifySecretScrypt(candidate: string, salt: string, expectedHex: string): boolean {
+  const derivedHex = hashSecretScrypt(candidate, salt);
+  const derivedBuf = Buffer.from(derivedHex, 'hex');
+  const storedBuf = Buffer.from(expectedHex, 'hex');
+  if (derivedBuf.length !== storedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(derivedBuf, storedBuf);
+}
+
+function cleanupExpiredOtpState(): void {
+  const now = Date.now();
+  for (const [id, ch] of otpChallenges.entries()) {
+    if (ch.expiresAt <= now) {
+      otpChallenges.delete(id);
+    }
+  }
+  for (const [key, until] of otpSendCooldowns.entries()) {
+    if (until <= now) {
+      otpSendCooldowns.delete(key);
+    }
+  }
+  for (const [jti, exp] of usedOtpProofJtis.entries()) {
+    if (exp <= now) {
+      usedOtpProofJtis.delete(jti);
+    }
+  }
+}
+
+async function dispatchEmailOtp(toEmail: string, code: string, label: string): Promise<void> {
+  const host = process.env.SMTP_HOST?.trim() || '';
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const user = process.env.SMTP_USER?.trim() || '';
+  const pass = process.env.SMTP_PASS?.trim() || '';
+  const from = process.env.SMTP_FROM?.trim() || user;
+
+  if (!host || !user || !pass) {
+    throw new Error('EMAIL_PROVIDER_NOT_CONFIGURED');
+  }
+
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+  });
+
+  await transporter.sendMail({
+    from: `"Dhanya Enterprises e-Seva" <${from}>`,
+    to: toEmail,
+    subject: `${code} is your Dhanya Enterprises OTP (${label})`,
+    text: [
+      `Dhanya Enterprises Citizen e-Seva Portal`,
+      ``,
+      `Your 6-digit verification OTP for ${label} is: ${code}`,
+      `This OTP expires in 10 minutes. Never share this code with anyone.`,
+    ].join('\n'),
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0A1E3D;color:#ffffff;padding:18px 22px;border-bottom:3px solid #fbbf24;">
+          <div style="font-size:12px;color:#fcd34d;font-weight:bold;">DHANYA ENTERPRISES · CITIZEN E-SEVA PORTAL</div>
+          <div style="font-size:18px;font-weight:bold;margin-top:4px;">${label}</div>
+        </div>
+        <div style="padding:22px;background:#ffffff;color:#0f172a;">
+          <p style="margin:0 0 12px 0;font-size:14px;">Use the 6-digit verification code below to verify your email address:</p>
+          <div style="font-family:monospace;font-size:28px;font-weight:bold;letter-spacing:6px;background:#f3f6fa;border:1px solid #cbd5e1;border-radius:10px;padding:14px 18px;text-align:center;color:#0A1E3D;">
+            ${code}
+          </div>
+          <p style="margin:14px 0 0 0;font-size:12px;color:#475569;">Valid for 10 minutes. If you did not request this verification code, please ignore this email.</p>
+        </div>
+      </div>
+    `,
+  });
+}
+
+async function dispatchSmsOtp(phone10: string, code: string): Promise<void> {
+  const fast2SmsKey = process.env.FAST2SMS_API_KEY?.trim();
+  if (fast2SmsKey) {
+    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: fast2SmsKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        route: 'otp',
+        variables_values: code,
+        numbers: phone10,
+      }),
+    });
+    const payload = (await res.json().catch(() => ({}))) as { return?: boolean; message?: unknown };
+    if (!res.ok || payload.return === false) {
+      throw new Error('SMS_DISPATCH_FAILED');
+    }
+    return;
+  }
+
+  const twSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const twToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const twFrom = process.env.TWILIO_PHONE_NUMBER?.trim();
+  if (twSid && twToken && twFrom) {
+    const body = new URLSearchParams({
+      To: `+91${phone10}`,
+      From: twFrom,
+      Body: `Your Dhanya Enterprises Citizen e-Seva verification OTP is ${code}. Valid for 10 minutes.`,
+    });
+    const basicAuth = Buffer.from(`${twSid}:${twToken}`).toString('base64');
+    const res = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twSid)}/Messages.json`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: body.toString(),
+      }
+    );
+    if (!res.ok) {
+      throw new Error('SMS_DISPATCH_FAILED');
+    }
+    return;
+  }
+
+  throw new Error('SMS_PROVIDER_NOT_CONFIGURED');
+}
+
+async function createAndSendOtpChallenge(params: {
+  purpose: OtpPurpose;
+  channel: OtpChannel;
+  target: string;
+  userIdNormalized?: string;
+  emailSubjectLabel?: string;
+}): Promise<{ challengeId: string; maskedTarget: string; expiresInSeconds: number }> {
+  cleanupExpiredOtpState();
+
+  const cooldownKey = `${params.purpose}:${params.channel}:${params.target}`;
+  const now = Date.now();
+  const nextAllowedAt = otpSendCooldowns.get(cooldownKey) || 0;
+  if (nextAllowedAt > now) {
+    const waitSec = Math.ceil((nextAllowedAt - now) / 1000);
+    const err = new Error(`Please wait ${waitSec} seconds before requesting another OTP.`);
+    err.name = 'OtpCooldownError';
+    throw err;
+  }
+
+  if (!checkOtpSendRateLimit(cooldownKey)) {
+    const err = new Error('Too many OTP requests for this contact. Please try again in 15 minutes.');
+    err.name = 'OtpRateLimitError';
+    throw err;
+  }
+
+  if (params.channel === 'email' && !isEmailOtpConfigured()) {
+    const err = new Error(
+      'Email OTP service is not configured yet (SMTP_HOST, SMTP_USER, SMTP_PASS).'
+    );
+    err.name = 'OtpProviderMissingError';
+    throw err;
+  }
+  if (params.channel === 'mobile' && !isSmsOtpConfigured()) {
+    const err = new Error(
+      'Mobile SMS OTP service is not configured yet (FAST2SMS_API_KEY or TWILIO_*).'
+    );
+    err.name = 'OtpProviderMissingError';
+    throw err;
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const salt = crypto.randomBytes(16).toString('hex');
+  const codeHash = hashSecretScrypt(code, salt);
+  const challengeId = crypto.randomBytes(16).toString('base64url');
+
+  if (params.channel === 'email') {
+    await dispatchEmailOtp(
+      params.target,
+      code,
+      params.emailSubjectLabel || 'Citizen Account Verification'
+    );
+  } else {
+    await dispatchSmsOtp(params.target, code);
+  }
+
+  otpChallenges.set(challengeId, {
+    challengeId,
+    purpose: params.purpose,
+    channel: params.channel,
+    target: params.target,
+    userIdNormalized: params.userIdNormalized,
+    salt,
+    codeHash,
+    attempts: 0,
+    createdAt: now,
+    expiresAt: now + OTP_TTL_MS,
+  });
+  otpSendCooldowns.set(cooldownKey, now + OTP_RESEND_COOLDOWN_MS);
+
+  return {
+    challengeId,
+    maskedTarget: params.channel === 'email' ? maskEmail(params.target) : maskPhone(params.target),
+    expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+  };
+}
+
+function issueOtpProofToken(challenge: OtpChallengeRecord): string {
+  const jti = crypto.randomBytes(12).toString('base64url');
+  return signPayloadToken({
+    type: 'otp_proof',
+    jti,
+    purpose: challenge.purpose,
+    channel: challenge.channel,
+    target: challenge.target,
+    userIdNormalized: challenge.userIdNormalized,
+    exp: Date.now() + OTP_PROOF_TTL_MS,
+  });
+}
+
+function verifyOtpChallengeCode(challengeId: string, code: string): OtpChallengeRecord {
+  cleanupExpiredOtpState();
+  const challenge = otpChallenges.get(challengeId);
+  if (!challenge || challenge.expiresAt <= Date.now()) {
+    otpChallenges.delete(challengeId);
+    throw new Error('OTP has expired or is invalid. Please request a new OTP.');
+  }
+  if (!OTP_CODE_RE.test(code)) {
+    throw new Error('Please enter a valid 6-digit numeric OTP.');
+  }
+  if (challenge.attempts >= 5) {
+    otpChallenges.delete(challengeId);
+    throw new Error('Too many incorrect OTP attempts. Please request a new OTP.');
+  }
+
+  const ok = verifySecretScrypt(code, challenge.salt, challenge.codeHash);
+  if (!ok) {
+    challenge.attempts += 1;
+    if (challenge.attempts >= 5) {
+      otpChallenges.delete(challengeId);
+      throw new Error('Too many incorrect OTP attempts. Please request a new OTP.');
+    }
+    throw new Error('Incorrect OTP code. Please check and try again.');
+  }
+
+  otpChallenges.delete(challengeId);
+  return challenge;
+}
+
+function verifyAndConsumeOtpProofToken(
+  token: string,
+  expected: {
+    purpose: OtpPurpose;
+    channel: OtpChannel;
+    target: string;
+    userIdNormalized?: string;
+  }
+): boolean {
+  cleanupExpiredOtpState();
+  const decoded = verifySignedPayload(`Bearer ${token}`);
+  if (!decoded || decoded.type !== 'otp_proof') return false;
+  if (
+    decoded.purpose !== expected.purpose ||
+    decoded.channel !== expected.channel ||
+    decoded.target !== expected.target
+  ) {
+    return false;
+  }
+  if (
+    expected.userIdNormalized &&
+    decoded.userIdNormalized !== expected.userIdNormalized
+  ) {
+    return false;
+  }
+  if (typeof decoded.jti !== 'string' || typeof decoded.exp !== 'number') {
+    return false;
+  }
+  if (usedOtpProofJtis.has(decoded.jti)) {
+    return false;
+  }
+  usedOtpProofJtis.set(decoded.jti, decoded.exp);
+  return true;
+}
+
+async function readClientsStore(): Promise<StoredClientAccount[]> {
+  try {
+    const raw = await fs.readFile(CLIENTS_DB_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredClientAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeClientsStore(clients: StoredClientAccount[]): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tempPath = `${CLIENTS_DB_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(clients, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, CLIENTS_DB_FILE);
+}
+
+async function readClaimedAdminCredential(): Promise<StoredAdminCredential | null> {
+  try {
+    const raw = await fs.readFile(ADMIN_AUTH_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as StoredAdminCredential;
+    if (typeof parsed.salt === 'string' && typeof parsed.hash === 'string') {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function getEffectiveOwnerEmail(): Promise<string> {
+  const envEmail = getEnvOwnerEmail();
+  if (envEmail) return envEmail;
+  const claimed = await readClaimedAdminCredential();
+  if (claimed?.ownerEmail && EMAIL_RE.test(claimed.ownerEmail)) {
+    return claimed.ownerEmail.toLowerCase();
+  }
+  return '';
+}
+
+async function isAdminConfigured(): Promise<{
+  configured: boolean;
+  usingEnv: boolean;
+  twoFactorRequired: boolean;
+  maskedOwnerEmail?: string;
+}> {
+  const envPass = getEnvAdminPasscode();
+  const claimed = await readClaimedAdminCredential();
+  const configured = envPass.length > 0 || Boolean(claimed);
+  const ownerEmail = await getEffectiveOwnerEmail();
+  const twoFactorRequired = Boolean(ownerEmail && isEmailOtpConfigured());
+  return {
+    configured,
+    usingEnv: envPass.length > 0,
+    twoFactorRequired,
+    maskedOwnerEmail: ownerEmail ? maskEmail(ownerEmail) : undefined,
+  };
+}
+
+async function verifyAdminPasscode(candidate: string): Promise<boolean> {
+  const envPasscode = getEnvAdminPasscode();
+  if (envPasscode.length > 0) {
+    return constantTimeCompareStrings(candidate, envPasscode);
+  }
+
+  const claimed = await readClaimedAdminCredential();
+  if (!claimed) {
+    return false;
+  }
+  return verifySecretScrypt(candidate, claimed.salt, claimed.hash);
+}
+
+function signPayloadToken(payloadObj: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySignedPayload(authHeader: string | undefined): Record<string, unknown> | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) {
+    return null;
+  }
+
+  const payloadB64 = token.slice(0, dotIdx);
+  const sigB64 = token.slice(dotIdx + 1);
+  if (!payloadB64 || !sigB64) {
+    return null;
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(payloadB64)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sigB64, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    if (typeof decoded.exp !== 'number' || decoded.exp <= Date.now()) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function issueAdminToken(): { token: string; expiresAt: string } {
+  const exp = Date.now() + ADMIN_SESSION_TTL_MS;
+  return {
+    token: signPayloadToken({ role: 'admin', iat: Date.now(), exp }),
+    expiresAt: new Date(exp).toISOString(),
+  };
+}
+
+interface VerifiedClientClaims {
+  clientId: string;
+  userId: string;
+  userIdNormalized: string;
+}
+
+function issueClientToken(client: StoredClientAccount): { token: string; expiresAt: string } {
+  const exp = Date.now() + CLIENT_SESSION_TTL_MS;
+  return {
+    token: signPayloadToken({
+      role: 'client',
+      clientId: client.clientId,
+      userId: client.userId,
+      userIdNormalized: client.userIdNormalized,
+      iat: Date.now(),
+      exp,
+    }),
+    expiresAt: new Date(exp).toISOString(),
+  };
+}
+
+function extractVerifiedClient(authHeader: string | undefined): VerifiedClientClaims | null {
+  const decoded = verifySignedPayload(authHeader);
+  if (!decoded || decoded.role !== 'client') return null;
+  if (
+    typeof decoded.clientId !== 'string' ||
+    typeof decoded.userId !== 'string' ||
+    typeof decoded.userIdNormalized !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    clientId: decoded.clientId,
+    userId: decoded.userId,
+    userIdNormalized: decoded.userIdNormalized,
+  };
+}
+
+function verifyAdminTokenHeader(authHeader: string | undefined): boolean {
+  const decoded = verifySignedPayload(authHeader);
+  return Boolean(decoded && decoded.role === 'admin');
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!verifyAdminTokenHeader(req.headers.authorization)) {
+    res.status(401).json({ error: 'Unauthorized. Please log in to the owner portal.' });
+    return;
+  }
+  next();
+}
+
+interface ClientAuthedRequest extends Request {
+  verifiedClient?: VerifiedClientClaims;
+}
+
+function requireClient(req: ClientAuthedRequest, res: Response, next: NextFunction): void {
+  const verified = extractVerifiedClient(req.headers.authorization);
+  if (!verified) {
+    res.status(401).json({ error: 'Unauthorized. Please sign in with your User ID and Password.' });
+    return;
+  }
+  req.verifiedClient = verified;
+  next();
+}
+
 function sanitizeDisplayFileName(rawName: string, fallbackExt: string): string {
-  const base = path.basename(rawName || 'document').replace(/[\u0000-\u001f\u007f"\\/<>:|?*]/g, '_').trim();
+  const base = path
+    .basename(rawName || 'document')
+    .replace(/[\u0000-\u001f\u007f"\\/<>:|?*]/g, '_')
+    .trim();
   const sliced = base.slice(0, 80) || `document${fallbackExt}`;
   return sliced;
 }
 
 function sanitizeAsciiDownloadName(rawName: string, fallbackExt: string): string {
-  const cleaned = rawName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/_{2,}/g, '_').slice(0, 64);
+  const cleaned = rawName
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/_{2,}/g, '_')
+    .slice(0, 64);
   if (!cleaned || cleaned === '.' || cleaned === '..') {
     return `document${fallbackExt}`;
   }
@@ -108,9 +794,16 @@ function verifyMagicBytes(buf: Buffer, declaredMime: string): AllowedMime | null
   if (buf.length < 12) {
     return null;
   }
+  const normalizedDeclared = declaredMime.trim().toLowerCase();
+  const isDeclaredGenericOrEmpty =
+    !normalizedDeclared ||
+    normalizedDeclared === 'application/octet-stream' ||
+    normalizedDeclared === 'image/jpg' ||
+    normalizedDeclared === 'image/pjpeg';
+
   // PDF: %PDF-
   if (
-    declaredMime === 'application/pdf' &&
+    (normalizedDeclared === 'application/pdf' || isDeclaredGenericOrEmpty) &&
     buf[0] === 0x25 &&
     buf[1] === 0x50 &&
     buf[2] === 0x44 &&
@@ -120,12 +813,17 @@ function verifyMagicBytes(buf: Buffer, declaredMime: string): AllowedMime | null
     return 'application/pdf';
   }
   // JPEG: FF D8 FF
-  if (declaredMime === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+  if (
+    (normalizedDeclared === 'image/jpeg' || isDeclaredGenericOrEmpty) &&
+    buf[0] === 0xff &&
+    buf[1] === 0xd8 &&
+    buf[2] === 0xff
+  ) {
     return 'image/jpeg';
   }
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
-    declaredMime === 'image/png' &&
+    (normalizedDeclared === 'image/png' || isDeclaredGenericOrEmpty) &&
     buf[0] === 0x89 &&
     buf[1] === 0x50 &&
     buf[2] === 0x4e &&
@@ -139,7 +837,7 @@ function verifyMagicBytes(buf: Buffer, declaredMime: string): AllowedMime | null
   }
   // WEBP: RIFF....WEBP
   if (
-    declaredMime === 'image/webp' &&
+    (normalizedDeclared === 'image/webp' || isDeclaredGenericOrEmpty) &&
     buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buf.subarray(8, 12).toString('ascii') === 'WEBP'
   ) {
@@ -189,9 +887,9 @@ async function createApp() {
 
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '28mb' }));
+  app.use(express.json({ limit: '55mb' }));
 
-  // Upload client documents & application metadata
+  // Upload client documents (up to 6 files) & application metadata
   app.post('/api/documents/upload', async (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';
     if (!checkUploadRateLimit(clientIp)) {
@@ -204,6 +902,9 @@ async function createApp() {
     const rawPhone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : '';
     const cleanPhone =
       rawPhone.length === 12 && rawPhone.startsWith('91') ? rawPhone.slice(2) : rawPhone;
+    const rawEmail = typeof body.email === 'string' ? body.email.trim().slice(0, 120) : '';
+    const cleanEmail = EMAIL_RE.test(rawEmail) ? rawEmail.toLowerCase() : '';
+    const verifiedClient = extractVerifiedClient(req.headers.authorization);
     const serviceId =
       typeof body.serviceId === 'string' ? body.serviceId.trim().slice(0, 60) : '';
     const serviceLabel =
@@ -218,7 +919,9 @@ async function createApp() {
     }
 
     if (!Array.isArray(body.files) || body.files.length === 0 || body.files.length > MAX_FILES) {
-      res.status(400).json({ error: `Please attach 1 to ${MAX_FILES} valid documents (PDF, JPG, PNG, WEBP).` });
+      res.status(400).json({
+        error: `Please attach 1 to ${MAX_FILES} valid documents (PDF, JPG, PNG, WEBP).`,
+      });
       return;
     }
 
@@ -226,21 +929,29 @@ async function createApp() {
       originalName: string;
       mimeType: AllowedMime;
       buffer: Buffer;
+      slotIndex?: number;
     }> = [];
 
     for (const item of body.files as UploadFilePayload[]) {
       const fileName = typeof item.name === 'string' ? item.name : 'document';
       const fileType = typeof item.type === 'string' ? item.type.toLowerCase() : '';
       const rawBase64 = typeof item.dataBase64 === 'string' ? item.dataBase64 : '';
+      const rawSlot =
+        typeof item.slotIndex === 'number' &&
+        Number.isInteger(item.slotIndex) &&
+        item.slotIndex >= 0 &&
+        item.slotIndex < MAX_FILES
+          ? item.slotIndex
+          : undefined;
 
       if (!rawBase64 || rawBase64.length > Math.ceil(MAX_FILE_BYTES * 1.4)) {
-        res.status(400).json({ error: 'Each file must be 4 MB or smaller.' });
+        res.status(400).json({ error: 'Each file must be 8 MB or smaller.' });
         return;
       }
 
       const buffer = Buffer.from(rawBase64, 'base64');
       if (buffer.length === 0 || buffer.length > MAX_FILE_BYTES) {
-        res.status(400).json({ error: 'Each file must be non-empty and under 4 MB.' });
+        res.status(400).json({ error: 'Each file must be non-empty and under 8 MB.' });
         return;
       }
 
@@ -257,6 +968,7 @@ async function createApp() {
         originalName: sanitizeDisplayFileName(fileName, ext),
         mimeType: verifiedMime,
         buffer,
+        slotIndex: rawSlot,
       });
     }
 
@@ -272,7 +984,8 @@ async function createApp() {
       await fs.mkdir(batchDir, { recursive: true });
       const storedFiles: StoredFileMeta[] = [];
 
-      for (const pf of parsedFiles) {
+      for (let i = 0; i < parsedFiles.length; i++) {
+        const pf = parsedFiles[i];
         const fileId = crypto.randomBytes(10).toString('base64url');
         const ext = MIME_TO_EXT[pf.mimeType];
         const storedName = `${fileId}${ext}`;
@@ -287,6 +1000,7 @@ async function createApp() {
           storedName,
           mimeType: pf.mimeType,
           sizeBytes: pf.buffer.length,
+          slotIndex: pf.slotIndex ?? i,
         });
       }
 
@@ -295,12 +1009,15 @@ async function createApp() {
       const batchMeta: StoredBatchMeta = {
         batchId,
         referenceId,
+        clientUserId: verifiedClient?.userId,
         name: cleanName,
         phone: cleanPhone,
+        email: cleanEmail || undefined,
         serviceId,
         serviceLabel,
         village,
         notes,
+        status: 'pending',
         createdAt: now.toISOString(),
         expiresAt: expiresAt.toISOString(),
         files: storedFiles,
@@ -322,6 +1039,9 @@ async function createApp() {
           originalName: f.originalName,
           mimeType: f.mimeType,
           sizeBytes: f.sizeBytes,
+          slotIndex: f.slotIndex,
+          downloadPath: `/api/documents/${encodeURIComponent(batchId)}/file/${encodeURIComponent(f.fileId)}`,
+          viewPath: `/api/documents/${encodeURIComponent(batchId)}/file/${encodeURIComponent(f.fileId)}?inline=1`,
         })),
       });
     } catch {
@@ -330,7 +1050,7 @@ async function createApp() {
     }
   });
 
-  // Fetch batch metadata for /d/:batchId viewer
+  // Fetch single batch metadata for /d/:batchId link
   app.get('/api/documents/:batchId', async (req: Request, res: Response) => {
     const batchId = String(req.params.batchId || '');
     if (!BATCH_ID_RE.test(batchId)) {
@@ -373,6 +1093,7 @@ async function createApp() {
           originalName: f.originalName,
           mimeType: f.mimeType,
           sizeBytes: f.sizeBytes,
+          slotIndex: f.slotIndex,
         })),
       });
     } catch {
@@ -380,7 +1101,7 @@ async function createApp() {
     }
   });
 
-  // Stream / download an individual document securely
+  // Stream / download a single batch document for /d/:batchId
   app.get('/api/documents/:batchId/file/:fileId', async (req: Request, res: Response) => {
     const batchId = String(req.params.batchId || '');
     const fileId = String(req.params.fileId || '');
@@ -437,6 +1158,1129 @@ async function createApp() {
       res.status(404).send('File not found');
     }
   });
+
+  // ---------------- OTP CONFIGURATION STATUS ----------------
+
+  app.get('/api/otp/config-status', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      emailConfigured: isEmailOtpConfigured(),
+      smsConfigured: isSmsOtpConfigured(),
+      owner2faConfigured: Boolean(getEnvOwnerEmail() && isEmailOtpConfigured()),
+    });
+  });
+
+  // ---------------- OWNER-ONLY ADMIN PORTAL ROUTES ----------------
+
+  app.get('/api/admin/status', async (_req: Request, res: Response) => {
+    const status = await isAdminConfigured();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(status);
+  });
+
+  app.post('/api/admin/setup/send-otp', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many requests. Please wait 15 minutes.' });
+      return;
+    }
+
+    if (getEnvAdminPasscode().length > 0) {
+      res.status(409).json({ error: 'Owner portal is already secured by server configuration.' });
+      return;
+    }
+    const existingClaim = await readClaimedAdminCredential();
+    if (existingClaim) {
+      res.status(409).json({ error: 'Owner portal is already claimed. Please log in.' });
+      return;
+    }
+
+    const envOwnerEmail = getEnvOwnerEmail();
+    const rawEmail = typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail.trim().toLowerCase() : '';
+    const targetEmail = envOwnerEmail || rawEmail;
+
+    if (!targetEmail || !EMAIL_RE.test(targetEmail)) {
+      res.status(400).json({ error: 'Please enter a valid Owner Email address.' });
+      return;
+    }
+    if (envOwnerEmail && targetEmail !== envOwnerEmail) {
+      res.status(403).json({ error: 'Only the authorized owner email can verify portal setup.' });
+      return;
+    }
+
+    try {
+      const sent = await createAndSendOtpChallenge({
+        purpose: 'owner_setup',
+        channel: 'email',
+        target: targetEmail,
+        emailSubjectLabel: 'Owner Document Portal Setup',
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(sent);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to send owner verification OTP.';
+      const status =
+        err instanceof Error && err.name === 'OtpProviderMissingError'
+          ? 503
+          : err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({ error: msg });
+    }
+  });
+
+  app.post('/api/admin/setup', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    if (getEnvAdminPasscode().length > 0) {
+      res.status(409).json({ error: 'Owner passcode is managed via server configuration.' });
+      return;
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 6 || passcode.length > 128) {
+      res.status(400).json({ error: 'Passcode must be between 6 and 128 characters.' });
+      return;
+    }
+
+    const envOwnerEmail = getEnvOwnerEmail();
+    const rawOwnerEmail =
+      typeof req.body?.ownerEmail === 'string' ? req.body.ownerEmail.trim().toLowerCase() : '';
+    const ownerEmail = envOwnerEmail || (EMAIL_RE.test(rawOwnerEmail) ? rawOwnerEmail : '');
+
+    // When OWNER_EMAIL + SMTP are configured on the server, require Owner Email OTP before first claim
+    if (envOwnerEmail && isEmailOtpConfigured()) {
+      const setupChallengeId =
+        typeof req.body?.setupChallengeId === 'string' ? req.body.setupChallengeId.trim() : '';
+      const setupOtpCode =
+        typeof req.body?.setupOtpCode === 'string' ? req.body.setupOtpCode.trim() : '';
+      if (!setupChallengeId || !setupOtpCode) {
+        res.status(400).json({ error: 'Owner Email OTP verification is required to claim setup.' });
+        return;
+      }
+      try {
+        const verified = verifyOtpChallengeCode(setupChallengeId, setupOtpCode);
+        if (verified.purpose !== 'owner_setup' || verified.target !== envOwnerEmail) {
+          res.status(403).json({ error: 'Owner Email OTP does not match authorized owner email.' });
+          return;
+        }
+      } catch (err) {
+        res.status(401).json({
+          error: err instanceof Error ? err.message : 'Invalid Owner Email OTP.',
+        });
+        return;
+      }
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashSecretScrypt(passcode, salt);
+    const cred: StoredAdminCredential = {
+      salt,
+      hash,
+      ownerEmail: ownerEmail || undefined,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+      await fs.writeFile(ADMIN_AUTH_FILE, JSON.stringify(cred, null, 2), {
+        encoding: 'utf8',
+        flag: 'wx',
+        mode: 0o600,
+      });
+      const session = issueAdminToken();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(201).json(session);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'EEXIST') {
+        res.status(409).json({ error: 'Owner portal is already claimed. Please log in.' });
+        return;
+      }
+      res.status(500).json({ error: 'Unable to save owner credentials.' });
+    }
+  });
+
+  app.post('/api/admin/login', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    const lockRemaining = getAdminLockoutRemainingMs(clientIp);
+    if (lockRemaining > 0) {
+      const mins = Math.ceil(lockRemaining / 60000);
+      res.status(429).json({
+        error: `Owner portal access temporarily locked due to repeated failed attempts. Try again in ${mins} minute(s).`,
+      });
+      return;
+    }
+
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const { configured, twoFactorRequired } = await isAdminConfigured();
+    if (!configured) {
+      res.status(409).json({ error: 'Owner passcode is not set yet. Complete initial setup first.' });
+      return;
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!passcode) {
+      res.status(400).json({ error: 'Please enter the owner passcode.' });
+      return;
+    }
+
+    const ok = await verifyAdminPasscode(passcode);
+    if (!ok) {
+      const remaining = recordAdminAuthFailure(clientIp);
+      res.status(401).json({
+        error:
+          remaining > 0
+            ? `Access denied. Only the owner can open this portal (${remaining} attempt(s) left).`
+            : 'Access locked for 30 minutes due to repeated unauthorized attempts.',
+      });
+      return;
+    }
+
+    clearAdminAuthFailure(clientIp);
+
+    if (twoFactorRequired) {
+      const ownerEmail = await getEffectiveOwnerEmail();
+      try {
+        const sent = await createAndSendOtpChallenge({
+          purpose: 'owner_login',
+          channel: 'email',
+          target: ownerEmail,
+          emailSubjectLabel: 'Owner Document Portal 2-Step Security Code',
+        });
+        const adminPreAuthToken = signPayloadToken({
+          type: 'admin_pre_auth',
+          ownerEmail,
+          exp: Date.now() + OTP_TTL_MS,
+        });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          requiresOtp: true,
+          adminPreAuthToken,
+          challengeId: sent.challengeId,
+          maskedOwnerEmail: sent.maskedTarget,
+          expiresInSeconds: sent.expiresInSeconds,
+        });
+        return;
+      } catch (err) {
+        const status =
+          err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+            ? 429
+            : 500;
+        res.status(status).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Could not send Owner 2-Step Verification OTP email.',
+        });
+        return;
+      }
+    }
+
+    const session = issueAdminToken();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(session);
+  });
+
+  app.post('/api/admin/login/resend-otp', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const preAuthToken =
+      typeof req.body?.adminPreAuthToken === 'string' ? req.body.adminPreAuthToken.trim() : '';
+    const decoded = verifySignedPayload(`Bearer ${preAuthToken}`);
+    if (!decoded || decoded.type !== 'admin_pre_auth' || typeof decoded.ownerEmail !== 'string') {
+      res.status(401).json({ error: 'Owner verification session expired. Please enter passcode again.' });
+      return;
+    }
+
+    try {
+      const sent = await createAndSendOtpChallenge({
+        purpose: 'owner_login',
+        channel: 'email',
+        target: decoded.ownerEmail,
+        emailSubjectLabel: 'Owner Document Portal 2-Step Security Code',
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(sent);
+    } catch (err) {
+      const status =
+        err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Unable to resend OTP.',
+      });
+    }
+  });
+
+  app.post('/api/admin/login/verify-otp', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const preAuthToken =
+      typeof req.body?.adminPreAuthToken === 'string' ? req.body.adminPreAuthToken.trim() : '';
+    const challengeId =
+      typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim() : '';
+
+    const decoded = verifySignedPayload(`Bearer ${preAuthToken}`);
+    if (!decoded || decoded.type !== 'admin_pre_auth' || typeof decoded.ownerEmail !== 'string') {
+      res.status(401).json({ error: 'Owner verification session expired. Please re-enter passcode.' });
+      return;
+    }
+
+    try {
+      const verified = verifyOtpChallengeCode(challengeId, otpCode);
+      if (verified.purpose !== 'owner_login' || verified.target !== decoded.ownerEmail) {
+        res.status(403).json({ error: 'OTP does not match owner verification session.' });
+        return;
+      }
+      const session = issueAdminToken();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(session);
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Invalid Owner OTP.',
+      });
+    }
+  });
+
+  app.get('/api/admin/batches', requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+      const entries = await fs.readdir(UPLOAD_ROOT, { withFileTypes: true });
+      const now = Date.now();
+      const batches: Array<{
+        batchId: string;
+        referenceId: string;
+        clientUserId?: string;
+        name: string;
+        phone: string;
+        email?: string;
+        serviceId: string;
+        serviceLabel: string;
+        village: string;
+        notes: string;
+        status: BatchStatus;
+        createdAt: string;
+        expiresAt: string;
+        files: Array<{
+          fileId: string;
+          originalName: string;
+          mimeType: AllowedMime;
+          sizeBytes: number;
+          slotIndex: number;
+        }>;
+      }> = [];
+
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !BATCH_ID_RE.test(entry.name)) continue;
+        const metaPath = resolveInsideUploadRoot(entry.name, 'meta.json');
+        if (!metaPath) continue;
+
+        try {
+          const raw = await fs.readFile(metaPath, 'utf8');
+          const meta = JSON.parse(raw) as StoredBatchMeta;
+          if (!meta.expiresAt || new Date(meta.expiresAt).getTime() <= now) {
+            continue;
+          }
+          batches.push({
+            batchId: meta.batchId,
+            referenceId: meta.referenceId,
+            clientUserId: meta.clientUserId,
+            name: meta.name,
+            phone: meta.phone,
+            email: meta.email,
+            serviceId: meta.serviceId,
+            serviceLabel: meta.serviceLabel,
+            village: meta.village,
+            notes: meta.notes,
+            status: meta.status === 'completed' ? 'completed' : 'pending',
+            createdAt: meta.createdAt,
+            expiresAt: meta.expiresAt,
+            files: (meta.files || []).map((f, idx) => ({
+              fileId: f.fileId,
+              originalName: f.originalName,
+              mimeType: f.mimeType,
+              sizeBytes: f.sizeBytes,
+              slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            })),
+          });
+        } catch {
+          // skip unreadable batch
+        }
+      }
+
+      batches.sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ batches });
+    } catch {
+      res.status(500).json({ error: 'Failed to load submitted documents.' });
+    }
+  });
+
+  app.get('/api/admin/clients', requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      const clients = await readClientsStore();
+      const safeClients = clients
+        .map((c) => ({
+          clientId: c.clientId,
+          userId: c.userId,
+          name: c.name,
+          phone: c.phone,
+          email: c.email,
+          createdAt: c.createdAt,
+        }))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ clients: safeClients });
+    } catch {
+      res.status(500).json({ error: 'Failed to load registered clients.' });
+    }
+  });
+
+  app.patch(
+    '/api/admin/batches/:batchId',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+
+      const nextStatus = req.body?.status;
+      if (nextStatus !== 'pending' && nextStatus !== 'completed') {
+        res.status(400).json({ error: 'Invalid status value.' });
+        return;
+      }
+
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        meta.status = nextStatus;
+        await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+        res.json({ batchId, status: nextStatus });
+      } catch {
+        res.status(404).json({ error: 'Submission not found.' });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/admin/batches/:batchId',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      const batchDir = resolveInsideUploadRoot(batchId);
+      if (!batchDir) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      try {
+        await fs.rm(batchDir, { recursive: true, force: true });
+        res.json({ deleted: true, batchId });
+      } catch {
+        res.status(500).json({ error: 'Failed to delete submission.' });
+      }
+    }
+  );
+
+  app.get(
+    '/api/admin/batches/:batchId/file/:fileId',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      const fileId = String(req.params.fileId || '');
+
+      if (!BATCH_ID_RE.test(batchId) || !FILE_ID_RE.test(fileId)) {
+        res.status(404).send('Not found');
+        return;
+      }
+
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).send('Not found');
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        const fileMeta = meta.files.find((f) => f.fileId === fileId);
+        if (!fileMeta) {
+          res.status(404).send('File not found');
+          return;
+        }
+
+        const filePath = resolveInsideUploadRoot(batchId, fileMeta.storedName);
+        if (!filePath) {
+          res.status(404).send('Not found');
+          return;
+        }
+
+        const ext = MIME_TO_EXT[fileMeta.mimeType];
+        const safeName = sanitizeAsciiDownloadName(fileMeta.originalName, ext);
+
+        res.setHeader('Content-Type', fileMeta.mimeType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader(
+          'Content-Disposition',
+          `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename="${safeName}"`
+        );
+        res.sendFile(filePath);
+      } catch {
+        res.status(404).send('File not found');
+      }
+    }
+  );
+
+  // ---------------- CITIZEN OTP, REGISTRATION & LOGIN ROUTES ----------------
+
+  app.post('/api/client/otp/send', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many verification attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    const channel = req.body?.channel === 'mobile' || req.body?.channel === 'email' ? req.body.channel : null;
+    if (!channel) {
+      res.status(400).json({ error: 'Channel must be mobile or email.' });
+      return;
+    }
+
+    const target =
+      channel === 'mobile'
+        ? normalizeTenDigitPhone(req.body?.target)
+        : typeof req.body?.target === 'string'
+        ? req.body.target.trim().toLowerCase()
+        : '';
+
+    if (channel === 'mobile' && target.length !== 10) {
+      res.status(400).json({ error: 'Please enter a valid 10-digit mobile number first.' });
+      return;
+    }
+    if (channel === 'email' && !EMAIL_RE.test(target)) {
+      res.status(400).json({ error: 'Please enter a valid email address first.' });
+      return;
+    }
+
+    try {
+      const existing = await readClientsStore();
+      if (channel === 'mobile' && existing.some((c) => c.phone === target)) {
+        res.status(409).json({ error: 'This mobile number is already registered. Please sign in instead.' });
+        return;
+      }
+      if (channel === 'email' && existing.some((c) => c.email === target)) {
+        res.status(409).json({ error: 'This email address is already registered. Please sign in instead.' });
+        return;
+      }
+
+      const sent = await createAndSendOtpChallenge({
+        purpose: 'client_register',
+        channel,
+        target,
+        emailSubjectLabel: 'Citizen Account Registration OTP',
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(sent);
+    } catch (err) {
+      const status =
+        err instanceof Error && err.name === 'OtpProviderMissingError'
+          ? 503
+          : err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Unable to send verification OTP.',
+      });
+    }
+  });
+
+  app.post('/api/client/otp/verify', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many OTP attempts. Please try again shortly.' });
+      return;
+    }
+
+    const challengeId =
+      typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+
+    if (!challengeId || !code) {
+      res.status(400).json({ error: 'Challenge ID and 6-digit OTP code are required.' });
+      return;
+    }
+
+    try {
+      const verifiedChallenge = verifyOtpChallengeCode(challengeId, code);
+      if (
+        verifiedChallenge.purpose !== 'client_register' &&
+        verifiedChallenge.purpose !== 'client_login'
+      ) {
+        res.status(403).json({ error: 'Invalid OTP challenge purpose.' });
+        return;
+      }
+
+      const verificationToken = issueOtpProofToken(verifiedChallenge);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        verified: true,
+        channel: verifiedChallenge.channel,
+        target: verifiedChallenge.target,
+        verificationToken,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid or expired OTP.',
+      });
+    }
+  });
+
+  app.post('/api/client/register', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many registration attempts. Please try again shortly.' });
+      return;
+    }
+
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    const cleanPhone = normalizeTenDigitPhone(req.body?.phone);
+    const rawEmail =
+      typeof req.body?.email === 'string' ? req.body.email.trim().slice(0, 120) : '';
+    const cleanEmail = rawEmail.toLowerCase();
+    const rawUserId =
+      typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    const cleanUserIdNorm = rawUserId.toLowerCase();
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+    const mobileVerificationToken =
+      typeof req.body?.mobileVerificationToken === 'string'
+        ? req.body.mobileVerificationToken.trim()
+        : '';
+    const emailVerificationToken =
+      typeof req.body?.emailVerificationToken === 'string'
+        ? req.body.emailVerificationToken.trim()
+        : '';
+
+    if (!rawName || rawName.length < 2) {
+      res.status(400).json({ error: 'Please enter your full name.' });
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+      return;
+    }
+    if (!EMAIL_RE.test(cleanEmail)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (!USER_ID_RE.test(rawUserId)) {
+      res.status(400).json({
+        error: 'User ID must be 4–32 characters (letters, numbers, ., _, or - only).',
+      });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+      return;
+    }
+
+    if (
+      !mobileVerificationToken ||
+      !verifyAndConsumeOtpProofToken(mobileVerificationToken, {
+        purpose: 'client_register',
+        channel: 'mobile',
+        target: cleanPhone,
+      })
+    ) {
+      res.status(403).json({
+        error: 'Please verify your 10-digit Mobile Number OTP before creating your account.',
+      });
+      return;
+    }
+
+    if (
+      !emailVerificationToken ||
+      !verifyAndConsumeOtpProofToken(emailVerificationToken, {
+        purpose: 'client_register',
+        channel: 'email',
+        target: cleanEmail,
+      })
+    ) {
+      res.status(403).json({
+        error: 'Please verify your Email OTP before creating your account.',
+      });
+      return;
+    }
+
+    try {
+      const existing = await readClientsStore();
+      if (existing.some((c) => c.userIdNormalized === cleanUserIdNorm)) {
+        res.status(409).json({ error: 'This User ID is already registered. Please choose another or login.' });
+        return;
+      }
+      if (existing.some((c) => c.phone === cleanPhone)) {
+        res.status(409).json({ error: 'This mobile number is already registered. Please login with your User ID.' });
+        return;
+      }
+      if (existing.some((c) => c.email === cleanEmail)) {
+        res.status(409).json({ error: 'This email address is already registered. Please login.' });
+        return;
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const passwordHash = hashSecretScrypt(password, salt);
+      const clientAccount: StoredClientAccount = {
+        clientId: crypto.randomBytes(12).toString('base64url'),
+        userId: rawUserId,
+        userIdNormalized: cleanUserIdNorm,
+        name: rawName,
+        phone: cleanPhone,
+        email: cleanEmail,
+        mobileVerified: true,
+        emailVerified: true,
+        salt,
+        passwordHash,
+        createdAt: new Date().toISOString(),
+      };
+
+      existing.push(clientAccount);
+      await writeClientsStore(existing);
+
+      const session = issueClientToken(clientAccount);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(201).json({
+        token: session.token,
+        expiresAt: session.expiresAt,
+        client: {
+          clientId: clientAccount.clientId,
+          userId: clientAccount.userId,
+          name: clientAccount.name,
+          phone: clientAccount.phone,
+          email: clientAccount.email,
+          createdAt: clientAccount.createdAt,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Could not complete registration. Please try again.' });
+    }
+  });
+
+  app.post('/api/client/login/initiate', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const rawUserId =
+      typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!rawUserId || !password) {
+      res.status(400).json({ error: 'User ID and Password are required.' });
+      return;
+    }
+
+    try {
+      const clients = await readClientsStore();
+      const normalized = rawUserId.toLowerCase();
+      const matched = clients.find((c) => c.userIdNormalized === normalized);
+      if (!matched || !verifySecretScrypt(password, matched.salt, matched.passwordHash)) {
+        res.status(401).json({ error: 'Invalid User ID or Password.' });
+        return;
+      }
+
+      if (!isSmsOtpConfigured() || !isEmailOtpConfigured()) {
+        res.status(503).json({
+          error:
+            'Mobile SMS OTP and Email OTP services must both be configured on the server to complete 2-factor citizen login.',
+        });
+        return;
+      }
+
+      const [mobileOtp, emailOtp] = await Promise.all([
+        createAndSendOtpChallenge({
+          purpose: 'client_login',
+          channel: 'mobile',
+          target: matched.phone,
+          userIdNormalized: matched.userIdNormalized,
+        }),
+        createAndSendOtpChallenge({
+          purpose: 'client_login',
+          channel: 'email',
+          target: matched.email,
+          userIdNormalized: matched.userIdNormalized,
+          emailSubjectLabel: 'Citizen Portal Sign-In OTP',
+        }),
+      ]);
+
+      const loginPreAuthToken = signPayloadToken({
+        type: 'client_login_pre_auth',
+        clientId: matched.clientId,
+        userIdNormalized: matched.userIdNormalized,
+        phone: matched.phone,
+        email: matched.email,
+        exp: Date.now() + OTP_TTL_MS,
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        requiresOtp: true,
+        loginPreAuthToken,
+        mobileChallengeId: mobileOtp.challengeId,
+        emailChallengeId: emailOtp.challengeId,
+        maskedPhone: mobileOtp.maskedTarget,
+        maskedEmail: emailOtp.maskedTarget,
+        expiresInSeconds: mobileOtp.expiresInSeconds,
+      });
+    } catch (err) {
+      const status =
+        err instanceof Error && err.name === 'OtpProviderMissingError'
+          ? 503
+          : err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Unable to initiate OTP login. Please try again.',
+      });
+    }
+  });
+
+  app.post('/api/client/login/resend-otp', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+      return;
+    }
+
+    const preAuthToken =
+      typeof req.body?.loginPreAuthToken === 'string' ? req.body.loginPreAuthToken.trim() : '';
+    const channel = req.body?.channel === 'mobile' || req.body?.channel === 'email' ? req.body.channel : null;
+    const decoded = verifySignedPayload(`Bearer ${preAuthToken}`);
+    if (
+      !decoded ||
+      decoded.type !== 'client_login_pre_auth' ||
+      !channel ||
+      typeof decoded.phone !== 'string' ||
+      typeof decoded.email !== 'string' ||
+      typeof decoded.userIdNormalized !== 'string'
+    ) {
+      res.status(401).json({ error: 'Login verification session expired. Please sign in again.' });
+      return;
+    }
+
+    try {
+      const target = channel === 'mobile' ? decoded.phone : decoded.email;
+      const sent = await createAndSendOtpChallenge({
+        purpose: 'client_login',
+        channel,
+        target,
+        userIdNormalized: decoded.userIdNormalized,
+        emailSubjectLabel: 'Citizen Portal Sign-In OTP',
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(sent);
+    } catch (err) {
+      const status =
+        err instanceof Error && (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+          ? 429
+          : 500;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : 'Unable to resend OTP.',
+      });
+    }
+  });
+
+  app.post('/api/client/login/complete', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkClientAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many attempts. Please try again shortly.' });
+      return;
+    }
+
+    const preAuthToken =
+      typeof req.body?.loginPreAuthToken === 'string' ? req.body.loginPreAuthToken.trim() : '';
+    const mobileVerificationToken =
+      typeof req.body?.mobileVerificationToken === 'string'
+        ? req.body.mobileVerificationToken.trim()
+        : '';
+    const emailVerificationToken =
+      typeof req.body?.emailVerificationToken === 'string'
+        ? req.body.emailVerificationToken.trim()
+        : '';
+
+    const decoded = verifySignedPayload(`Bearer ${preAuthToken}`);
+    if (
+      !decoded ||
+      decoded.type !== 'client_login_pre_auth' ||
+      typeof decoded.clientId !== 'string' ||
+      typeof decoded.userIdNormalized !== 'string' ||
+      typeof decoded.phone !== 'string' ||
+      typeof decoded.email !== 'string'
+    ) {
+      res.status(401).json({ error: 'Login session expired. Please enter User ID and Password again.' });
+      return;
+    }
+
+    if (
+      !mobileVerificationToken ||
+      !verifyAndConsumeOtpProofToken(mobileVerificationToken, {
+        purpose: 'client_login',
+        channel: 'mobile',
+        target: decoded.phone,
+        userIdNormalized: decoded.userIdNormalized,
+      })
+    ) {
+      res.status(403).json({
+        error: 'Please verify your Mobile OTP before completing sign-in.',
+      });
+      return;
+    }
+
+    if (
+      !emailVerificationToken ||
+      !verifyAndConsumeOtpProofToken(emailVerificationToken, {
+        purpose: 'client_login',
+        channel: 'email',
+        target: decoded.email,
+        userIdNormalized: decoded.userIdNormalized,
+      })
+    ) {
+      res.status(403).json({
+        error: 'Please verify your Email OTP before completing sign-in.',
+      });
+      return;
+    }
+
+    try {
+      const clients = await readClientsStore();
+      const matched = clients.find(
+        (c) =>
+          c.clientId === decoded.clientId &&
+          c.userIdNormalized === decoded.userIdNormalized
+      );
+      if (!matched) {
+        res.status(401).json({ error: 'Account not found.' });
+        return;
+      }
+
+      const session = issueClientToken(matched);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        token: session.token,
+        expiresAt: session.expiresAt,
+        client: {
+          clientId: matched.clientId,
+          userId: matched.userId,
+          name: matched.name,
+          phone: matched.phone,
+          email: matched.email,
+          createdAt: matched.createdAt,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to complete login. Please try again.' });
+    }
+  });
+
+  app.post('/api/client/login', (_req: Request, res: Response) => {
+    res.status(400).json({
+      error: 'Mobile OTP and Email OTP verification are required for citizen sign-in.',
+    });
+  });
+
+  app.get('/api/client/me', requireClient, async (req: ClientAuthedRequest, res: Response) => {
+    try {
+      const clients = await readClientsStore();
+      const matched = clients.find(
+        (c) => c.userIdNormalized === req.verifiedClient?.userIdNormalized
+      );
+      if (!matched) {
+        res.status(401).json({ error: 'Account not found.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        client: {
+          clientId: matched.clientId,
+          userId: matched.userId,
+          name: matched.name,
+          phone: matched.phone,
+          email: matched.email,
+          createdAt: matched.createdAt,
+        },
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to fetch profile.' });
+    }
+  });
+
+  app.get(
+    '/api/client/submissions',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const ownerNorm = req.verifiedClient?.userIdNormalized;
+      if (!ownerNorm) {
+        res.status(401).json({ error: 'Unauthorized.' });
+        return;
+      }
+
+      try {
+        await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+        const entries = await fs.readdir(UPLOAD_ROOT, { withFileTypes: true });
+        const now = Date.now();
+        const submissions: Array<{
+          batchId: string;
+          referenceId: string;
+          serviceId: string;
+          serviceLabel: string;
+          village: string;
+          notes: string;
+          status: BatchStatus;
+          createdAt: string;
+          files: Array<{
+            fileId: string;
+            originalName: string;
+            mimeType: AllowedMime;
+            sizeBytes: number;
+            slotIndex: number;
+          }>;
+        }> = [];
+
+        for (const entry of entries) {
+          if (!entry.isDirectory() || !BATCH_ID_RE.test(entry.name)) continue;
+          const metaPath = resolveInsideUploadRoot(entry.name, 'meta.json');
+          if (!metaPath) continue;
+
+          try {
+            const raw = await fs.readFile(metaPath, 'utf8');
+            const meta = JSON.parse(raw) as StoredBatchMeta;
+            if (!meta.expiresAt || new Date(meta.expiresAt).getTime() <= now) {
+              continue;
+            }
+            if ((meta.clientUserId || '').toLowerCase() !== ownerNorm) {
+              continue;
+            }
+            submissions.push({
+              batchId: meta.batchId,
+              referenceId: meta.referenceId,
+              serviceId: meta.serviceId,
+              serviceLabel: meta.serviceLabel,
+              village: meta.village,
+              notes: meta.notes,
+              status: meta.status === 'completed' ? 'completed' : 'pending',
+              createdAt: meta.createdAt,
+              files: (meta.files || []).map((f, idx) => ({
+                fileId: f.fileId,
+                originalName: f.originalName,
+                mimeType: f.mimeType,
+                sizeBytes: f.sizeBytes,
+                slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+              })),
+            });
+          } catch {
+            // skip unreadable
+          }
+        }
+
+        submissions.sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({ submissions });
+      } catch {
+        res.status(500).json({ error: 'Unable to load your submissions.' });
+      }
+    }
+  );
+
+  app.get(
+    '/api/client/submissions/:batchId/file/:fileId',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const ownerNorm = req.verifiedClient?.userIdNormalized;
+      const batchId = String(req.params.batchId || '');
+      const fileId = String(req.params.fileId || '');
+
+      if (!ownerNorm || !BATCH_ID_RE.test(batchId) || !FILE_ID_RE.test(fileId)) {
+        res.status(404).send('Not found');
+        return;
+      }
+
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).send('Not found');
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        if ((meta.clientUserId || '').toLowerCase() !== ownerNorm) {
+          res.status(403).send('Forbidden');
+          return;
+        }
+        const fileMeta = meta.files.find((f) => f.fileId === fileId);
+        if (!fileMeta) {
+          res.status(404).send('File not found');
+          return;
+        }
+        const filePath = resolveInsideUploadRoot(batchId, fileMeta.storedName);
+        if (!filePath) {
+          res.status(404).send('Not found');
+          return;
+        }
+
+        const ext = MIME_TO_EXT[fileMeta.mimeType];
+        const safeName = sanitizeAsciiDownloadName(fileMeta.originalName, ext);
+        res.setHeader('Content-Type', fileMeta.mimeType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader(
+          'Content-Disposition',
+          `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename="${safeName}"`
+        );
+        res.sendFile(filePath);
+      } catch {
+        res.status(404).send('File not found');
+      }
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

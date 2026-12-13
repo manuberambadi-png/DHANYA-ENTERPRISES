@@ -1,0 +1,1563 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  KeyRound,
+  Loader2,
+  LogIn,
+  LogOut,
+  Mail,
+  Phone,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  Upload,
+  User,
+  UserPlus,
+} from 'lucide-react';
+import { Language } from '../data/servicesData';
+
+export interface ClientProfile {
+  clientId: string;
+  userId: string;
+  name: string;
+  phone: string;
+  email: string;
+  createdAt: string;
+}
+
+interface ClientSubmissionFile {
+  fileId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  slotIndex: number;
+}
+
+interface ClientSubmissionItem {
+  batchId: string;
+  referenceId: string;
+  serviceId: string;
+  serviceLabel: string;
+  village: string;
+  notes: string;
+  status: 'pending' | 'completed';
+  createdAt: string;
+  files: ClientSubmissionFile[];
+}
+
+interface ClientPortalProps {
+  lang: Language;
+  clientToken: string | null;
+  clientProfile: ClientProfile | null;
+  initialTab?: 'login' | 'register';
+  onAuthSuccess: (token: string, profile: ClientProfile) => void;
+  onLogout: () => void;
+  onBackHome: () => void;
+  onStartUpload: () => void;
+  onToggleLang: (next: Language) => void;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function ClientPortal({
+  lang,
+  clientToken,
+  clientProfile,
+  initialTab = 'register',
+  onAuthSuccess,
+  onLogout,
+  onBackHome,
+  onStartUpload,
+  onToggleLang,
+}: ClientPortalProps) {
+  const [mode, setMode] = useState<'login' | 'register'>(initialTab);
+  const [otpConfig, setOtpConfig] = useState<{
+    emailConfigured: boolean;
+    smsConfigured: boolean;
+  } | null>(null);
+
+  // Login form state (Step 1: Credentials, Step 2: Mobile OTP + Email OTP)
+  const [loginUserId, setLoginUserId] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginStep, setLoginStep] = useState<'credentials' | 'otp'>('credentials');
+  const [loginPreAuthToken, setLoginPreAuthToken] = useState<string | null>(null);
+  const [loginMaskedPhone, setLoginMaskedPhone] = useState('');
+  const [loginMaskedEmail, setLoginMaskedEmail] = useState('');
+  const [loginMobileChallengeId, setLoginMobileChallengeId] = useState<string | null>(null);
+  const [loginEmailChallengeId, setLoginEmailChallengeId] = useState<string | null>(null);
+  const [loginMobileCode, setLoginMobileCode] = useState('');
+  const [loginEmailCode, setLoginEmailCode] = useState('');
+  const [loginMobileToken, setLoginMobileToken] = useState<string | null>(null);
+  const [loginEmailToken, setLoginEmailToken] = useState<string | null>(null);
+  const [loginMobileCooldown, setLoginMobileCooldown] = useState(0);
+  const [loginEmailCooldown, setLoginEmailCooldown] = useState(0);
+  const [resendingChannel, setResendingChannel] = useState<'mobile' | 'email' | null>(null);
+
+  // Registration form state (Name, Mobile No + OTP, Email + OTP, User ID, Password)
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regUserId, setRegUserId] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+
+  const [regMobileChallengeId, setRegMobileChallengeId] = useState<string | null>(null);
+  const [regMobileCode, setRegMobileCode] = useState('');
+  const [regMobileToken, setRegMobileToken] = useState<string | null>(null);
+  const [regMobileBusy, setRegMobileBusy] = useState(false);
+  const [regMobileCooldown, setRegMobileCooldown] = useState(0);
+
+  const [regEmailChallengeId, setRegEmailChallengeId] = useState<string | null>(null);
+  const [regEmailCode, setRegEmailCode] = useState('');
+  const [regEmailToken, setRegEmailToken] = useState<string | null>(null);
+  const [regEmailBusy, setRegEmailBusy] = useState(false);
+  const [regEmailCooldown, setRegEmailCooldown] = useState(0);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  // Logged-in dashboard submissions
+  const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [submissionErr, setSubmissionErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+  }, [mode, lang]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/otp/config-status')
+      .then((res) => res.json() as Promise<{ emailConfigured: boolean; smsConfigured: boolean }>)
+      .then((data) => {
+        if (active) {
+          setOtpConfig({
+            emailConfigured: Boolean(data.emailConfigured),
+            smsConfigured: Boolean(data.smsConfigured),
+          });
+        }
+      })
+      .catch(() => {
+        // ignore status check failures
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRegMobileCooldown((c) => (c > 0 ? c - 1 : 0));
+      setRegEmailCooldown((c) => (c > 0 ? c - 1 : 0));
+      setLoginMobileCooldown((c) => (c > 0 ? c - 1 : 0));
+      setLoginEmailCooldown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const fetchSubmissions = useCallback(
+    async (token: string) => {
+      setLoadingSubmissions(true);
+      setSubmissionErr(null);
+      try {
+        const res = await fetch('/api/client/submissions', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          onLogout();
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('Load error');
+        }
+        const data = (await res.json()) as { submissions: ClientSubmissionItem[] };
+        setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
+      } catch {
+        setSubmissionErr(
+          lang === 'kn'
+            ? 'ನಿಮ್ಮ ಅರ್ಜಿ ವಿವರಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+            : 'Could not load your submitted requests.'
+        );
+      } finally {
+        setLoadingSubmissions(false);
+      }
+    },
+    [lang, onLogout]
+  );
+
+  useEffect(() => {
+    if (clientToken) {
+      void fetchSubmissions(clientToken);
+    }
+  }, [clientToken, fetchSubmissions]);
+
+  const suggestUserId = () => {
+    const cleanWord =
+      regName
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 8) || 'citizen';
+    const digits =
+      regPhone.replace(/\D/g, '').slice(-4) ||
+      String(Math.floor(1000 + Math.random() * 9000));
+    setRegUserId(`${cleanWord}${digits}`);
+  };
+
+  const handleSendRegOtp = async (channel: 'mobile' | 'email') => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    const target = channel === 'mobile' ? regPhone.trim() : regEmail.trim();
+    if (!target) {
+      setErrorMsg(
+        channel === 'mobile'
+          ? lang === 'kn'
+            ? 'ದಯವಿಟ್ಟು ಮೊದಲು 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ನಮೂದಿಸಿ.'
+            : 'Please enter a 10-digit mobile number first.'
+          : lang === 'kn'
+          ? 'ದಯವಿಟ್ಟು ಮೊದಲು ಸರಿಯಾದ ಇಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ.'
+          : 'Please enter a valid email address first.'
+      );
+      return;
+    }
+
+    if (channel === 'mobile') setRegMobileBusy(true);
+    else setRegEmailBusy(true);
+
+    try {
+      const res = await fetch('/api/client/otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel, target }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeId?: string;
+        maskedTarget?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.challengeId) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'OTP ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to send OTP.')
+        );
+        return;
+      }
+
+      if (channel === 'mobile') {
+        setRegMobileChallengeId(data.challengeId);
+        setRegMobileCode('');
+        setRegMobileCooldown(45);
+        setInfoMsg(
+          lang === 'kn'
+            ? `ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (${data.maskedTarget || ''}) ಗೆ 6 ಅಂಕಿಯ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+            : `6-digit OTP sent to mobile (${data.maskedTarget || ''}).`
+        );
+      } else {
+        setRegEmailChallengeId(data.challengeId);
+        setRegEmailCode('');
+        setRegEmailCooldown(45);
+        setInfoMsg(
+          lang === 'kn'
+            ? `ಇಮೇಲ್ (${data.maskedTarget || ''}) ಗೆ 6 ಅಂಕಿಯ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+            : `6-digit OTP sent to email (${data.maskedTarget || ''}).`
+        );
+      }
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to reach verification server.'
+      );
+    } finally {
+      if (channel === 'mobile') setRegMobileBusy(false);
+      else setRegEmailBusy(false);
+    }
+  };
+
+  const handleVerifyRegOtp = async (channel: 'mobile' | 'email') => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const challengeId = channel === 'mobile' ? regMobileChallengeId : regEmailChallengeId;
+    const code = (channel === 'mobile' ? regMobileCode : regEmailCode).trim();
+    if (!challengeId || code.length !== 6) {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ದಯವಿಟ್ಟು 6 ಅಂಕಿಯ OTP ಕೋಡ್ ನಮೂದಿಸಿ.'
+          : 'Please enter the 6-digit OTP code.'
+      );
+      return;
+    }
+
+    if (channel === 'mobile') setRegMobileBusy(true);
+    else setRegEmailBusy(true);
+
+    try {
+      const res = await fetch('/api/client/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId, code }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        verified?: boolean;
+        verificationToken?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.verified || !data.verificationToken) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'ತಪ್ಪು ಅಥವಾ ಅವಧಿ ಮುಗಿದ OTP.' : 'Incorrect or expired OTP.')
+        );
+        return;
+      }
+
+      if (channel === 'mobile') {
+        setRegMobileToken(data.verificationToken);
+        setRegMobileChallengeId(null);
+        setRegMobileCode('');
+      } else {
+        setRegEmailToken(data.verificationToken);
+        setRegEmailChallengeId(null);
+        setRegEmailCode('');
+      }
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to reach verification server.'
+      );
+    } finally {
+      if (channel === 'mobile') setRegMobileBusy(false);
+      else setRegEmailBusy(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+
+    if (!regMobileToken) {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ದಯವಿಟ್ಟು ಮೊಬೈಲ್ ಸಂಖ್ಯೆಗೆ OTP ಕಳುಹಿಸಿ ದೃಢೀಕರಿಸಿ.'
+          : 'Please verify your 10-digit mobile number with OTP first.'
+      );
+      return;
+    }
+    if (!regEmailToken) {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ದಯವಿಟ್ಟು ಇಮೇಲ್ ವಿಳಾಸಕ್ಕೆ OTP ಕಳುಹಿಸಿ ದೃಢೀಕರಿಸಿ.'
+          : 'Please verify your email address with OTP first.'
+      );
+      return;
+    }
+
+    if (regPassword !== regConfirmPassword) {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಎರಡೂ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಒಂದೇ ಆಗಿರಬೇಕು.'
+          : 'Passwords do not match.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/client/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regName.trim(),
+          phone: regPhone.trim(),
+          email: regEmail.trim(),
+          userId: regUserId.trim(),
+          password: regPassword,
+          mobileVerificationToken: regMobileToken,
+          emailVerificationToken: regEmailToken,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        client?: ClientProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.client) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'ನೋಂದಣಿ ವಿಫಲವಾಗಿದೆ.' : 'Registration failed.')
+        );
+        return;
+      }
+      setRegPassword('');
+      setRegConfirmPassword('');
+      setRegMobileToken(null);
+      setRegEmailToken(null);
+      onAuthSuccess(data.token, data.client);
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to connect to server.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resetLoginOtpStep = () => {
+    setLoginStep('credentials');
+    setLoginPreAuthToken(null);
+    setLoginMobileChallengeId(null);
+    setLoginEmailChallengeId(null);
+    setLoginMobileCode('');
+    setLoginEmailCode('');
+    setLoginMobileToken(null);
+    setLoginEmailToken(null);
+    setErrorMsg(null);
+    setInfoMsg(null);
+  };
+
+  const handleLoginInitiate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/client/login/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: loginUserId.trim(),
+          password: loginPassword,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        requiresOtp?: boolean;
+        loginPreAuthToken?: string;
+        mobileChallengeId?: string;
+        emailChallengeId?: string;
+        maskedPhone?: string;
+        maskedEmail?: string;
+        error?: string;
+      };
+      if (
+        !res.ok ||
+        !data.requiresOtp ||
+        !data.loginPreAuthToken ||
+        !data.mobileChallengeId ||
+        !data.emailChallengeId
+      ) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn'
+              ? 'ತಪ್ಪು ಯೂಸರ್ ಐಡಿ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್.'
+              : 'Invalid User ID or Password.')
+        );
+        return;
+      }
+
+      setLoginPassword('');
+      setLoginPreAuthToken(data.loginPreAuthToken);
+      setLoginMobileChallengeId(data.mobileChallengeId);
+      setLoginEmailChallengeId(data.emailChallengeId);
+      setLoginMaskedPhone(data.maskedPhone || '******');
+      setLoginMaskedEmail(data.maskedEmail || '***');
+      setLoginMobileCode('');
+      setLoginEmailCode('');
+      setLoginMobileToken(null);
+      setLoginEmailToken(null);
+      setLoginMobileCooldown(45);
+      setLoginEmailCooldown(45);
+      setLoginStep('otp');
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to connect to server.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLoginResendOtp = async (channel: 'mobile' | 'email') => {
+    if (!loginPreAuthToken) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setResendingChannel(channel);
+    try {
+      const res = await fetch('/api/client/login/resend-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loginPreAuthToken, channel }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeId?: string;
+        maskedTarget?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.challengeId) {
+        setErrorMsg(
+          data.error ||
+            (lang === 'kn' ? 'OTP ಮರುಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to resend OTP.')
+        );
+        return;
+      }
+
+      if (channel === 'mobile') {
+        setLoginMobileChallengeId(data.challengeId);
+        setLoginMobileCode('');
+        setLoginMobileToken(null);
+        setLoginMobileCooldown(45);
+        setInfoMsg(
+          lang === 'kn'
+            ? `ಮೊಬೈಲ್ (${data.maskedTarget || ''}) ಗೆ ಹೊಸ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+            : `New Mobile OTP sent to ${data.maskedTarget || ''}.`
+        );
+      } else {
+        setLoginEmailChallengeId(data.challengeId);
+        setLoginEmailCode('');
+        setLoginEmailToken(null);
+        setLoginEmailCooldown(45);
+        setInfoMsg(
+          lang === 'kn'
+            ? `ಇಮೇಲ್ (${data.maskedTarget || ''}) ಗೆ ಹೊಸ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+            : `New Email OTP sent to ${data.maskedTarget || ''}.`
+        );
+      }
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to reach server.'
+      );
+    } finally {
+      setResendingChannel(null);
+    }
+  };
+
+  const handleLoginCompleteOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting || !loginPreAuthToken) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setSubmitting(true);
+
+    try {
+      let resolvedMobileToken = loginMobileToken;
+      let resolvedEmailToken = loginEmailToken;
+
+      if (!resolvedMobileToken) {
+        if (!loginMobileChallengeId || loginMobileCode.trim().length !== 6) {
+          setErrorMsg(
+            lang === 'kn'
+              ? 'ದಯವಿಟ್ಟು ಮೊಬೈಲ್ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.'
+              : 'Please enter the 6-digit Mobile OTP.'
+          );
+          setSubmitting(false);
+          return;
+        }
+        const mRes = await fetch('/api/client/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            challengeId: loginMobileChallengeId,
+            code: loginMobileCode.trim(),
+          }),
+        });
+        const mData = (await mRes.json().catch(() => ({}))) as {
+          verified?: boolean;
+          verificationToken?: string;
+          error?: string;
+        };
+        if (!mRes.ok || !mData.verified || !mData.verificationToken) {
+          setErrorMsg(
+            mData.error ||
+              (lang === 'kn'
+                ? 'ಮೊಬೈಲ್ OTP ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಸರಿಯಾಗಿ ಪರಿಶೀಲಿಸಿ.'
+                : 'Mobile OTP is incorrect or expired.')
+          );
+          setSubmitting(false);
+          return;
+        }
+        resolvedMobileToken = mData.verificationToken;
+        setLoginMobileToken(resolvedMobileToken);
+      }
+
+      if (!resolvedEmailToken) {
+        if (!loginEmailChallengeId || loginEmailCode.trim().length !== 6) {
+          setErrorMsg(
+            lang === 'kn'
+              ? 'ಮೊಬೈಲ್ OTP ಸರಿಯಾಗಿದೆ! ಈಗ ಇಮೇಲ್ 6 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.'
+              : 'Mobile OTP verified! Now please enter the 6-digit Email OTP.'
+          );
+          setSubmitting(false);
+          return;
+        }
+        const eRes = await fetch('/api/client/otp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            challengeId: loginEmailChallengeId,
+            code: loginEmailCode.trim(),
+          }),
+        });
+        const eData = (await eRes.json().catch(() => ({}))) as {
+          verified?: boolean;
+          verificationToken?: string;
+          error?: string;
+        };
+        if (!eRes.ok || !eData.verified || !eData.verificationToken) {
+          setErrorMsg(
+            eData.error ||
+              (lang === 'kn'
+                ? 'ಇಮೇಲ್ OTP ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಸರಿಯಾಗಿ ಪರಿಶೀಲಿಸಿ.'
+                : 'Email OTP is incorrect or expired.')
+          );
+          setSubmitting(false);
+          return;
+        }
+        resolvedEmailToken = eData.verificationToken;
+        setLoginEmailToken(resolvedEmailToken);
+      }
+
+      const finalRes = await fetch('/api/client/login/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loginPreAuthToken,
+          mobileVerificationToken: resolvedMobileToken,
+          emailVerificationToken: resolvedEmailToken,
+        }),
+      });
+      const finalData = (await finalRes.json().catch(() => ({}))) as {
+        token?: string;
+        client?: ClientProfile;
+        error?: string;
+      };
+      if (!finalRes.ok || !finalData.token || !finalData.client) {
+        setErrorMsg(
+          finalData.error ||
+            (lang === 'kn' ? 'ಲಾಗಿನ್ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Could not complete sign-in.')
+        );
+        return;
+      }
+
+      resetLoginOtpStep();
+      onAuthSuccess(finalData.token, finalData.client);
+    } catch {
+      setErrorMsg(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to connect to server.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleClientDownload = async (batchId: string, file: ClientSubmissionFile) => {
+    if (!clientToken) return;
+    try {
+      const res = await fetch(
+        `/api/client/submissions/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
+          file.fileId
+        )}`,
+        { headers: { Authorization: `Bearer ${clientToken}` } }
+      );
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.originalName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch {
+      // ignore download errors
+    }
+  };
+
+  const missingProviders =
+    otpConfig && (!otpConfig.smsConfigured || !otpConfig.emailConfigured);
+
+  return (
+    <section className="py-10 sm:py-14 bg-[#F3F6FA] min-h-[78vh]">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>{lang === 'kn' ? 'ಮುಖ್ಯ ಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ' : 'Back to Home'}</span>
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            {clientToken && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{lang === 'kn' ? 'ಲಾಗ್ ಔಟ್' : 'Sign Out'}</span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label={lang === 'kn' ? 'ಭಾಷೆ ಆಯ್ಕೆ' : 'Language selector'}
+              className="inline-flex items-center gap-1 p-0.5 bg-[#0A1E3D] rounded-lg border border-slate-800"
+            >
+              <button
+                type="button"
+                onClick={() => onToggleLang('kn')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                  lang === 'kn'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                ಕನ್ನಡ
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLang('en')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                  lang === 'en'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Auth Form OR Logged-in Citizen Dashboard */}
+        {!clientToken || !clientProfile ? (
+          <div className="max-w-xl mx-auto bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="bg-[#0A1E3D] text-white px-6 py-5 border-b-2 border-amber-400">
+              <p className="text-xs font-bold text-amber-300 mb-1">
+                {lang === 'kn'
+                  ? 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ನಾಗರಿಕ ಇ-ಸೇವಾ ಪೋರ್ಟಲ್'
+                  : 'DHANYA ENTERPRISES · CITIZEN E-SEVA PORTAL'}
+              </p>
+              <h1 className="text-xl font-bold">
+                {mode === 'register'
+                  ? lang === 'kn'
+                    ? 'ನಾಗರಿಕ ಇ-ಸೇವಾ ಖಾತೆ ನೋಂದಣಿ'
+                    : 'Citizen e-Seva Account Registration'
+                  : lang === 'kn'
+                  ? 'ನಾಗರಿಕ ಇ-ಸೇವಾ ಪೋರ್ಟಲ್ ಲಾಗಿನ್'
+                  : 'Citizen e-Seva Portal Login'}
+              </h1>
+              <p className="text-xs text-slate-300 mt-1">
+                {lang === 'kn'
+                  ? 'ಭದ್ರತೆಗಾಗಿ ಮೊಬೈಲ್ OTP ಮತ್ತು ಇಮೇಲ್ OTP ಎರಡೂ ದೃಢೀಕರಣ ಕಡ್ಡಾಯವಾಗಿದೆ.'
+                  : 'Both Mobile OTP and Email OTP verification are mandatory for security.'}
+              </p>
+            </div>
+
+            {/* Register / Login Toggle Tabs */}
+            <div className="grid grid-cols-2 border-b border-slate-200 bg-[#F3F6FA]">
+              <button
+                type="button"
+                onClick={() => setMode('register')}
+                className={`py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  mode === 'register'
+                    ? 'bg-white text-[#0A1E3D] border-b-2 border-[#0A1E3D]'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'kn' ? 'ಹೊಸ ನೋಂದಣಿ' : 'Register'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('login')}
+                className={`py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                  mode === 'login'
+                    ? 'bg-white text-[#0A1E3D] border-b-2 border-[#0A1E3D]'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'kn' ? 'ಲಾಗಿನ್ ಮಾಡಿ' : 'Login'}</span>
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {missingProviders && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="leading-relaxed">
+                    <span className="font-bold">
+                      {lang === 'kn'
+                        ? 'ಲೈವ್ OTP ಸೇವೆ ಸೆಟಪ್ ಬಾಕಿ ಇದೆ: '
+                        : 'Live OTP Gateway Setup Needed: '}
+                    </span>
+                    {!otpConfig.smsConfigured && !otpConfig.emailConfigured
+                      ? lang === 'kn'
+                        ? 'ಮೊಬೈಲ್ SMS (Fast2SMS/Twilio) ಮತ್ತು ಇಮೇಲ್ (SMTP) ವಿವರಗಳನ್ನು ಸರ್ವರ್ Settings / Render ನಲ್ಲಿ ಸೇರಿಸಿದ ನಂತರ OTP ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.'
+                        : 'Add Mobile SMS (Fast2SMS/Twilio) and Email SMTP environment variables on the server to send live OTPs.'
+                      : !otpConfig.smsConfigured
+                      ? lang === 'kn'
+                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY ಅಥವಾ Twilio) ಕೀ ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
+                        : 'Configure FAST2SMS_API_KEY or Twilio credentials on the server to send Mobile OTPs.'
+                      : lang === 'kn'
+                      ? 'ಇಮೇಲ್ SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS) ವಿವರಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
+                      : 'Configure SMTP_HOST, SMTP_USER, and SMTP_PASS on the server to send Email OTPs.'}
+                  </div>
+                </div>
+              )}
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
+              {infoMsg && (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                  {infoMsg}
+                </div>
+              )}
+
+              {mode === 'register' ? (
+                <form onSubmit={handleRegister} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="regName"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'kn' ? 'ಪೂರ್ಣ ಹೆಸರು *' : 'Full Name *'}
+                    </label>
+                    <input
+                      id="regName"
+                      type="text"
+                      required
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder={lang === 'kn' ? 'ಉದಾ: ರಮೇಶ್ ಕುಮಾರ್' : 'e.g. Ramesh Kumar'}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+
+                  {/* Mobile Number + Mobile OTP Verification Box */}
+                  <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="regPhone"
+                        className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                        <span>{lang === 'kn' ? 'ಮೊಬೈಲ್ ನಂಬರ್ & OTP *' : 'Mobile Number & OTP *'}</span>
+                      </label>
+                      {regMobileToken && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        id="regPhone"
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        disabled={Boolean(regMobileToken)}
+                        value={regPhone}
+                        onChange={(e) => {
+                          setRegPhone(e.target.value);
+                          setRegMobileChallengeId(null);
+                          setRegMobileToken(null);
+                          setRegMobileCode('');
+                        }}
+                        placeholder="10-digit mobile"
+                        className="flex-1 px-3 py-2 bg-white border border-slate-300 disabled:bg-slate-100 rounded-lg text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                      {regMobileToken ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRegMobileToken(null);
+                            setRegMobileChallengeId(null);
+                            setRegMobileCode('');
+                          }}
+                          className="px-3 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {lang === 'kn' ? 'ಬದಲಿಸಿ' : 'Change'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={regMobileBusy || regMobileCooldown > 0}
+                          onClick={() => void handleSendRegOtp('mobile')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {regMobileBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                          )}
+                          <span>
+                            {regMobileCooldown > 0
+                              ? `${regMobileCooldown}s`
+                              : regMobileChallengeId
+                              ? lang === 'kn'
+                                ? 'ಮರುಕಳುಹಿಸಿ'
+                                : 'Resend'
+                              : lang === 'kn'
+                              ? 'OTP ಕಳುಹಿಸಿ'
+                              : 'Send OTP'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {regMobileChallengeId && !regMobileToken && (
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={regMobileCode}
+                          onChange={(e) => setRegMobileCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder={lang === 'kn' ? '6 ಅಂಕಿಯ ಮೊಬೈಲ್ OTP' : 'Enter 6-digit Mobile OTP'}
+                          className="flex-1 px-3 py-2 bg-white border border-blue-400 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                        />
+                        <button
+                          type="button"
+                          disabled={regMobileBusy || regMobileCode.length !== 6}
+                          onClick={() => void handleVerifyRegOtp('mobile')}
+                          className="px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {lang === 'kn' ? 'ದೃಢೀಕರಿಸಿ' : 'Verify OTP'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Email ID + Email OTP Verification Box */}
+                  <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="regEmail"
+                        className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                        <span>{lang === 'kn' ? 'ಇಮೇಲ್ ವಿಳಾಸ & OTP *' : 'Email Address & OTP *'}</span>
+                      </label>
+                      {regEmailToken && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        id="regEmail"
+                        type="email"
+                        required
+                        disabled={Boolean(regEmailToken)}
+                        value={regEmail}
+                        onChange={(e) => {
+                          setRegEmail(e.target.value);
+                          setRegEmailChallengeId(null);
+                          setRegEmailToken(null);
+                          setRegEmailCode('');
+                        }}
+                        placeholder="name@gmail.com"
+                        className="flex-1 px-3 py-2 bg-white border border-slate-300 disabled:bg-slate-100 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                      {regEmailToken ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRegEmailToken(null);
+                            setRegEmailChallengeId(null);
+                            setRegEmailCode('');
+                          }}
+                          className="px-3 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {lang === 'kn' ? 'ಬದಲಿಸಿ' : 'Change'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={regEmailBusy || regEmailCooldown > 0}
+                          onClick={() => void handleSendRegOtp('email')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {regEmailBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                          )}
+                          <span>
+                            {regEmailCooldown > 0
+                              ? `${regEmailCooldown}s`
+                              : regEmailChallengeId
+                              ? lang === 'kn'
+                                ? 'ಮರುಕಳುಹಿಸಿ'
+                                : 'Resend'
+                              : lang === 'kn'
+                              ? 'OTP ಕಳುಹಿಸಿ'
+                              : 'Send OTP'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {regEmailChallengeId && !regEmailToken && (
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={regEmailCode}
+                          onChange={(e) => setRegEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder={lang === 'kn' ? '6 ಅಂಕಿಯ ಇಮೇಲ್ OTP' : 'Enter 6-digit Email OTP'}
+                          className="flex-1 px-3 py-2 bg-white border border-blue-400 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                        />
+                        <button
+                          type="button"
+                          disabled={regEmailBusy || regEmailCode.length !== 6}
+                          onClick={() => void handleVerifyRegOtp('email')}
+                          className="px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          {lang === 'kn' ? 'ದೃಢೀಕರಿಸಿ' : 'Verify OTP'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="regUserId"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {lang === 'kn'
+                          ? 'ಲಾಗಿನ್ ಯೂಸರ್ ಐಡಿ (User ID) *'
+                          : 'Choose Login User ID *'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={suggestUserId}
+                        className="text-[11px] font-bold text-blue-800 hover:underline cursor-pointer"
+                      >
+                        {lang === 'kn' ? 'ಸ್ವಯಂ ರಚಿಸಿ' : 'Auto-suggest'}
+                      </button>
+                    </div>
+                    <input
+                      id="regUserId"
+                      type="text"
+                      required
+                      value={regUserId}
+                      onChange={(e) => setRegUserId(e.target.value)}
+                      placeholder="e.g. ramesh1234"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {lang === 'kn'
+                        ? 'ಕನಿಷ್ಠ 4 ಅಕ್ಷರ/ಅಂಕಿಗಳು (ಉದಾ: ramesh1234) — ಲಾಗಿನ್ ಆಗಲು ಬಳಸಿ'
+                        : '4–32 characters (letters, numbers, ., _, -) — used for login'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label
+                        htmlFor="regPass"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ (Password) *' : 'Password *'}
+                      </label>
+                      <input
+                        id="regPass"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Min 6 characters"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="regPassConfirm"
+                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                      >
+                        {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ *' : 'Confirm Password *'}
+                      </label>
+                      <input
+                        id="regPassConfirm"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        value={regConfirmPassword}
+                        onChange={(e) => setRegConfirmPassword(e.target.value)}
+                        placeholder="Re-enter password"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting || !regMobileToken || !regEmailToken}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'ಇ-ಸೇವಾ ಖಾತೆ ನೋಂದಾಯಿಸಿ'
+                        : 'Create e-Seva Account'}
+                    </span>
+                  </button>
+                </form>
+              ) : loginStep === 'credentials' ? (
+                <form onSubmit={handleLoginInitiate} className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="loginUid"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'kn' ? 'ಯೂಸರ್ ಐಡಿ (User ID) *' : 'User ID *'}
+                    </label>
+                    <input
+                      id="loginUid"
+                      type="text"
+                      autoComplete="username"
+                      required
+                      value={loginUserId}
+                      onChange={(e) => setLoginUserId(e.target.value)}
+                      placeholder="e.g. ramesh1234"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="loginPass"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ (Password) *' : 'Password *'}
+                    </label>
+                    <input
+                      id="loginPass"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <KeyRound className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'ಪರಿಶೀಲಿಸಿ & ಮೊಬೈಲ್ + ಇಮೇಲ್ OTP ಪಡೆಯಿರಿ'
+                        : 'Verify Password & Send Mobile + Email OTP'}
+                    </span>
+                  </button>
+
+                  <p className="text-center text-xs text-slate-600 pt-1">
+                    {lang === 'kn' ? 'ಹೊಸ ಅರ್ಜಿದಾರರೇ? ' : 'New applicant? '}
+                    <button
+                      type="button"
+                      onClick={() => setMode('register')}
+                      className="font-bold text-blue-800 hover:underline cursor-pointer"
+                    >
+                      {lang === 'kn' ? 'ಇಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿ' : 'Register here'}
+                    </button>
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleLoginCompleteOtp} className="space-y-4">
+                  <div className="rounded-xl bg-[#F3F6FA] border border-slate-200 p-3.5 text-xs text-slate-700 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-[#0A1E3D]">
+                        {lang === 'kn'
+                          ? '2-ಹಂತದ OTP ದೃಢೀಕರಣ'
+                          : '2-Channel OTP Verification'}
+                      </p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        {lang === 'kn'
+                          ? 'ನಿಮ್ಮ ಮೊಬೈಲ್ ಮತ್ತು ಇಮೇಲ್‌ಗೆ ಕಳುಹಿಸಿದ 6 ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ.'
+                          : 'Enter both 6-digit OTPs sent to your registered mobile and email.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetLoginOtpStep}
+                      className="text-xs font-bold text-blue-800 hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      {lang === 'kn' ? 'ಹಿಂದೆ' : 'Back'}
+                    </button>
+                  </div>
+
+                  {/* Login Mobile OTP */}
+                  <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="loginMobileOtp"
+                        className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                        <span>
+                          {lang === 'kn'
+                            ? `ಮೊಬೈಲ್ OTP (${loginMaskedPhone}) *`
+                            : `Mobile OTP (${loginMaskedPhone}) *`}
+                        </span>
+                      </label>
+                      {loginMobileToken ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={resendingChannel === 'mobile' || loginMobileCooldown > 0}
+                          onClick={() => void handleLoginResendOtp('mobile')}
+                          className="text-[11px] font-bold text-blue-800 hover:underline disabled:text-slate-400 cursor-pointer"
+                        >
+                          {loginMobileCooldown > 0
+                            ? `${loginMobileCooldown}s`
+                            : lang === 'kn'
+                            ? 'ಮರುಕಳುಹಿಸಿ'
+                            : 'Resend'}
+                        </button>
+                      )}
+                    </div>
+                    {!loginMobileToken && (
+                      <input
+                        id="loginMobileOtp"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={loginMobileCode}
+                        onChange={(e) =>
+                          setLoginMobileCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                        }
+                        placeholder="6-digit Mobile OTP"
+                        className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                    )}
+                  </div>
+
+                  {/* Login Email OTP */}
+                  <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="loginEmailOtp"
+                        className="text-xs font-bold text-slate-800 flex items-center gap-1.5"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                        <span>
+                          {lang === 'kn'
+                            ? `ಇಮೇಲ್ OTP (${loginMaskedEmail}) *`
+                            : `Email OTP (${loginMaskedEmail}) *`}
+                        </span>
+                      </label>
+                      {loginEmailToken ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                          <span>{lang === 'kn' ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ' : 'Verified'}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={resendingChannel === 'email' || loginEmailCooldown > 0}
+                          onClick={() => void handleLoginResendOtp('email')}
+                          className="text-[11px] font-bold text-blue-800 hover:underline disabled:text-slate-400 cursor-pointer"
+                        >
+                          {loginEmailCooldown > 0
+                            ? `${loginEmailCooldown}s`
+                            : lang === 'kn'
+                            ? 'ಮರುಕಳುಹಿಸಿ'
+                            : 'Resend'}
+                        </button>
+                      )}
+                    </div>
+                    {!loginEmailToken && (
+                      <input
+                        id="loginEmailOtp"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        value={loginEmailCode}
+                        onChange={(e) =>
+                          setLoginEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                        }
+                        placeholder="6-digit Email OTP"
+                        className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                      />
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'OTP ದೃಢೀಕರಿಸಿ & ಖಾತೆ ತೆರೆಯಿರಿ'
+                        : 'Verify Both OTPs & Sign In'}
+                    </span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Client Profile Header Card */}
+            <div className="bg-[#0A1E3D] text-white rounded-2xl p-6 sm:p-7 border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn'
+                      ? 'ಅಧಿಕೃತ ನಾಗರಿಕ ಇ-ಸೇವಾ ಖಾತೆ · ಸ್ವಾಗತ'
+                      : 'OFFICIAL CITIZEN E-SEVA ACCOUNT'}
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2.5">
+                  <User className="w-6 h-6 text-amber-300 shrink-0" aria-hidden="true" />
+                  <span>{clientProfile.name}</span>
+                </h1>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200 pt-1">
+                  <span className="font-mono font-bold bg-white/15 px-2.5 py-1 rounded-md">
+                    User ID: {clientProfile.userId}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Phone className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                    {clientProfile.phone}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                    {clientProfile.email}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onStartUpload}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {lang === 'kn'
+                    ? 'ಹೊಸ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ'
+                    : 'Upload New Documents'}
+                </span>
+              </button>
+            </div>
+
+            {/* Client Own Submissions List */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-5">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {lang === 'kn'
+                      ? `ನೀವು ಸಲ್ಲಿಸಿದ ಅರ್ಜಿಗಳು (${submissions.length})`
+                      : `Your Submitted Applications (${submissions.length})`}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {lang === 'kn'
+                      ? 'ನಿಮ್ಮ ಖಾತೆಯಿಂದ ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಅರ್ಜಿಗಳ ಸ್ಥಿತಿ ಮತ್ತು ದಾಖಲೆಗಳು ಮಾತ್ರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.'
+                      : 'Track the status and download files from requests submitted under your account.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void fetchSubmissions(clientToken)}
+                  disabled={loadingSubmissions}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-lg cursor-pointer transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${loadingSubmissions ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{lang === 'kn' ? 'ರಿಫ್ರೆಶ್' : 'Refresh'}</span>
+                </button>
+              </div>
+
+              {submissionErr && (
+                <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                  {submissionErr}
+                </div>
+              )}
+
+              {loadingSubmissions && submissions.length === 0 ? (
+                <div className="py-10 flex justify-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-blue-900" aria-hidden="true" />
+                </div>
+              ) : submissions.length === 0 ? (
+                <div className="py-10 text-center space-y-3">
+                  <p className="text-sm font-semibold text-slate-700">
+                    {lang === 'kn'
+                      ? 'ನೀವು ಇನ್ನೂ ಯಾವುದೇ ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ.'
+                      : 'No document requests uploaded from this account yet.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onStartUpload}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn' ? 'ಈಗ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ' : 'Upload Documents Now'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {submissions.map((sub) => {
+                    const isCompleted = sub.status === 'completed';
+                    return (
+                      <div
+                        key={sub.batchId}
+                        className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-white bg-[#0A1E3D] px-2.5 py-0.5 rounded-md tabular-nums">
+                              {sub.referenceId}
+                            </span>
+                            <span className="text-sm font-bold text-slate-900">
+                              {sub.serviceLabel}
+                            </span>
+                          </div>
+
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border ${
+                              isCompleted
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                : 'bg-amber-50 text-amber-900 border-amber-300'
+                            }`}
+                          >
+                            {isCompleted ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isCompleted
+                                ? lang === 'kn'
+                                  ? 'ಪೂರ್ಣಗೊಂಡಿದೆ'
+                                  : 'Completed'
+                                : lang === 'kn'
+                                ? 'ಪ್ರಕ್ರಿಯೆಯಲ್ಲಿದೆ'
+                                : 'Pending'}
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-500 font-mono tabular-nums">
+                          {new Date(sub.createdAt).toLocaleString()}
+                          {sub.village ? ` · ${sub.village}` : ''}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {sub.files.map((file, idx) => (
+                            <div
+                              key={file.fileId}
+                              className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileText className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-slate-900 truncate">
+                                    {idx + 1}. {file.originalName}
+                                  </p>
+                                  <p className="text-[10px] font-mono text-slate-500 tabular-nums">
+                                    {formatBytes(file.sizeBytes)}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleClientDownload(sub.batchId, file)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md shrink-0 cursor-pointer"
+                              >
+                                <Download className="w-3 h-3" aria-hidden="true" />
+                                <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

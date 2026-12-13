@@ -4,6 +4,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Lock,
   Maximize2,
   Share2,
   Upload,
@@ -16,6 +17,7 @@ import {
   Language,
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
+import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
 import { WhatsAppIcon } from './SocialLinks';
 
@@ -53,7 +55,7 @@ export function FeaturedNoticesSection({
     }
   }, [activeIndex, activeNotices.length]);
 
-  // Automatic flash rotation across active posters
+  // Automatic flash rotation across active flash posters
   useEffect(() => {
     if (shouldReduceMotion || isPaused || zoomedPoster || activeNotices.length <= 1) {
       return;
@@ -123,35 +125,41 @@ export function FeaturedNoticesSection({
             </p>
           </div>
 
-          {activeNotices.length > 1 && (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label={lang === 'kn' ? 'ಹಿಂದಿನ ಪೋಸ್ಟರ್' : 'Previous poster'}
-                className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="font-mono text-xs font-semibold text-slate-700 px-2 tabular-nums">
-                {activeIndex + 1} / {activeNotices.length}
-              </span>
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label={lang === 'kn' ? 'ಮುಂದಿನ ಪೋಸ್ಟರ್' : 'Next poster'}
-                className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F3F6FA] border border-slate-200 text-[11px] font-semibold text-blue-900 mr-1">
+              <Lock className="w-3 h-3 text-blue-900" aria-hidden="true" />
+              <span>{lang === 'kn' ? 'ಸುರಕ್ಷಿತ ಪ್ರದರ್ಶನ' : 'Protected'}</span>
+            </span>
+            {activeNotices.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label={lang === 'kn' ? 'ಹಿಂದಿನ ಪೋಸ್ಟರ್' : 'Previous poster'}
+                  className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="font-mono text-xs font-semibold text-slate-700 px-2 tabular-nums">
+                  {activeIndex + 1} / {activeNotices.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label={lang === 'kn' ? 'ಮುಂದಿನ ಪೋಸ್ಟರ್' : 'Next poster'}
+                  className="w-9 h-9 rounded-lg border border-slate-300 bg-[#F3F6FA] hover:bg-slate-200 text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Flashing Active Poster Showcase */}
         <div className="rounded-2xl border border-slate-200 bg-[#F3F6FA] p-4 sm:p-6 lg:p-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left: Flashing Image Frame */}
+            {/* Left: Protected Flashing Image Frame */}
             <div className="lg:col-span-7">
               <div className="relative rounded-xl overflow-hidden bg-white border border-slate-200">
                 <AnimatePresence mode="wait">
@@ -166,19 +174,23 @@ export function FeaturedNoticesSection({
                     <button
                       type="button"
                       onClick={() => setZoomedPoster(current)}
+                      onContextMenu={(e) => e.preventDefault()}
                       className="group relative w-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-800"
                     >
-                      {current.posterVariant === 'ration-ekyc' ? (
-                        <RationEkycOfficialPoster />
-                      ) : (
-                        <img
-                          src={current.imageSrc}
-                          alt={currentTitle}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-[340px] sm:h-[460px] object-contain mx-auto bg-white"
-                        />
-                      )}
-                      <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
+                      <ProtectedPosterFrame>
+                        {current.posterVariant === 'ration-ekyc' ? (
+                          <RationEkycOfficialPoster />
+                        ) : (
+                          <img
+                            src={current.imageSrc}
+                            alt={currentTitle}
+                            draggable={false}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-[340px] sm:h-[460px] object-contain mx-auto bg-white pointer-events-none select-none"
+                          />
+                        )}
+                      </ProtectedPosterFrame>
+                      <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
                         <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t.noticeZoomHint}</span>
                       </span>
@@ -191,7 +203,7 @@ export function FeaturedNoticesSection({
                         initial={{ x: '-120%', opacity: 0 }}
                         animate={{ x: '220%', opacity: [0, 0.55, 0] }}
                         transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-                        className="pointer-events-none absolute inset-y-0 w-24 -skew-x-20 bg-gradient-to-r from-transparent via-white/65 to-transparent"
+                        className="pointer-events-none absolute inset-y-0 z-20 w-24 -skew-x-20 bg-gradient-to-r from-transparent via-white/65 to-transparent"
                       />
                     )}
                   </motion.div>
@@ -261,7 +273,7 @@ export function FeaturedNoticesSection({
             </div>
           </div>
 
-          {/* Selector Strip Across Active Posters */}
+          {/* Selector Strip Across Active Flash Posters */}
           {activeNotices.length > 1 && (
             <div
               className={`mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 gap-3 ${
@@ -281,7 +293,8 @@ export function FeaturedNoticesSection({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-colors ${
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-colors select-none ${
                       active
                         ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
                         : 'bg-white border-slate-200 text-slate-800 hover:border-blue-800/40'
@@ -293,8 +306,9 @@ export function FeaturedNoticesSection({
                       <img
                         src={item.imageSrc}
                         alt={title}
+                        draggable={false}
                         referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-white"
+                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-white pointer-events-none select-none"
                       />
                     )}
                     <div className="min-w-0">
@@ -319,13 +333,14 @@ export function FeaturedNoticesSection({
         </div>
       </div>
 
-      {/* Full-size poster lightbox */}
+      {/* Full-size Protected Poster Lightbox */}
       {zoomedPoster && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
           onClick={() => setZoomedPoster(null)}
+          onContextMenu={(e) => e.preventDefault()}
           className="fixed inset-0 z-50 bg-[#0A1E3D]/90 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
@@ -333,9 +348,12 @@ export function FeaturedNoticesSection({
             className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden border border-slate-200 p-3 sm:p-4"
           >
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 mb-3">
-              <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                {lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
-              </h4>
+              <div className="flex items-center gap-2 min-w-0">
+                <Lock className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  {lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+                </h4>
+              </div>
               <button
                 type="button"
                 onClick={() => setZoomedPoster(null)}
@@ -345,16 +363,19 @@ export function FeaturedNoticesSection({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {zoomedPoster.posterVariant === 'ration-ekyc' ? (
-              <RationEkycOfficialPoster zoomed />
-            ) : (
-              <img
-                src={zoomedPoster.imageSrc}
-                alt={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-[80vh] object-contain mx-auto"
-              />
-            )}
+            <ProtectedPosterFrame className="rounded-xl">
+              {zoomedPoster.posterVariant === 'ration-ekyc' ? (
+                <RationEkycOfficialPoster zoomed />
+              ) : (
+                <img
+                  src={zoomedPoster.imageSrc}
+                  alt={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="w-full max-h-[80vh] object-contain mx-auto pointer-events-none select-none"
+                />
+              )}
+            </ProtectedPosterFrame>
           </div>
         </div>
       )}

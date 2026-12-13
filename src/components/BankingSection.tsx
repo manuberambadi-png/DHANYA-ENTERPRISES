@@ -11,9 +11,9 @@ export function BankingSection({ lang, onSelectCategory }: BankingSectionProps) 
   const t = COPY[lang];
 
   return (
-    <section id="banking" className="py-20 bg-[#F3F6FA] border-b border-slate-200">
+    <section id="banking" className="py-14 sm:py-16 bg-[#F3F6FA] border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mb-12">
+        <div className="max-w-3xl mb-8">
           <p className="text-xs font-bold text-blue-900 mb-2">{t.bankingTag}</p>
           <h2 className="text-3xl font-bold text-slate-900 leading-snug [text-wrap:balance]">
             {t.bankingHeading}

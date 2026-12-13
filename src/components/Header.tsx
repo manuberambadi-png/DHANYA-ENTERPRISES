@@ -1,13 +1,22 @@
+import { LogIn, User } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { COPY, Language } from '../data/servicesData';
 import { BrandLogo } from './BrandLogo';
+import type { ClientProfile } from './ClientPortal';
 
 interface HeaderProps {
   lang: Language;
   isSubPage?: boolean;
+  clientProfile?: ClientProfile | null;
+  onOpenClientPortal?: (tab?: 'login' | 'register') => void;
 }
 
-export function Header({ lang, isSubPage = false }: HeaderProps) {
+export function Header({
+  lang,
+  isSubPage = false,
+  clientProfile = null,
+  onOpenClientPortal,
+}: HeaderProps) {
   const t = COPY[lang];
   const shouldReduceMotion = useReducedMotion();
   const prefix = isSubPage ? '/' : '';
@@ -61,12 +70,36 @@ export function Header({ lang, isSubPage = false }: HeaderProps) {
           </a>
         </nav>
 
-        <a
-          href={`${prefix}#contact`}
-          className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
-        >
-          {t.primaryCta}
-        </a>
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenClientPortal && (
+            <button
+              type="button"
+              onClick={() => onOpenClientPortal(clientProfile ? 'login' : 'login')}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-bold text-[#0A1E3D] bg-[#F3F6FA] hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+            >
+              {clientProfile ? (
+                <>
+                  <User className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  <span className="max-w-[96px] sm:max-w-[130px] truncate font-mono">
+                    {clientProfile.userId}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
+                  <span>{lang === 'kn' ? 'ನಾಗರಿಕ ಸೇವಾ ಲಾಗಿನ್' : 'Citizen e-Seva'}</span>
+                </>
+              )}
+            </button>
+          )}
+
+          <a
+            href={`${prefix}#contact`}
+            className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+          >
+            {t.primaryCta}
+          </a>
+        </div>
       </div>
     </header>
   );

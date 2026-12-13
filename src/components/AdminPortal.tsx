@@ -1,0 +1,1539 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  Phone,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { Language } from '../data/servicesData';
+import { WhatsAppIcon } from './SocialLinks';
+
+type BatchStatus = 'pending' | 'completed';
+
+interface AdminFileItem {
+  fileId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  slotIndex: number;
+}
+
+interface AdminBatchItem {
+  batchId: string;
+  referenceId: string;
+  clientUserId?: string;
+  name: string;
+  phone: string;
+  email?: string;
+  serviceId: string;
+  serviceLabel: string;
+  village: string;
+  notes: string;
+  status: BatchStatus;
+  createdAt: string;
+  expiresAt: string;
+  files: AdminFileItem[];
+}
+
+interface AdminClientAccount {
+  clientId: string;
+  userId: string;
+  name: string;
+  phone: string;
+  email: string;
+  createdAt: string;
+}
+
+interface AdminPortalProps {
+  lang: Language;
+  onToggleLang: (next: Language) => void;
+  onBackHome: () => void;
+}
+
+const COLUMN_COUNT = 6;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function mapFilesToSixColumns(files: AdminFileItem[]): Array<AdminFileItem | null> {
+  const columns: Array<AdminFileItem | null> = Array(COLUMN_COUNT).fill(null);
+  const leftovers: AdminFileItem[] = [];
+
+  for (const file of files) {
+    const idx =
+      typeof file.slotIndex === 'number' &&
+      file.slotIndex >= 0 &&
+      file.slotIndex < COLUMN_COUNT
+        ? file.slotIndex
+        : -1;
+    if (idx >= 0 && !columns[idx]) {
+      columns[idx] = file;
+    } else {
+      leftovers.push(file);
+    }
+  }
+
+  let cursor = 0;
+  for (const file of leftovers) {
+    while (cursor < COLUMN_COUNT && columns[cursor] !== null) {
+      cursor += 1;
+    }
+    if (cursor < COLUMN_COUNT) {
+      columns[cursor] = file;
+      cursor += 1;
+    }
+  }
+  return columns;
+}
+
+interface ProtectedThumbProps {
+  token: string;
+  batchId: string;
+  file: AdminFileItem;
+  onPreview: (file: AdminFileItem, blobUrl: string | null) => void;
+  onDownload: (batchId: string, file: AdminFileItem) => void;
+  lang: Language;
+}
+
+function ProtectedAdminDocCell({
+  token,
+  batchId,
+  file,
+  onPreview,
+  onDownload,
+  lang,
+}: ProtectedThumbProps) {
+  const isImage = file.mimeType.startsWith('image/');
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [loadingThumb, setLoadingThumb] = useState(isImage);
+
+  useEffect(() => {
+    if (!isImage) return;
+    let active = true;
+    let createdUrl: string | null = null;
+    setLoadingThumb(true);
+
+    fetch(
+      `/api/admin/batches/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
+        file.fileId
+      )}?inline=1`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    )
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!active || !blob) return;
+        createdUrl = URL.createObjectURL(blob);
+        setThumbUrl(createdUrl);
+      })
+      .catch(() => {
+        // leave fallback icon
+      })
+      .finally(() => {
+        if (active) setLoadingThumb(false);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [token, batchId, file.fileId, isImage]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-2 flex flex-col justify-between gap-2 h-full">
+      <button
+        type="button"
+        onClick={() => onPreview(file, thumbUrl)}
+        className="w-full rounded-lg overflow-hidden border border-slate-200 bg-[#F3F6FA] h-24 flex items-center justify-center cursor-pointer relative group"
+      >
+        {isImage ? (
+          loadingThumb ? (
+            <Loader2 className="w-5 h-5 animate-spin text-blue-900" aria-hidden="true" />
+          ) : thumbUrl ? (
+            <img
+              src={thumbUrl}
+              alt={file.originalName}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+            />
+          ) : (
+            <FileText className="w-6 h-6 text-slate-400" aria-hidden="true" />
+          )
+        ) : (
+          <div className="flex flex-col items-center gap-1 text-blue-900">
+            <FileText className="w-6 h-6" aria-hidden="true" />
+            <span className="text-[10px] font-mono font-bold">PDF</span>
+          </div>
+        )}
+      </button>
+
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold text-slate-900 truncate" title={file.originalName}>
+          {file.originalName}
+        </p>
+        <p className="text-[10px] font-mono text-slate-500 tabular-nums">
+          {formatBytes(file.sizeBytes)}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPreview(file, thumbUrl)}
+          className="inline-flex items-center justify-center gap-1 py-1.5 px-2 text-[11px] font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-lg cursor-pointer transition-colors"
+        >
+          <Eye className="w-3 h-3" aria-hidden="true" />
+          <span>{lang === 'kn' ? 'ನೋಡಿ' : 'View'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onDownload(batchId, file)}
+          className="inline-flex items-center justify-center gap-1 py-1.5 px-2 text-[11px] font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer transition-colors"
+        >
+          <Download className="w-3 h-3" aria-hidden="true" />
+          <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AdminPortal({
+  lang,
+  onToggleLang,
+  onBackHome,
+}: AdminPortalProps) {
+  // Admin Bearer token is intentionally stored strictly in React memory (never localStorage/sessionStorage)
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [configured, setConfigured] = useState(true);
+  const [usingEnvPasscode, setUsingEnvPasscode] = useState(false);
+  const [twoFactorRequired, setTwoFactorRequired] = useState(false);
+  const [maskedOwnerEmail, setMaskedOwnerEmail] = useState<string | undefined>(undefined);
+
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
+  const [setupOwnerEmail, setSetupOwnerEmail] = useState('');
+  const [setupChallengeId, setSetupChallengeId] = useState<string | null>(null);
+  const [setupOtpCode, setSetupOtpCode] = useState('');
+
+  // Login Step 2 (Owner Email OTP when configured)
+  const [ownerOtpStep, setOwnerOtpStep] = useState(false);
+  const [adminPreAuthToken, setAdminPreAuthToken] = useState<string | null>(null);
+  const [ownerChallengeId, setOwnerChallengeId] = useState<string | null>(null);
+  const [ownerOtpCode, setOwnerOtpCode] = useState('');
+  const [ownerOtpCooldown, setOwnerOtpCooldown] = useState(0);
+
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<'documents' | 'clients'>('documents');
+  const [batches, setBatches] = useState<AdminBatchItem[]>([]);
+  const [clientsList, setClientsList] = useState<AdminClientAccount[]>([]);
+  const [loadingBatches, setLoadingBatches] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | BatchStatus>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const [previewModal, setPreviewModal] = useState<{
+    batchId: string;
+    file: AdminFileItem;
+    blobUrl: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setOwnerOtpCooldown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setStatusLoading(true);
+    fetch('/api/admin/status')
+      .then(
+        (res) =>
+          res.json() as Promise<{
+            configured: boolean;
+            usingEnv?: boolean;
+            twoFactorRequired?: boolean;
+            maskedOwnerEmail?: string;
+          }>
+      )
+      .then((data) => {
+        if (active) {
+          setConfigured(Boolean(data.configured));
+          setUsingEnvPasscode(Boolean(data.usingEnv));
+          setTwoFactorRequired(Boolean(data.twoFactorRequired));
+          setMaskedOwnerEmail(data.maskedOwnerEmail);
+        }
+      })
+      .catch(() => {
+        if (active) setConfigured(true);
+      })
+      .finally(() => {
+        if (active) setStatusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchBatches = useCallback(async (token: string) => {
+    setLoadingBatches(true);
+    setBatchError(null);
+    try {
+      const [batchRes, clientsRes] = await Promise.all([
+        fetch('/api/admin/batches', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch('/api/admin/clients', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      if (batchRes.status === 401 || clientsRes.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      if (!batchRes.ok) {
+        throw new Error('Failed to load');
+      }
+      const batchData = (await batchRes.json()) as { batches: AdminBatchItem[] };
+      setBatches(Array.isArray(batchData.batches) ? batchData.batches : []);
+      if (clientsRes.ok) {
+        const clientData = (await clientsRes.json()) as { clients: AdminClientAccount[] };
+        setClientsList(Array.isArray(clientData.clients) ? clientData.clients : []);
+      }
+    } catch {
+      setBatchError(
+        lang === 'kn'
+          ? 'ದಾಖಲೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಪುನಃ ಪ್ರಯತ್ನಿಸಿ.'
+          : 'Could not load client submissions. Please retry.'
+      );
+    } finally {
+      setLoadingBatches(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    if (adminToken) {
+      void fetchBatches(adminToken);
+    }
+  }, [adminToken, fetchBatches]);
+
+  const handleSendSetupOwnerOtp = async () => {
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/setup/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ownerEmail: setupOwnerEmail.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeId?: string;
+        maskedTarget?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.challengeId) {
+        setAuthError(
+          data.error ||
+            (lang === 'kn' ? 'OTP ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to send Owner OTP.')
+        );
+        return;
+      }
+      setSetupChallengeId(data.challengeId);
+      setSetupOtpCode('');
+      setOwnerOtpCooldown(45);
+      setAuthInfo(
+        lang === 'kn'
+          ? `ಮಾಲೀಕರ ಇಮೇಲ್ (${data.maskedTarget || ''}) ಗೆ 6 ಅಂಕಿಯ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+          : `6-digit setup verification OTP sent to owner email (${data.maskedTarget || ''}).`
+      );
+    } catch {
+      setAuthError(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.'
+      );
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting) return;
+    setAuthError(null);
+    setAuthInfo(null);
+
+    const trimmed = passcodeInput.trim();
+    if (!trimmed) {
+      setAuthError(
+        lang === 'kn' ? 'ದಯವಿಟ್ಟು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ.' : 'Please enter the owner passcode.'
+      );
+      return;
+    }
+
+    if (!configured) {
+      if (trimmed.length < 6) {
+        setAuthError(
+          lang === 'kn'
+            ? 'ಕನಿಷ್ಠ 6 ಅಕ್ಷರಗಳು ಅಥವಾ ಅಂಕಿಗಳ ಪಾಸ್‌ವರ್ಡ್ ನೀಡಿ.'
+            : 'Passcode must be at least 6 characters.'
+        );
+        return;
+      }
+      if (trimmed !== confirmPasscodeInput.trim()) {
+        setAuthError(
+          lang === 'kn'
+            ? 'ಎರಡೂ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಒಂದೇ ಆಗಿರಬೇಕು.'
+            : 'Passcodes do not match.'
+        );
+        return;
+      }
+      if (twoFactorRequired && (!setupChallengeId || setupOtpCode.trim().length !== 6)) {
+        setAuthError(
+          lang === 'kn'
+            ? 'ದಯವಿಟ್ಟು ಮೊದಲು ಮಾಲೀಕರ ಇಮೇಲ್ OTP ಕಳುಹಿಸಿ ನಮೂದಿಸಿ.'
+            : 'Please verify your Owner Email OTP first.'
+        );
+        return;
+      }
+    }
+
+    setAuthSubmitting(true);
+    try {
+      const endpoint = configured ? '/api/admin/login' : '/api/admin/setup';
+      const payload = configured
+        ? { passcode: trimmed }
+        : {
+            passcode: trimmed,
+            ownerEmail: setupOwnerEmail.trim() || undefined,
+            setupChallengeId: setupChallengeId || undefined,
+            setupOtpCode: setupOtpCode.trim() || undefined,
+          };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        requiresOtp?: boolean;
+        adminPreAuthToken?: string;
+        challengeId?: string;
+        maskedOwnerEmail?: string;
+        error?: string;
+      };
+
+      if (res.ok && data.requiresOtp && data.adminPreAuthToken && data.challengeId) {
+        setPasscodeInput('');
+        setAdminPreAuthToken(data.adminPreAuthToken);
+        setOwnerChallengeId(data.challengeId);
+        if (data.maskedOwnerEmail) setMaskedOwnerEmail(data.maskedOwnerEmail);
+        setOwnerOtpCode('');
+        setOwnerOtpCooldown(45);
+        setOwnerOtpStep(true);
+        setAuthInfo(
+          lang === 'kn'
+            ? `ಮಾಲೀಕರ ಇಮೇಲ್ (${data.maskedOwnerEmail || ''}) ಗೆ 6 ಅಂಕಿಯ ಭದ್ರತಾ OTP ಕಳುಹಿಸಲಾಗಿದೆ.`
+            : `2-Step security OTP sent to owner email (${data.maskedOwnerEmail || ''}).`
+        );
+        return;
+      }
+
+      if (!res.ok || !data.token) {
+        if (res.status === 409 && !configured) {
+          setConfigured(true);
+        }
+        setAuthError(
+          data.error ||
+            (lang === 'kn' ? 'ತಪ್ಪು ಪಾಸ್‌ವರ್ಡ್. ಪ್ರವೇಶವಿಲ್ಲ.' : 'Access denied.')
+        );
+        return;
+      }
+
+      setConfigured(true);
+      setPasscodeInput('');
+      setConfirmPasscodeInput('');
+      setSetupChallengeId(null);
+      setSetupOtpCode('');
+      setAdminToken(data.token);
+    } catch {
+      setAuthError(
+        lang === 'kn'
+          ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.'
+          : 'Unable to reach server.'
+      );
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleVerifyOwnerOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting || !adminPreAuthToken || !ownerChallengeId) return;
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthSubmitting(true);
+
+    try {
+      const res = await fetch('/api/admin/login/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminPreAuthToken,
+          challengeId: ownerChallengeId,
+          otpCode: ownerOtpCode.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.token) {
+        setAuthError(
+          data.error ||
+            (lang === 'kn' ? 'ತಪ್ಪು ಅಥವಾ ಅವಧಿ ಮುಗಿದ OTP.' : 'Invalid or expired Owner OTP.')
+        );
+        return;
+      }
+
+      setOwnerOtpStep(false);
+      setAdminPreAuthToken(null);
+      setOwnerChallengeId(null);
+      setOwnerOtpCode('');
+      setAdminToken(data.token);
+    } catch {
+      setAuthError(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.'
+      );
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleResendOwnerOtp = async () => {
+    if (!adminPreAuthToken || ownerOtpCooldown > 0) return;
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/login/resend-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminPreAuthToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeId?: string;
+        maskedTarget?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.challengeId) {
+        setAuthError(
+          data.error ||
+            (lang === 'kn' ? 'OTP ಮರುಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to resend OTP.')
+        );
+        return;
+      }
+      setOwnerChallengeId(data.challengeId);
+      setOwnerOtpCooldown(45);
+      setAuthInfo(
+        lang === 'kn'
+          ? `ಹೊಸ OTP ಇಮೇಲ್ (${data.maskedTarget || ''}) ಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.`
+          : `New OTP sent to ${data.maskedTarget || ''}.`
+      );
+    } catch {
+      setAuthError(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.'
+      );
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (batch: AdminBatchItem) => {
+    if (!adminToken) return;
+    const nextStatus: BatchStatus = batch.status === 'completed' ? 'pending' : 'completed';
+    try {
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batch.batchId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      if (res.ok) {
+        setBatches((prev) =>
+          prev.map((b) =>
+            b.batchId === batch.batchId ? { ...b, status: nextStatus } : b
+          )
+        );
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteBatch = async (batchId: string) => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batchId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      if (res.ok) {
+        setBatches((prev) => prev.filter((b) => b.batchId !== batchId));
+        setConfirmDeleteId(null);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSecureDownload = async (batchId: string, file: AdminFileItem) => {
+    if (!adminToken) return;
+    try {
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
+          file.fileId
+        )}`,
+        {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.originalName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const filteredBatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return batches.filter((b) => {
+      if (statusFilter !== 'all' && b.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        b.name.toLowerCase().includes(q) ||
+        b.phone.includes(q) ||
+        b.referenceId.toLowerCase().includes(q) ||
+        b.serviceLabel.toLowerCase().includes(q) ||
+        b.village.toLowerCase().includes(q)
+      );
+    });
+  }, [batches, searchQuery, statusFilter]);
+
+  const pendingCount = useMemo(
+    () => batches.filter((b) => b.status === 'pending').length,
+    [batches]
+  );
+  const completedCount = useMemo(
+    () => batches.filter((b) => b.status === 'completed').length,
+    [batches]
+  );
+
+  return (
+    <section className="py-10 sm:py-14 bg-[#F3F6FA] min-h-[78vh]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Top Navigation Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>{lang === 'kn' ? 'ಮುಖ್ಯ ಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ' : 'Back to Public Site'}</span>
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            {adminToken && (
+              <button
+                type="button"
+                onClick={() => setAdminToken(null)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{lang === 'kn' ? 'ಲಾಕ್ / ಲಾಗ್ ಔಟ್' : 'Lock Portal'}</span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label={lang === 'kn' ? 'ಭಾಷೆ ಆಯ್ಕೆ' : 'Language selector'}
+              className="inline-flex items-center gap-1 p-0.5 bg-[#0A1E3D] rounded-lg border border-slate-800"
+            >
+              <button
+                type="button"
+                onClick={() => onToggleLang('kn')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                  lang === 'kn'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                ಕನ್ನಡ
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLang('en')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
+                  lang === 'en'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Auth Gate or Authenticated Dashboard */}
+        {!adminToken ? (
+          <div className="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 overflow-hidden mt-6">
+            <div className="bg-[#0A1E3D] text-white px-6 py-5 border-b-2 border-amber-400 flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold text-amber-300">
+                  {lang === 'kn'
+                    ? 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ಖಾಸಗಿ ಪೋರ್ಟಲ್'
+                    : 'DHANYA ENTERPRISES · OWNER ONLY'}
+                </p>
+                <h1 className="text-lg font-bold">
+                  {configured
+                    ? lang === 'kn'
+                      ? 'ಮಾಲೀಕರ ದಾಖಲೆ ಪೋರ್ಟಲ್ ಲಾಗಿನ್'
+                      : 'Owner Document Portal Login'
+                    : lang === 'kn'
+                    ? 'ಮೊದಲ ಬಾರಿ ಪಾಸ್‌ವರ್ಡ್ ರಚಿಸಿ'
+                    : 'Set Owner Portal Passcode'}
+                </h1>
+              </div>
+            </div>
+
+            <div className="p-6">
+              {statusLoading ? (
+                <div className="py-8 flex justify-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-blue-900" aria-hidden="true" />
+                </div>
+              ) : ownerOtpStep ? (
+                <form onSubmit={handleVerifyOwnerOtp} className="space-y-4">
+                  <div className="flex items-start gap-2.5 text-xs text-slate-700 bg-[#F3F6FA] border border-slate-200 rounded-xl p-3.5">
+                    <Mail className="w-4 h-4 text-blue-900 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="leading-relaxed">
+                      {lang === 'kn'
+                        ? `ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ. ಈಗ ಮಾಲೀಕರ ಇಮೇಲ್ (${maskedOwnerEmail || ''}) ಗೆ ಕಳುಹಿಸಲಾದ 6 ಅಂಕಿಯ ಭದ್ರತಾ OTP ನಮೂದಿಸಿ.`
+                        : `Passcode accepted. Enter the 6-digit security OTP sent to owner email (${maskedOwnerEmail || ''}).`}
+                    </p>
+                  </div>
+
+                  {authError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800"
+                    >
+                      {authError}
+                    </div>
+                  )}
+
+                  {authInfo && (
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                      {authInfo}
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="ownerOtpInput"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        {lang === 'kn' ? 'ಮಾಲೀಕರ ಇಮೇಲ್ OTP *' : 'Owner Email 6-Digit OTP *'}
+                      </label>
+                      <button
+                        type="button"
+                        disabled={ownerOtpCooldown > 0 || authSubmitting}
+                        onClick={() => void handleResendOwnerOtp()}
+                        className="text-[11px] font-bold text-blue-800 hover:underline disabled:text-slate-400 cursor-pointer"
+                      >
+                        {ownerOtpCooldown > 0
+                          ? `${ownerOtpCooldown}s`
+                          : lang === 'kn'
+                          ? 'ಮರುಕಳುಹಿಸಿ'
+                          : 'Resend OTP'}
+                      </button>
+                    </div>
+                    <input
+                      id="ownerOtpInput"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      value={ownerOtpCode}
+                      onChange={(e) => setOwnerOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="6-digit OTP"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting || ownerOtpCode.trim().length !== 6}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                  >
+                    {authSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'OTP ಪರಿಶೀಲಿಸಿ & ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ'
+                        : 'Verify Owner OTP & Unlock'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOwnerOtpStep(false);
+                      setAdminPreAuthToken(null);
+                      setOwnerChallengeId(null);
+                      setOwnerOtpCode('');
+                      setAuthError(null);
+                      setAuthInfo(null);
+                    }}
+                    className="w-full py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    {lang === 'kn' ? 'ಪಾಸ್‌ವರ್ಡ್ ಹಂತಕ್ಕೆ ಹಿಂತಿರುಗಿ' : 'Back to Passcode'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleLoginSubmit} className="space-y-4">
+                  <div className="flex items-start gap-2.5 text-xs text-slate-700 bg-red-50/70 border border-red-200 rounded-xl p-3.5">
+                    <ShieldAlert className="w-4 h-4 text-red-700 shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="leading-relaxed">
+                      {configured
+                        ? lang === 'kn'
+                          ? 'ಕೇವಲ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಮಾಲೀಕರಿಗೆ ಮಾತ್ರ ಪ್ರವೇಶ. ಸಾರ್ವಜನಿಕರಿಗೆ ಅಥವಾ ಬೇರೆ ಯಾರಿಗೂ ಪ್ರವೇಶವಿಲ್ಲ. ತಪ್ಪು ಪ್ರಯತ್ನ ಮಾಡಿದರೆ ಖಾತೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಲಾಕ್ ಆಗುತ್ತದೆ.'
+                          : 'Strictly restricted to the Dhanya Enterprises owner only. Unauthorized attempts are blocked and automatically locked.'
+                        : lang === 'kn'
+                        ? 'ಈ ಪೋರ್ಟಲ್‌ಗೆ ಮೊದಲ ಬಾರಿ ರಹಸ್ಯ ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರ) ಸೆಟ್ ಮಾಡಿ. ಇದನ್ನು ನೀವು ಮಾತ್ರ ಬಳಸಿ ದಾಖಲೆಗಳನ್ನು ನೋಡಬಹುದು.'
+                        : 'Create your private owner passcode (minimum 6 characters). Only you will be able to access uploaded citizen documents.'}
+                    </p>
+                  </div>
+
+                  {authError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800"
+                    >
+                      {authError}
+                    </div>
+                  )}
+
+                  {authInfo && (
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                      {authInfo}
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="adminPass"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      {configured
+                        ? lang === 'kn'
+                          ? 'ಮಾಲೀಕರ ರಹಸ್ಯ ಪಾಸ್‌ವರ್ಡ್'
+                          : 'Owner Secret Passcode'
+                        : lang === 'kn'
+                        ? 'ಹೊಸ ಮಾಲೀಕರ ಪಾಸ್‌ವರ್ಡ್ (ಕನಿಷ್ಠ 6 ಅಕ್ಷರ)'
+                        : 'New Passcode (min 6 chars)'}
+                    </label>
+                    <input
+                      id="adminPass"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      value={passcodeInput}
+                      onChange={(e) => setPasscodeInput(e.target.value)}
+                      placeholder="••••••"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+
+                  {!configured && (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="adminPassConfirm"
+                          className="block text-xs font-semibold text-slate-700 mb-1.5"
+                        >
+                          {lang === 'kn'
+                            ? 'ಪಾಸ್‌ವರ್ಡ್ ದೃಢೀಕರಿಸಿ'
+                            : 'Confirm Passcode'}
+                        </label>
+                        <input
+                          id="adminPassConfirm"
+                          type="password"
+                          autoComplete="new-password"
+                          required
+                          value={confirmPasscodeInput}
+                          onChange={(e) => setConfirmPasscodeInput(e.target.value)}
+                          placeholder="••••••"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                        />
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-3 space-y-2">
+                        <label
+                          htmlFor="adminOwnerEmail"
+                          className="block text-xs font-bold text-slate-800"
+                        >
+                          {lang === 'kn'
+                            ? 'ಮಾಲೀಕರ ಇಮೇಲ್ (2-ಹಂತದ OTP ಭದ್ರತೆಗಾಗಿ)'
+                            : 'Owner Email (for 2-Step OTP Lock)'}
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            id="adminOwnerEmail"
+                            type="email"
+                            value={setupOwnerEmail}
+                            onChange={(e) => setSetupOwnerEmail(e.target.value)}
+                            placeholder={maskedOwnerEmail || 'owner@gmail.com'}
+                            className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                          />
+                          {twoFactorRequired && (
+                            <button
+                              type="button"
+                              disabled={authSubmitting}
+                              onClick={() => void handleSendSetupOwnerOtp()}
+                              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap cursor-pointer"
+                            >
+                              <Send className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                              <span>{lang === 'kn' ? 'OTP ಕಳುಹಿಸಿ' : 'Send OTP'}</span>
+                            </button>
+                          )}
+                        </div>
+                        {setupChallengeId && (
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={setupOtpCode}
+                            onChange={(e) =>
+                              setSetupOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                            }
+                            placeholder={
+                              lang === 'kn'
+                                ? '6 ಅಂಕಿಯ ಮಾಲೀಕರ ಇಮೇಲ್ OTP ನಮೂದಿಸಿ'
+                                : 'Enter 6-digit Owner Email OTP'
+                            }
+                            className="w-full px-3 py-2 bg-white border border-blue-400 rounded-lg text-xs font-mono tracking-widest text-slate-900"
+                          />
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                  >
+                    {authSubmitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <KeyRound className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                    )}
+                    <span>
+                      {configured
+                        ? twoFactorRequired
+                          ? lang === 'kn'
+                            ? 'ಮುಂದುವರಿಸಿ (ಇಮೇಲ್ OTP)'
+                            : 'Continue to Owner Email OTP'
+                          : lang === 'kn'
+                          ? 'ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ'
+                          : 'Unlock Owner Portal'
+                        : lang === 'kn'
+                        ? 'ಪಾಸ್‌ವರ್ಡ್ ಉಳಿಸಿ & ತೆರೆಯಿರಿ'
+                        : 'Save Passcode & Open Portal'}
+                    </span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Portal Banner & Stats */}
+            <div className="bg-[#0A1E3D] text-white rounded-2xl p-6 sm:p-7 border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+              <div>
+                <p className="text-xs font-bold text-amber-300 mb-1">
+                  {lang === 'kn'
+                    ? 'ಕಚೇರಿ ಮಾಲೀಕರ ಖಾಸಗಿ ಪೋರ್ಟಲ್ · 6 ದಾಖಲೆ ಕಾಲಮ್ ವ್ಯೂ'
+                    : 'OWNER DOCUMENT PORTAL · 6-COLUMN WORKSPACE'}
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold">
+                  {lang === 'kn'
+                    ? 'ಕ್ಲೈಂಟ್‌ಗಳು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ಎಲ್ಲಾ ದಾಖಲೆಗಳು'
+                    : 'All Client Uploaded Documents'}
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2 text-center">
+                  <div className="text-[11px] text-slate-300">
+                    {lang === 'kn' ? 'ದಾಖಲೆ ಅರ್ಜಿಗಳು' : 'Submissions'}
+                  </div>
+                  <div className="text-lg font-mono font-bold text-white tabular-nums">
+                    {batches.length}
+                  </div>
+                </div>
+                <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2 text-center">
+                  <div className="text-[11px] text-slate-300">
+                    {lang === 'kn' ? 'ನೋಂದಾಯಿತ ಕ್ಲೈಂಟ್' : 'Registered'}
+                  </div>
+                  <div className="text-lg font-mono font-bold text-white tabular-nums">
+                    {clientsList.length}
+                  </div>
+                </div>
+                <div className="bg-amber-400/15 border border-amber-400/30 rounded-xl px-4 py-2 text-center">
+                  <div className="text-[11px] text-amber-200">
+                    {lang === 'kn' ? 'ಬಾಕಿ' : 'Pending'}
+                  </div>
+                  <div className="text-lg font-mono font-bold text-amber-300 tabular-nums">
+                    {pendingCount}
+                  </div>
+                </div>
+                <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-xl px-4 py-2 text-center">
+                  <div className="text-[11px] text-emerald-200">
+                    {lang === 'kn' ? 'ಪೂರ್ಣ' : 'Completed'}
+                  </div>
+                  <div className="text-lg font-mono font-bold text-emerald-300 tabular-nums">
+                    {completedCount}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Owner Access Lock Status */}
+            <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-slate-800">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                <span>
+                  {twoFactorRequired
+                    ? lang === 'kn'
+                      ? `ಮಾಲೀಕರ ಲಾಕ್ ಸಕ್ರಿಯವಾಗಿದೆ: ಪಾಸ್‌ವರ್ಡ್ + ಇಮೇಲ್ OTP (${maskedOwnerEmail || ''})`
+                      : `Owner Lock Active: Passcode + 2-Step Owner Email OTP (${maskedOwnerEmail || ''})`
+                    : usingEnvPasscode
+                    ? lang === 'kn'
+                      ? 'ಮಾಲೀಕರ ಪಾಸ್‌ವರ್ಡ್ ಲಾಕ್ ಸಕ್ರಿಯವಾಗಿದೆ (5 ತಪ್ಪು ಪ್ರಯತ್ನಕ್ಕೆ ಸ್ವಯಂ ಲಾಕ್)'
+                      : 'Owner Passcode Lock Active (Auto-lockout on 5 failed attempts)'
+                    : lang === 'kn'
+                    ? 'ಲೈವ್ ಸೈಟ್‌ನಲ್ಲಿ ADMIN_PASSCODE, OWNER_EMAIL ಮತ್ತು SMTP ಸೇರಿಸಿದರೆ ಇನ್ನಷ್ಟು ಬಲವಾದ 2-ಹಂತದ OTP ಲಾಕ್ ಸಿಗುತ್ತದೆ.'
+                    : 'Tip: Set ADMIN_PASSCODE, OWNER_EMAIL, and SMTP_* in Render Environment Variables for permanent 2-Step Email OTP lock.'}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-md">
+                {twoFactorRequired ? '2FA LOCKED' : 'OWNER LOCKED'}
+              </span>
+            </div>
+
+            {/* Section Mode Tabs + Filter & Search Toolbar */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('documents')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'documents'
+                        ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <FileText className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? `ಕ್ಲೈಂಟ್ ದಾಖಲೆಗಳು (${batches.length})`
+                        : `Uploaded Documents (${batches.length})`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('clients')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'clients'
+                        ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? `ನೋಂದಾಯಿತ ಕ್ಲೈಂಟ್‌ಗಳು (${clientsList.length})`
+                        : `Registered Clients (${clientsList.length})`}
+                    </span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void fetchBatches(adminToken)}
+                  disabled={loadingBatches}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-lg cursor-pointer shrink-0 transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${loadingBatches ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{lang === 'kn' ? 'ರಿಫ್ರೆಶ್' : 'Refresh'}</span>
+                </button>
+              </div>
+
+              {activeTab === 'documents' && (
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        { id: 'all', labelKn: 'ಎಲ್ಲಾ', labelEn: 'All' },
+                        { id: 'pending', labelKn: 'ಬಾಕಿ', labelEn: 'Pending' },
+                        { id: 'completed', labelKn: 'ಪೂರ್ಣ', labelEn: 'Completed' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStatusFilter(tab.id)}
+                        className={`px-3.5 py-1.5 text-xs font-bold rounded-lg border cursor-pointer transition-colors ${
+                          statusFilter === tab.id
+                            ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
+                            : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                        }`}
+                      >
+                        {lang === 'kn' ? tab.labelKn : tab.labelEn}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative flex-1 md:max-w-md">
+                    <Search
+                      className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        lang === 'kn'
+                          ? 'ಹೆಸರು, ಮೊಬೈಲ್, Ref ID ಅಥವಾ ಸೇವೆ ಹುಡುಕಿ...'
+                          : 'Search name, mobile, Ref ID or service...'
+                      }
+                      className="w-full pl-9 pr-3 py-2 bg-[#F3F6FA] border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {batchError && (
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                {batchError}
+              </div>
+            )}
+
+            {/* Registered Clients Table OR 6-Column Document Submissions */}
+            {activeTab === 'clients' ? (
+              clientsList.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
+                  <p className="text-base font-bold text-slate-800">
+                    {lang === 'kn'
+                      ? 'ಇನ್ನೂ ಯಾವುದೇ ಕ್ಲೈಂಟ್‌ಗಳು ನೋಂದಣಿ ಮಾಡಿಲ್ಲ'
+                      : 'No registered client accounts yet'}
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead className="bg-[#F3F6FA] border-b border-slate-200 text-slate-700 font-bold">
+                        <tr>
+                          <th className="px-4 py-3">User ID</th>
+                          <th className="px-4 py-3">{lang === 'kn' ? 'ಹೆಸರು' : 'Name'}</th>
+                          <th className="px-4 py-3">{lang === 'kn' ? 'ಮೊಬೈಲ್ ನಂಬರ್' : 'Mobile No'}</th>
+                          <th className="px-4 py-3">{lang === 'kn' ? 'ಇಮೇಲ್' : 'Email'}</th>
+                          <th className="px-4 py-3">{lang === 'kn' ? 'ನೋಂದಣಿ ದಿನಾಂಕ' : 'Registered'}</th>
+                          <th className="px-4 py-3 text-right">{lang === 'kn' ? 'ಸಂಪರ್ಕ' : 'Contact'}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {clientsList.map((client) => (
+                          <tr key={client.clientId} className="hover:bg-slate-50">
+                            <td className="px-4 py-3 font-mono font-bold text-[#0A1E3D]">
+                              {client.userId}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-slate-900">
+                              {client.name}
+                            </td>
+                            <td className="px-4 py-3 font-mono tabular-nums text-slate-800">
+                              {client.phone}
+                            </td>
+                            <td className="px-4 py-3 text-slate-700">
+                              <span className="inline-flex items-center gap-1">
+                                <Mail className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                                {client.email}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
+                              {new Date(client.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <a
+                                  href={`tel:${client.phone}`}
+                                  className="px-2.5 py-1 text-xs font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-md"
+                                >
+                                  {lang === 'kn' ? 'ಕರೆ' : 'Call'}
+                                </a>
+                                <a
+                                  href={`https://wa.me/91${client.phone}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md"
+                                >
+                                  WhatsApp
+                                </a>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )
+            ) : loadingBatches && batches.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 py-14 flex flex-col items-center justify-center gap-3 text-slate-500">
+                <Loader2 className="w-7 h-7 animate-spin text-blue-900" aria-hidden="true" />
+                <p className="text-sm font-medium">
+                  {lang === 'kn' ? 'ದಾಖಲೆಗಳನ್ನು ತರಲಾಗುತ್ತಿದೆ...' : 'Loading submissions...'}
+                </p>
+              </div>
+            ) : filteredBatches.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
+                <p className="text-base font-bold text-slate-800">
+                  {lang === 'kn'
+                    ? 'ಯಾವುದೇ ಕ್ಲೈಂಟ್ ದಾಖಲೆಗಳು ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ'
+                    : 'No client document submissions found'}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {lang === 'kn'
+                    ? 'ಕ್ಲೈಂಟ್‌ಗಳು ವೆಬ್‌ಸೈಟ್‌ನಿಂದ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ತಕ್ಷಣ ಇಲ್ಲಿ 6 ಕಾಲಮ್‌ಗಳಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.'
+                    : 'As soon as clients upload documents from the website, all 6 document columns appear here.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {filteredBatches.map((batch) => {
+                  const sixColumns = mapFilesToSixColumns(batch.files);
+                  const isCompleted = batch.status === 'completed';
+
+                  return (
+                    <article
+                      key={batch.batchId}
+                      className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
+                    >
+                      {/* Client Details Header */}
+                      <div className="px-5 py-4 bg-[#F3F6FA] border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-white bg-[#0A1E3D] px-2.5 py-0.5 rounded-md tabular-nums">
+                              {batch.referenceId}
+                            </span>
+                            {batch.clientUserId && (
+                              <span className="font-mono text-[11px] font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-md">
+                                ID: {batch.clientUserId}
+                              </span>
+                            )}
+                            <h2 className="text-base font-bold text-slate-900">
+                              {batch.name}
+                            </h2>
+                            <span className="text-xs font-semibold text-blue-900 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                              {batch.serviceLabel}
+                            </span>
+                            {batch.village && (
+                              <span className="text-xs text-slate-600">
+                                · {batch.village}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                            <span className="font-mono font-bold text-slate-900 tabular-nums">
+                              {batch.phone}
+                            </span>
+                            <span className="text-slate-400">·</span>
+                            <span className="font-mono tabular-nums">
+                              {new Date(batch.createdAt).toLocaleString()}
+                            </span>
+                            {batch.notes && (
+                              <>
+                                <span className="text-slate-400">·</span>
+                                <span className="text-slate-700 font-medium">
+                                  {batch.notes}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <a
+                            href={`tel:${batch.phone}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+                          >
+                            <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{lang === 'kn' ? 'ಕರೆ' : 'Call'}</span>
+                          </a>
+                          <a
+                            href={`https://wa.me/91${batch.phone}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleStatus(batch)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border cursor-pointer transition-colors ${
+                              isCompleted
+                                ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                            }`}
+                          >
+                            {isCompleted ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isCompleted
+                                ? lang === 'kn'
+                                  ? 'ಪೂರ್ಣಗೊಂಡಿದೆ'
+                                  : 'Completed'
+                                : lang === 'kn'
+                                ? 'ಬಾಕಿ ಇದೆ'
+                                : 'Pending'}
+                            </span>
+                          </button>
+
+                          {confirmDeleteId === batch.batchId ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteBatch(batch.batchId)}
+                                className="px-2.5 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer"
+                              >
+                                {lang === 'kn' ? 'ಖಚಿತ ಅಳಿಸಿ' : 'Confirm Delete'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                              >
+                                {lang === 'kn' ? 'ರದ್ದು' : 'Cancel'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(batch.batchId)}
+                              aria-label={lang === 'kn' ? 'ಅಳಿಸಿ' : 'Delete submission'}
+                              className="p-1.5 text-slate-500 hover:text-red-700 bg-white hover:bg-red-50 border border-slate-200 rounded-lg cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 6 Dedicated Document Columns Grid */}
+                      <div className="p-4 sm:p-5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                          {sixColumns.map((docItem, colIdx) => (
+                            <div key={colIdx} className="flex flex-col gap-1.5">
+                              <div className="text-[11px] font-bold text-slate-600 px-0.5 flex items-center justify-between">
+                                <span>
+                                  {lang === 'kn'
+                                    ? `ಕಾಲಮ್ ${colIdx + 1}`
+                                    : `Column ${colIdx + 1}`}
+                                </span>
+                                {docItem && (
+                                  <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                                )}
+                              </div>
+
+                              {docItem ? (
+                                <ProtectedAdminDocCell
+                                  token={adminToken}
+                                  batchId={batch.batchId}
+                                  file={docItem}
+                                  lang={lang}
+                                  onPreview={(file, blobUrl) =>
+                                    setPreviewModal({
+                                      batchId: batch.batchId,
+                                      file,
+                                      blobUrl,
+                                    })
+                                  }
+                                  onDownload={(bId, file) =>
+                                    void handleSecureDownload(bId, file)
+                                  }
+                                />
+                              ) : (
+                                <div className="rounded-xl border border-dashed border-slate-200 bg-[#F3F6FA]/60 h-full min-h-[150px] flex flex-col items-center justify-center text-[11px] text-slate-400">
+                                  <span>{lang === 'kn' ? 'ದಾಖಲೆ ಇಲ್ಲ' : 'Empty'}</span>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Document Zoom / Download Lightbox */}
+      {previewModal && adminToken && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewModal(null)}
+          className="fixed inset-0 z-50 bg-[#0A1E3D]/90 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full max-h-[90vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  {previewModal.file.originalName}
+                </h3>
+                <p className="text-xs font-mono text-slate-500 tabular-nums">
+                  {formatBytes(previewModal.file.sizeBytes)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleSecureDownload(previewModal.batchId, previewModal.file)
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{lang === 'kn' ? 'ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ' : 'Download'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewModal(null)}
+                  aria-label="Close"
+                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {previewModal.blobUrl && previewModal.file.mimeType.startsWith('image/') ? (
+              <div className="bg-[#F3F6FA] rounded-xl border border-slate-200 p-2 flex justify-center">
+                <img
+                  src={previewModal.blobUrl}
+                  alt={previewModal.file.originalName}
+                  className="max-h-[68vh] w-auto object-contain rounded"
+                />
+              </div>
+            ) : (
+              <div className="bg-[#F3F6FA] rounded-xl border border-slate-200 py-14 flex flex-col items-center justify-center gap-3 text-slate-700">
+                <FileText className="w-12 h-12 text-blue-900" aria-hidden="true" />
+                <p className="text-sm font-semibold">
+                  {lang === 'kn'
+                    ? 'PDF ಫೈಲ್ ಪೂರ್ಣವಾಗಿ ನೋಡಲು ಡೌನ್‌ಲೋಡ್ ಬಟನ್ ಒತ್ತಿ.'
+                    : 'Click Download above to open this PDF document.'}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

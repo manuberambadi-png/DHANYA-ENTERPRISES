@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
+import { AdminPortal } from './components/AdminPortal';
 import { BankingSection } from './components/BankingSection';
+import { ClientPortal, type ClientProfile } from './components/ClientPortal';
 import { ContactSection } from './components/ContactSection';
 import { DocumentBatchViewer } from './components/DocumentBatchViewer';
 import { DocumentChecklist } from './components/DocumentChecklist';
@@ -9,17 +11,35 @@ import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LogoSplash } from './components/LogoSplash';
+import { ServicePostersGallery } from './components/ServicePostersGallery';
 import { ServicesDirectory } from './components/ServicesDirectory';
 import { CategoryId, Language, SERVICES } from './data/servicesData';
 
 const CHECKLIST_STORAGE_KEY = 'dhanya_csc_checklist_v1';
 const LANG_STORAGE_KEY = 'dhanya_csc_lang_v1';
 const BATCH_ROUTE_RE = /^\/d\/([A-Za-z0-9_-]{16,64})\/?$/;
+const ADMIN_ROUTE_RE = /^\/admin\/?$/;
+const CLIENT_ROUTE_RE = /^\/(client|login|register)\/?$/;
 
 function readBatchIdFromPath(): string | null {
   if (typeof window === 'undefined') return null;
   const match = BATCH_ROUTE_RE.exec(window.location.pathname);
   return match ? match[1] : null;
+}
+
+function readIsAdminFromPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  return ADMIN_ROUTE_RE.test(window.location.pathname);
+}
+
+function readClientRouteFromPath(): { active: boolean; tab: 'login' | 'register' } {
+  if (typeof window === 'undefined') return { active: false, tab: 'register' };
+  const match = CLIENT_ROUTE_RE.exec(window.location.pathname);
+  if (!match) return { active: false, tab: 'register' };
+  return {
+    active: true,
+    tab: match[1] === 'login' ? 'login' : 'register',
+  };
 }
 
 export default function App() {
@@ -35,6 +55,19 @@ export default function App() {
   const [viewerBatchId, setViewerBatchId] = useState<string | null>(() =>
     readBatchIdFromPath()
   );
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    readIsAdminFromPath()
+  );
+  const [isClientRoute, setIsClientRoute] = useState<boolean>(
+    () => readClientRouteFromPath().active
+  );
+  const [clientAuthTab, setClientAuthTab] = useState<'login' | 'register'>(
+    () => readClientRouteFromPath().tab
+  );
+  // Client Bearer token stored strictly in React memory state (never localStorage/sessionStorage)
+  const [clientToken, setClientToken] = useState<string | null>(null);
+  const [clientProfile, setClientProfile] = useState<ClientProfile | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
   const [checklistServiceId, setChecklistServiceId] = useState<string>(SERVICES[0].id);
@@ -50,7 +83,13 @@ export default function App() {
   });
 
   useEffect(() => {
-    const onPopState = () => setViewerBatchId(readBatchIdFromPath());
+    const onPopState = () => {
+      setViewerBatchId(readBatchIdFromPath());
+      setIsAdminRoute(readIsAdminFromPath());
+      const clientState = readClientRouteFromPath();
+      setIsClientRoute(clientState.active);
+      setClientAuthTab(clientState.tab);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -116,15 +155,75 @@ export default function App() {
   const handleBackHome = () => {
     window.history.pushState({}, '', '/');
     setViewerBatchId(null);
+    setIsAdminRoute(false);
+    setIsClientRoute(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenAdmin = () => {
+    window.history.pushState({}, '', '/admin');
+    setViewerBatchId(null);
+    setIsClientRoute(false);
+    setIsAdminRoute(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenClientPortal = (tab: 'login' | 'register' = 'register') => {
+    window.history.pushState({}, '', tab === 'login' ? '/login' : '/client');
+    setViewerBatchId(null);
+    setIsAdminRoute(false);
+    setClientAuthTab(tab);
+    setIsClientRoute(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleClientUploadJump = () => {
+    window.history.pushState({}, '', '/');
+    setViewerBatchId(null);
+    setIsAdminRoute(false);
+    setIsClientRoute(false);
+    window.setTimeout(() => {
+      scrollToSection('contact');
+    }, 60);
+  };
+
+  const isSubPage = Boolean(viewerBatchId) || isAdminRoute || isClientRoute;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-slate-900">
-      {!viewerBatchId && <LogoSplash lang={lang} />}
-      <Header lang={lang} isSubPage={Boolean(viewerBatchId)} />
+      {!isSubPage && <LogoSplash lang={lang} />}
+      <Header
+        lang={lang}
+        isSubPage={isSubPage}
+        clientProfile={clientProfile}
+        onOpenClientPortal={handleOpenClientPortal}
+      />
       <main className="flex-1">
-        {viewerBatchId ? (
+        {isAdminRoute ? (
+          <AdminPortal
+            lang={lang}
+            onToggleLang={setLang}
+            onBackHome={handleBackHome}
+          />
+        ) : isClientRoute ? (
+          <ClientPortal
+            lang={lang}
+            clientToken={clientToken}
+            clientProfile={clientProfile}
+            initialTab={clientAuthTab}
+            onAuthSuccess={(token, profile) => {
+              setClientToken(token);
+              setClientProfile(profile);
+            }}
+            onLogout={() => {
+              setClientToken(null);
+              setClientProfile(null);
+            }}
+            onBackHome={handleBackHome}
+            onStartUpload={handleClientUploadJump}
+            onToggleLang={setLang}
+          />
+        ) : viewerBatchId ? (
           <DocumentBatchViewer
             batchId={viewerBatchId}
             lang={lang}
@@ -135,6 +234,10 @@ export default function App() {
           <>
             <HeroSection lang={lang} onToggleLang={setLang} />
             <FeaturedNoticesSection
+              lang={lang}
+              onRequestService={handleRequestService}
+            />
+            <ServicePostersGallery
               lang={lang}
               onRequestService={handleRequestService}
             />
@@ -165,11 +268,14 @@ export default function App() {
               lang={lang}
               selectedServiceId={formServiceId}
               onSelectServiceId={setFormServiceId}
+              clientToken={clientToken}
+              clientProfile={clientProfile}
+              onOpenClientPortal={handleOpenClientPortal}
             />
           </>
         )}
       </main>
-      <Footer lang={lang} />
+      <Footer lang={lang} onOpenAdmin={handleOpenAdmin} />
     </div>
   );
 }

@@ -9,11 +9,13 @@ import {
   Car,
   Coins,
   CreditCard,
+  FileCheck2,
   Files,
   FileSpreadsheet,
   FileText,
   Fingerprint,
   FolderOpen,
+  Gauge,
   GraduationCap,
   HardHat,
   HeartHandshake,
@@ -22,10 +24,12 @@ import {
   Landmark,
   Laptop,
   LayoutGrid,
+  Link2,
   MapPinned,
   Plane,
   Route,
   Scissors,
+  ShieldCheck,
   ShieldPlus,
   ShoppingBag,
   Sprout,
@@ -122,6 +126,16 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <Plane {...props} />;
     case 'permit-tax':
       return <Route {...props} />;
+    case 'police-verification':
+      return <ShieldCheck {...props} />;
+    case 'aadhaar-pan-link':
+      return <Link2 {...props} />;
+    case 'sslc-marks':
+      return <Award {...props} />;
+    case 'cibil-score':
+      return <Gauge {...props} />;
+    case 'mr-extract':
+      return <FileCheck2 {...props} />;
     default:
       return <FileText {...props} />;
   }

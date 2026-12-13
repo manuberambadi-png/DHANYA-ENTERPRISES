@@ -92,11 +92,14 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
   },
 ];
 
+export type NoticeCategory = 'all' | 'urgent' | 'land' | 'gov' | 'finance';
+
 export interface FeaturedNoticeItem {
   id: string;
   serviceId: string;
+  noticeCategory: Exclude<NoticeCategory, 'all'>;
   imageSrc?: string;
-  posterVariant?: 'ration-ekyc';
+  posterVariant?: 'ration-ekyc' | 'rtc' | 'mr';
   /** Optional ISO timestamp (e.g. '2026-12-22T23:59:59+05:30'). Automatically hidden after this date/time. */
   expiresAt?: string;
   lastDateKn?: string;
@@ -114,6 +117,7 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
   {
     id: 'ration-ekyc-2026',
     serviceId: 'ration',
+    noticeCategory: 'urgent',
     posterVariant: 'ration-ekyc',
     expiresAt: '2026-12-15T23:59:59+05:30',
     lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 15 ಡಿಸೆಂಬರ್ 2026',
@@ -140,6 +144,7 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
   {
     id: 'fire-dept-2026',
     serviceId: 'all-online',
+    noticeCategory: 'urgent',
     imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_8.28.22_AM_2168425e.jpeg',
     expiresAt: '2026-12-22T23:59:59+05:30',
     lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 22 ಡಿಸೆಂಬರ್ 2026',
@@ -168,6 +173,7 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
   {
     id: 'pan-pdf-poster',
     serviceId: 'pan',
+    noticeCategory: 'gov',
     imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_11.13.46_AM_c3af5702.jpeg',
     titleKn: 'ಕಳೆದುಹೋದ PAN ಕಾರ್ಡ್ — ವಾಟ್ಸಾಪ್‌ನಲ್ಲೇ PDF ಪಡೆಯಿರಿ',
     titleEn: 'Lost Your PAN Card? Get Instant PDF on WhatsApp',
@@ -191,6 +197,7 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
   {
     id: 'ssp-mobile-poster',
     serviceId: 'ssp-mobile',
+    noticeCategory: 'gov',
     imageSrc: '/assets/aistudio/WhatsApp_Image_2026-12-12_at_11.14.15_AM_0f363d19.jpeg',
     titleKn: 'SSP ಸ್ಟೇಟ್ ಸ್ಕಾಲರ್‌ಷಿಪ್ — ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಸೇವೆ',
     titleEn: 'SSP State Scholarship — New Mobile Number Link & Update',
@@ -210,6 +217,587 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
     ],
     waText:
       'Dhanya Enterprises - SSP Scholarship Mobile Number Link\nI need to update/link my new mobile number on SSP portal.',
+  },
+];
+
+export const SERVICE_POSTERS: FeaturedNoticeItem[] = [
+  {
+    id: 'rtc-bhoomi-poster',
+    serviceId: 'rtc-ec',
+    noticeCategory: 'land',
+    posterVariant: 'rtc',
+    titleKn: 'ಭೂಮಿ ಪಹಣಿ (RTC / Pahani) — ಒರಿಜಿನಲ್ ಡಿಜಿಟಲ್ ಸಹಿ ಪ್ರತಿ',
+    titleEn: 'Bhoomi RTC (Pahani) — Official Digitally Signed Copy',
+    descKn:
+      'ಕರ್ನಾಟಕ ಭೂಮಿ ಪೋರ್ಟಲ್ ಮೂಲಕ ಹಾಲಿ ಮತ್ತು ಹಳೆಯ ವರ್ಷಗಳ ಜಮೀನು ಪಹಣಿ (RTC / Form 16) ಪ್ರತಿಗಳನ್ನು ಕೇವಲ 5 ನಿಮಿಷಗಳಲ್ಲಿ ಪ್ರಿಂಟ್ ಪಡೆದುಕೊಳ್ಳಿ.',
+    descEn:
+      'Get current and historical Karnataka Bhoomi RTC (Pahani / Form 16) digitally signed extracts printed in 5 minutes.',
+    highlightsKn: [
+      'ಬ್ಯಾಂಕ್ ಬೆಳೆ ಸಾಲ, PM-KISAN, ಬೆಳೆ ವಿಮೆ ಹಾಗೂ ಜಮೀನು ನೋಂದಣಿಗೆ ಮಾನ್ಯ',
+      'ಹಾಲಿ ಮತ್ತು ಹಳೆಯ ವರ್ಷಗಳ ಪಹಣಿ ಪ್ರತಿ ತಕ್ಷಣ ಲಭ್ಯ',
+      'ತಾಲ್ಲೂಕು, ಹೋಬಳಿ, ಗ್ರಾಮ ಮತ್ತು ಸರ್ವೆ / ಹಿಸ್ಸಾ ನಂಬರ್ ತಿಳಿಸಿದರೆ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'Valid for crop loans, PM-KISAN, crop insurance & land registration',
+      'Current & previous years RTC Pahani extracts available',
+      'Provide Taluk, Hobli, Village & Survey / Hissa number',
+    ],
+    waText:
+      'Dhanya Enterprises - Bhoomi RTC (Pahani) Request\nI need a digitally signed RTC Pahani copy.',
+  },
+  {
+    id: 'mr-bhoomi-poster',
+    serviceId: 'mr-extract',
+    noticeCategory: 'land',
+    posterVariant: 'mr',
+    titleKn: 'ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ (MR) & ಖಾತಾ ಬದಲಾವಣೆ ಪ್ರತಿ',
+    titleEn: 'Bhoomi Mutation Register (MR) Extract & Khata Copy',
+    descKn:
+      'ಜಮೀನು ಖಾತಾ ಬದಲಾವಣೆ, ಪೌತಿ ಖಾತೆ, ಕ್ರಯಪತ್ರ ಹಾಗೂ ವಿಭಾಗ ಪತ್ರಕ್ಕೆ ಸಂಬಂಧಿಸಿದ ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ (MR) ಪ್ರತಿಗಳನ್ನು ಭೂಮಿ ಪೋರ್ಟಲ್ ಮೂಲಕ ಪಡೆಯಿರಿ.',
+    descEn:
+      'Obtain Mutation Register (MR) extracts for Pauthi Khata, Sale Deed, Partition & Khata transfers from Karnataka Bhoomi.',
+    highlightsKn: [
+      'ಪೌತಿ ಖಾತೆ, ಕ್ರಯಪತ್ರ, ದಾನಪತ್ರ ಮತ್ತು ವಿಭಾಗ ಪತ್ರಗಳ MR ದಾಖಲೆ',
+      'ಬ್ಯಾಂಕ್ ಸಾಲ, ಲೀಗಲ್ ಒಪಿನಿಯನ್ (EC / MR) ಹಾಗೂ ಭೂಮಿ ಸರ್ವೆಗೆ ಉಪಯುಕ್ತ',
+      'ಗ್ರಾಮ, ಸರ್ವೆ ನಂಬರ್ ಮತ್ತು MR ಸಂಖ್ಯೆ/ವರ್ಷ ತಿಳಿಸಿದರೆ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'MR copies for Pauthi Khata, Sale Deed, Gift Deed & Partition',
+      'Essential for bank loans, legal opinion & land survey',
+      'Provide Village, Survey Number & MR Number/Year',
+    ],
+    waText:
+      'Dhanya Enterprises - Mutation Register (MR) Extract\nI need a Bhoomi MR copy.',
+  },
+  {
+    id: 'ec-certificate-poster',
+    serviceId: 'rtc-ec',
+    noticeCategory: 'land',
+    imageSrc: '/assets/aistudio/EC_89b1132f.jpeg',
+    titleKn: 'ಋಣಭಾರ ಪ್ರಮಾಣ ಪತ್ರ (EC — Encumbrance Certificate)',
+    titleEn: 'Encumbrance Certificate (EC) — Form 15 / 16',
+    descKn:
+      'ಆಸ್ತಿ ಖರೀದಿ, ಬ್ಯಾಂಕ್ ಗೃಹ/ಭೂ ಸಾಲ ಮತ್ತು ಕಾನೂನು ಪರಿಶೀಲನೆಗೆ ಅಗತ್ಯವಿರುವ ಕಾವೇರಿ 2.0 ಅಧಿಕೃತ ಇಸಿ (EC) ಪ್ರಮಾಣ ಪತ್ರವನ್ನು ತಕ್ಷಣ ಪಡೆಯಿರಿ.',
+    descEn:
+      'Official Kaveri 2.0 Encumbrance Certificate (EC) for property sale, bank loans & legal verification.',
+    highlightsKn: [
+      'ಜಮೀನು / ನಿವೇಶನದ ಸರ್ವೆ ನಂಬರ್ ಅಥವಾ ಆಸ್ತಿ ವಿವರ',
+      'ಇ.ಸಿ ಬೇಕಾದ ಅವಧಿ (ವರ್ಷಗಳು) ಹಾಗೂ ಚಕ್‌ಬಂದಿ (ಬೇಕಾದಲ್ಲಿ ಮಾತ್ರ)',
+      'ಕಾವೇರಿ 2.0 ಪೋರ್ಟಲ್ ಮೂಲಕ ತ್ವರಿತ ಇ-ಸೈನ್ ಪ್ರತಿ',
+    ],
+    highlightsEn: [
+      'Property Survey / Site / Khata number',
+      'Required year range & boundary details (if applicable)',
+      'Fast e-Signed EC output via Kaveri 2.0',
+    ],
+    waText:
+      'Dhanya Enterprises - Encumbrance Certificate (EC)\nI need an EC copy for my property.',
+  },
+
+  {
+    id: 'pan-new-correction-poster',
+    serviceId: 'pan',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/PAN_CARD_8af70a08.jpeg',
+    titleKn: 'ಹೊಸ PAN ಕಾರ್ಡ್ & ತಿದ್ದುಪಡಿ (Correction) ಸೇವೆ',
+    titleEn: 'PAN Card — New Application & Name/DOB Correction',
+    descKn:
+      'ಹೊಸ ಪಾನ್ ಕಾರ್ಡ್ ಅರ್ಜಿ ಹಾಗೂ ಹೆಸರು, ಜನ್ಮ ದಿನಾಂಕ, ತಂದೆಯ ಹೆಸರು ಮತ್ತು ಫೋಟೋ/ಸಹಿ ತಿದ್ದುಪಡಿ (Correction) ಸೇವೆಗಳು OTP ಮೂಲಕ ಸುಲಭವಾಗಿ ಲಭ್ಯ.',
+    descEn:
+      'New PAN card application and Name, DOB, Father Name & Photo/Signature correction via instant OTP process.',
+    highlightsKn: [
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ವೋಟರ್ ಐಡಿ / ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್ / SSLC ಅಂಕಪಟ್ಟಿ',
+      'ಹೊಸ PAN ಅರ್ಜಿ & ತಿದ್ದುಪಡಿ (Name / DOB / Father Name)',
+      'ಇ-ಪಾನ್ (e-PAN) ತ್ವರಿತವಾಗಿ ಮತ್ತು ಫಿಸಿಕಲ್ ಕಾರ್ಡ್ ಮನೆ ವಿಳಾಸಕ್ಕೆ',
+    ],
+    highlightsEn: [
+      'Aadhaar, Voter ID, Driving License or SSLC Marks Card',
+      'Both New PAN & Corrections supported',
+      'Fast OTP-based filing with e-PAN & Physical Card',
+    ],
+    waText:
+      'Dhanya Enterprises - New / Correction PAN Card\nI want to apply for / update my PAN Card.',
+  },
+  {
+    id: 'aadhaar-pan-link-poster',
+    serviceId: 'aadhaar-pan-link',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/ADHAR_TO_PAN_LINK_b1dbad64.jpeg',
+    titleKn: 'ಆಧಾರ್ ಕಾರ್ಡ್ & ಪ್ಯಾನ್ ಕಾರ್ಡ್ ಲಿಂಕ್ ಸೇವೆ',
+    titleEn: 'Aadhaar & PAN Card Official Linking Service',
+    descKn:
+      'ನಿಮ್ಮ ಪ್ಯಾನ್ ಕಾರ್ಡ್ ನಿಷ್ಕ್ರಿಯವಾಗದಂತೆ ತಡೆಯಲು, TDS ರಿಫಂಡ್, ಬ್ಯಾಂಕ್ ಖಾತೆ ವ್ಯವಹಾರ ಮತ್ತು ITR ಸಲ್ಲಿಕೆಗೆ ಆಧಾರ್–ಪ್ಯಾನ್ ಲಿಂಕ್ ಕಡ್ಡಾಯವಾಗಿದೆ.',
+    descEn:
+      'Mandatory Aadhaar–PAN linking to keep PAN active for bank transactions, TDS refunds & Income Tax filing.',
+    highlightsKn: [
+      'TDS ರಿಫಂಡ್ ಪಡೆಯಲು & ITR ಸಲ್ಲಿಕೆಗೆ ಕಡ್ಡಾಯ',
+      'ಬ್ಯಾಂಕ್ ಖಾತೆಗಳು ಸುಗಮವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸಲು ನೆರವು',
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ಪಾನ್ ಕಾರ್ಡ್ ಮತ್ತು ಮೊಬೈಲ್ ನಂಬರ್ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'Required for TDS refunds, banking & ITR filing',
+      'Verify current link status & complete penalty/linking cleanly',
+      'Bring Aadhaar, PAN Card & linked mobile number',
+    ],
+    waText:
+      'Dhanya Enterprises - Aadhaar to PAN Link\nI want to check/complete my Aadhaar-PAN linking.',
+  },
+  {
+    id: 'pm-kisan-ekyc-poster',
+    serviceId: 'pmkisan',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/PM_KISAN_633e525f.jpeg',
+    titleKn: 'PM-KISAN ರೈತ ಬಾಂಧವರಿಗೆ ಮರು e-KYC & ಪರಿಶೀಲನೆ',
+    titleEn: 'PM-KISAN Farmer Re-eKYC & Installment Verification',
+    descKn:
+      'PM-KISAN ಯೋಜನೆಯ ಮುಂದಿನ ಕಂತಿನ ಹಣ ಬರಲು ಎಲ್ಲಾ ಫಲಾನುಭವಿ ರೈತರು ತಮ್ಮ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ ಮರು e-KYC ಸ್ಥಿತಿಯನ್ನು ತಕ್ಷಣ ಪರಿಶೀಲಿಸಿಕೊಳ್ಳಿ.',
+    descEn:
+      'Verify and complete PM-KISAN biometric Re-eKYC so your next farmer installment is credited smoothly.',
+    highlightsKn: [
+      'ಮುಂದಿನ PM-KISAN ಕಂತಿನ ಪಾವತಿ ತಡೆಯಾಗದಂತೆ ತಕ್ಷಣ e-KYC ಪೂರ್ಣಗೊಳಿಸಿ',
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ಬ್ಯಾಂಕ್ ಖಾತೆ ವಿವರ & ಪಹಣಿ (RTC) ಪರಿಶೀಲನೆ',
+      'NPCI / DBT ಬ್ಯಾಂಕ್ ಸೀಡಿಂಗ್ ಸ್ಟೇಟಸ್ ಕೂಡ ಇಲ್ಲೇ ಚೆಕ್ ಮಾಡಲಾಗುತ್ತದೆ',
+    ],
+    highlightsEn: [
+      'Prevent installment holds by completing Re-eKYC promptly',
+      'Aadhaar, Bank account & RTC verification',
+      'Includes NPCI DBT bank seeding check',
+    ],
+    waText:
+      'Dhanya Enterprises - PM-KISAN Re-eKYC\nI want to check/complete my PM-KISAN e-KYC.',
+  },
+  {
+    id: 'ssp-scholarship-2026-poster',
+    serviceId: 'all-online',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/SSP_a4746d98.jpeg',
+    titleKn: 'SSP ವಿದ್ಯಾರ್ಥಿವೇತನ (SC / ST / OBC / ಅಲ್ಪಸಂಖ್ಯಾತ) ಅರ್ಜಿ ಸೇವೆ',
+    titleEn: 'SSP State Scholarship Application — School, PUC, Degree & PG',
+    descKn:
+      '1ನೇ ತರಗತಿಯಿಂದ 10ನೇ ತರಗತಿ, PUC, ITI, ಡಿಪ್ಲೊಮಾ, ಪದವಿ (Degree), B.Ed ಮತ್ತು PG ವಿದ್ಯಾರ್ಥಿಗಳಿಗೆ SSP & NSP ವಿದ್ಯಾರ್ಥಿವೇತನ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ.',
+    descEn:
+      'Complete SSP & NSP scholarship application support for Class 1–10, PUC, ITI, Diploma, Degree, B.Ed & PG students.',
+    highlightsKn: [
+      'ವಿದ್ಯಾರ್ಥಿಯ ಆಧಾರ್, ಮೊಬೈಲ್, SSP ID / NSP OTR ID, ಜಾತಿ-ಆದಾಯ ಪ್ರಮಾಣ ಪತ್ರ',
+      'SSLC / ಹಿಂದಿನ ವರ್ಷದ ಅಂಕಪಟ್ಟಿ & ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್ (NPCI ಲಿಂಕ್)',
+      'e-Attestation ಮತ್ತು ಅರ್ಜಿ ಸ್ಟೇಟಸ್ ಪರಿಶೀಲನೆ ಸೇವೆ',
+    ],
+    highlightsEn: [
+      'Student Aadhaar, Mobile, SSP/NSP ID & Caste/Income RD',
+      'Marks cards & NPCI-seeded Bank Passbook',
+      'e-Attestation & status tracking support',
+    ],
+    waText:
+      'Dhanya Enterprises - SSP Scholarship Application\nI want to apply/renew my SSP Scholarship.',
+  },
+
+  {
+    id: 'police-verification-poster',
+    serviceId: 'police-verification',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/POLICE_VRIFECTION_3d43d848.jpeg',
+    titleKn: 'ಪೊಲೀಸ್ ಪರಿಶೀಲನೆ ಪ್ರಮಾಣಪತ್ರ (Police Verification Certificate)',
+    titleEn: 'Police Verification Certificate (PCC) Online Application',
+    descKn:
+      'ಉದ್ಯೋಗ, ಚಾಲನಾ ವೃತ್ತಿ, ಕಂಪನಿ ಸೇರ್ಪಡೆ ಹಾಗೂ ಬಾಡಿಗೆ ಪರಿಶೀಲನೆಗೆ ಅಗತ್ಯವಿರುವ ಕರ್ನಾಟಕ ಪೊಲೀಸ್ ಪರಿಶೀಲನೆ ಪ್ರಮಾಣಪತ್ರ (PCC) ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ.',
+    descEn:
+      'Karnataka Police Verification Certificate (PCC) online application for jobs, corporate joining & verification.',
+    highlightsKn: [
+      'ಒಂದು ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ & ಆಧಾರ್ ಕಾರ್ಡ್ (OTP ಮೊಬೈಲ್ ಸಹಿತ)',
+      'ವಿಳಾಸ ಪುರಾವೆ: ವೋಟರ್ ಐಡಿ / ರೇಷನ್ ಕಾರ್ಡ್ / ಬಾಡಿಗೆ ಒಪ್ಪಂದ ಪತ್ರ',
+      'ಸೇವಾ ಸಿಂಧು / ಕರ್ನಾಟಕ ರಾಜ್ಯ ಪೊಲೀಸ್ ಪೋರ್ಟಲ್ ಮೂಲಕ ಸಲ್ಲಿಕೆ',
+    ],
+    highlightsEn: [
+      '1 Passport photo & Aadhaar Card with OTP mobile',
+      'Address proof: Voter ID / Ration Card / Rent Agreement',
+      'Official Karnataka Police / Seva Sindhu portal filing',
+    ],
+    waText:
+      'Dhanya Enterprises - Police Verification Certificate\nI need to apply for a Police Verification Certificate.',
+  },
+  {
+    id: 'voter-id-mobile-poster',
+    serviceId: 'voter',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/VOTER_ID_1efc7e85.jpeg',
+    titleKn: 'ಮತದಾರರ ಗುರುತಿನ ಚೀಟಿ (Voter ID) — ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ & ತಿದ್ದುಪಡಿ',
+    titleEn: 'Voter ID (EPIC) Mobile Number Linking & Download',
+    descKn:
+      'ನಿಮ್ಮ ವೋಟರ್ ಐಡಿಗೆ ಹೊಸ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್ ಮಾಡಿ, ತಕ್ಷಣವೇ ಡಿಜಿಟಲ್ e-EPIC ಕಾರ್ಡ್ ಡೌನ್‌ಲೋಡ್ ಮತ್ತು ವಿಳಾಸ ತಿದ್ದುಪಡಿ ಮಾಡಿಸಿಕೊಳ್ಳಿ.',
+    descEn:
+      'Link your active mobile number to Voter ID (Form 8) via OTP to download e-EPIC or update address.',
+    highlightsKn: [
+      'ತಕ್ಷಣ OTP ಮೂಲಕ ವೋಟರ್ ಐಡಿಗೆ ಮೊಬೈಲ್ ನಂಬರ್ ಲಿಂಕ್',
+      'e-EPIC ಡಿಜಿಟಲ್ ವೋಟರ್ ಕಾರ್ಡ್ ಡೌನ್‌ಲೋಡ್ & PVC ಪ್ರಿಂಟ್',
+      'ಹೊಸ Voter ID ನೋಂದಣಿ ಮತ್ತು ವಿಳಾಸ ವರ್ಗಾವಣೆ ಸೇವೆ',
+    ],
+    highlightsEn: [
+      'Instant OTP-based mobile linking to EPIC',
+      'Download digital e-EPIC card immediately',
+      'New Voter ID & address correction supported',
+    ],
+    waText:
+      'Dhanya Enterprises - Voter ID Mobile Link\nI want to link my mobile number / update my Voter ID.',
+  },
+  {
+    id: 'ayushman-card-poster',
+    serviceId: 'ayushman',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/AYUSH_MAN_d4977bd7.jpeg',
+    titleKn: 'ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಹೆಲ್ತ್ ಕಾರ್ಡ್ (PM-JAY — ₹5 ಲಕ್ಷ ಉಚಿತ ಚಿಕಿತ್ಸೆ)',
+    titleEn: 'Ayushman Bharat Health Card (PM-JAY) Registration',
+    descKn:
+      'ಸರ್ಕಾರದಿಂದ ₹5 ಲಕ್ಷದವರೆಗೆ ಉಚಿತ ವೈದ್ಯಕೀಯ ಚಿಕಿತ್ಸೆ ಸೌಲಭ್ಯ ಪಡೆಯಲು ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಹೆಲ್ತ್ ಕಾರ್ಡ್ ಅನ್ನು 10 ನಿಮಿಷಗಳಲ್ಲಿ ಮಾಡಿಸಿಕೊಳ್ಳಿ.',
+    descEn:
+      'Get your Ayushman Bharat PM-JAY Health Card in 10 minutes for up to ₹5 Lakh government hospital coverage.',
+    highlightsKn: [
+      '₹5 ಲಕ್ಷದವರೆಗೆ ನಗದುರಹಿತ ವೈದ್ಯಕೀಯ ಚಿಕಿತ್ಸಾ ಸೌಲಭ್ಯ',
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ರೇಷನ್ ಕಾರ್ಡ್ & ಮೊಬೈಲ್ ನಂಬರ್ ಸಾಕು',
+      'ತಕ್ಷಣದ e-KYC ಹಾಗೂ ಆಯುಷ್ಮಾನ್ ಕಾರ್ಡ್ ಪ್ರಿಂಟ್',
+    ],
+    highlightsEn: [
+      'Up to ₹5 Lakh medical treatment coverage',
+      'Only Aadhaar, Ration Card & Mobile needed',
+      'Instant e-KYC & laminated card print',
+    ],
+    waText:
+      'Dhanya Enterprises - Ayushman Bharat Card\nI want to register/download my Ayushman Card.',
+  },
+  {
+    id: 'senior-citizen-card-poster',
+    serviceId: 'senior-citizen',
+    noticeCategory: 'land',
+    imageSrc: '/assets/aistudio/SNOR_CTINZ_0834215e.jpeg',
+    titleKn: 'ಹಿರಿಯ ನಾಗರಿಕರ ಗುರುತಿನ ಚೀಟಿ ನೊಂದಣಿ (Senior Citizen Card)',
+    titleEn: 'Karnataka Senior Citizen Identity Card Registration',
+    descKn:
+      '60 ವರ್ಷ ಮೇಲ್ಪಟ್ಟ ಹಿರಿಯ ನಾಗರಿಕರಿಗೆ ಬಸ್/ರೈಲು ರಿಯಾಯಿತಿ, ಬ್ಯಾಂಕ್ ಹೆಚ್ಚುವರಿ ಬಡ್ಡಿ, ಆಸ್ಪತ್ರೆ ಆದ್ಯತೆ ಹಾಗೂ ಸರ್ಕಾರಿ ಸೌಲಭ್ಯಗಳಿಗೆ ಗುರುತಿನ ಚೀಟಿ ನೋಂದಣಿ.',
+    descEn:
+      'Official Senior Citizen ID Card (60+ years) for travel concessions, bank benefits & government welfare access.',
+    highlightsKn: [
+      'ಸಾರ್ವಜನಿಕ ಸಾರಿಗೆ ರಿಯಾಯಿತಿ, ಆಸ್ಪತ್ರೆ & ಬ್ಯಾಂಕ್ ಸೌಲಭ್ಯಗಳು',
+      'ಆಧಾರ್ ಕಾರ್ಡ್ (60+ ವರ್ಷ), 2 ಫೋಟೋ & ರಕ್ತದ ಗುಂಪು ವಿವರ',
+      'ಸೇವಾ ಸಿಂಧು ಅಧಿಕೃತ ನೋಂದಣಿ & PVC ಕಾರ್ಡ್ ಪ್ರಿಂಟ್',
+    ],
+    highlightsEn: [
+      'Travel discounts, healthcare & banking priority',
+      'Aadhaar (60+ yrs), 2 photos & blood group',
+      'Official Seva Sindhu card & print',
+    ],
+    waText:
+      'Dhanya Enterprises - Senior Citizen Card\nI want to apply for Senior Citizen ID Card.',
+  },
+  {
+    id: 'marriage-certificate-poster',
+    serviceId: 'marriage',
+    noticeCategory: 'land',
+    imageSrc: '/assets/aistudio/MARRIGE_CRT_b53a1534.jpeg',
+    titleKn: 'ಮದುವೆ ನೋಂದಣಿ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ (Marriage Certificate)',
+    titleEn: 'Official Marriage Registration & Certificate (Kaveri)',
+    descKn:
+      'ಕರ್ನಾಟಕ ಮುದ್ರಾಂಕ ಮತ್ತು ನೋಂದಣಿ ಇಲಾಖೆಯ ನಿಯಮಾನುಸಾರ ಅಧಿಕೃತ ವಿವಾಹ ನೋಂದಣಿ ಅರ್ಜಿ, ಅಗತ್ಯ ದಾಖಲೆ ಸಿದ್ಧತೆ ಮತ್ತು ಸ್ಲಾಟ್ ಬುಕಿಂಗ್.',
+    descEn:
+      'Complete Marriage Certificate online application & document preparation under Karnataka Dept of Stamps & Registration.',
+    highlightsKn: [
+      'ದಂಪತಿಗಳ ಆಧಾರ್, ಪಾನ್ / ವೋಟರ್ / ಜನನ ಪ್ರಮಾಣ ಪತ್ರ',
+      'ಮದುವೆ ಆಹ್ವಾನ ಪತ್ರಿಕೆ, ಮದುವೆ ಫೋಟೋಗಳು & 3 ಸಾಕ್ಷಿದಾರರ ಆಧಾರ್',
+      'ತ್ವರಿತ ಹಾಗೂ ನಿಯಮಾನುಸಾರ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಸಲ್ಲಿಕೆ',
+    ],
+    highlightsEn: [
+      'Couple Aadhaar, PAN/Voter/Birth proof',
+      'Wedding invitation, ceremony photos & 3 witnesses Aadhaar',
+      'Accurate Kaveri portal filing & appointment support',
+    ],
+    waText:
+      'Dhanya Enterprises - Marriage Registration\nI need assistance with Marriage Certificate registration.',
+  },
+  {
+    id: 'sslc-marks-card-poster',
+    serviceId: 'sslc-marks',
+    noticeCategory: 'land',
+    imageSrc: '/assets/aistudio/SSLC_MARKS_CARD_LOT_d70146d2.jpeg',
+    titleKn: 'ಕಳೆದುಹೋದ / ಹಾನಿಯಾದ SSLC ಅಂಕ ಪಟ್ಟಿ (Duplicate Marks Card)',
+    titleEn: 'Lost / Damaged SSLC Marks Card Retrieval Service',
+    descKn:
+      'ನಿಮ್ಮ SSLC ಅಂಕ ಪಟ್ಟಿ ಕಳೆದುಹೋಗಿದ್ದರೆ, ಹರಿದಿದ್ದರೆ ಅಥವಾ ಸುಟ್ಟುಹೋಗಿದ್ದರೆ, ನಕಲು (Duplicate) ಅಂಕಪಟ್ಟಿ ಪಡೆಯಲು ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಸೇವೆ.',
+    descEn:
+      'Lost, torn, or damaged SSLC Marks Card? We process your official duplicate marks card retrieval application.',
+    highlightsKn: [
+      'ಹಳೆಯ ನೋಂದಣಿ ಸಂಖ್ಯೆ (Reg No), ಉತ್ತೀರ್ಣರಾದ ವರ್ಷ & ಶಾಲೆಯ ವಿವರ',
+      'ಆಧಾರ್ ಕಾರ್ಡ್ & ಅಗತ್ಯವಿರುವ ಪ್ರಮಾಣಪತ್ರ ಸಲ್ಲಿಕೆ ಮಾರ್ಗದರ್ಶನ',
+      'ತ್ವರಿತ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ & ಸ್ಟೇಟಸ್ ಟ್ರ್ಯಾಕಿಂಗ್',
+    ],
+    highlightsEn: [
+      'Previous Registration Number, Passing Year & School details',
+      'Aadhaar & supporting affidavit guidance',
+      'Complete online KSEAB duplicate card application',
+    ],
+    waText:
+      'Dhanya Enterprises - Duplicate SSLC Marks Card\nI lost my SSLC marks card and need help retrieving it.',
+  },
+  {
+    id: 'passport-service-poster',
+    serviceId: 'passport',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/PASSPORT_e5f0d53e.jpeg',
+    titleKn: 'ಪಾಸ್‌ಪೋರ್ಟ್ ನೋಂದಣಿ & ನವೀಕರಣ ಸೇವೆ (Passport Seva)',
+    titleEn: 'Passport Registration, Renewal & Appointment Slot',
+    descKn:
+      'ಹೊಸ ಪಾಸ್‌ಪೋರ್ಟ್ ಅರ್ಜಿ, ರಿನ್ಯೂವಲ್ (Renewal), ತತ್ಕಾಲ್ ಹಾಗೂ ಪೊಲೀಸ್ ಕ್ಲಿಯರೆನ್ಸ್ (PCC) ಅರ್ಜಿ ಮತ್ತು ಪಾಸ್‌ಪೋರ್ಟ್ ಕೇಂದ್ರದ ಸ್ಲಾಟ್ ಬುಕಿಂಗ್.',
+    descEn:
+      'Fresh Passport, Renewal, Tatkal & Police Clearance Certificate (PCC) online application and PSK slot booking.',
+    highlightsKn: [
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ಪಾನ್ / ವೋಟರ್ / ಡ್ರೈವಿಂಗ್ ಲೈಸೆನ್ಸ್',
+      'ಜನನ ಪ್ರಮಾಣ ಪತ್ರ / SSLC ಅಂಕಪಟ್ಟಿ (ಶಿಕ್ಷಣ ದಾಖಲೆ)',
+      'ಎಲ್ಲಾ ದಾಖಲೆಗಳಲ್ಲಿ ಹೆಸರು ಮತ್ತು ಜನ್ಮ ದಿನಾಂಕ ಒಂದೇ ಇರಬೇಕು',
+    ],
+    highlightsEn: [
+      'Aadhaar, PAN, Voter ID or Driving License',
+      'Birth Certificate / SSLC Marks Card for DOB & ECNR',
+      'Fast PSK appointment slot scheduling',
+    ],
+    waText:
+      'Dhanya Enterprises - Passport Service\nI want to apply for / renew my Passport.',
+  },
+  {
+    id: 'eshram-card-poster',
+    serviceId: 'eshram',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/E_SHARM_74eab71a.jpeg',
+    titleKn: 'ಇ-ಶ್ರಮ ಕಾರ್ಡ್ (e-Shram Card — ಅಸಂಘಟಿತ ಕಾರ್ಮಿಕರಿಗೆ ₹2 ಲಕ್ಷ ವಿಮೆ)',
+    titleEn: 'e-Shram Card Registration for Unorganised Workers',
+    descKn:
+      'ರೈತರು, ಟೈಲರ್, ಚಾಲಕರು, ಅಂಗಡಿಕಾರರು, ಕಟ್ಟಡ ಕಾರ್ಮಿಕರು ಹಾಗೂ ಗೃಹ ಕಾರ್ಮಿಕರಿಗೆ ₹2 ಲಕ್ಷ ಅಪಘಾತ ವಿಮೆ ಸಹಿತ ಇ-ಶ್ರಮ ಕಾರ್ಡ್ 10 ನಿಮಿಷಗಳಲ್ಲಿ.',
+    descEn:
+      'Official e-Shram UAN card in 10 minutes with ₹2 Lakh accidental insurance for farmers, drivers, tailors & workers.',
+    highlightsKn: [
+      '₹2 ಲಕ್ಷದ ಅಪಘಾತ ವಿಮೆ & ಸರ್ಕಾರಿ ಪಿಂಚಣಿ ಯೋಜನೆಗಳ ಸೌಲಭ್ಯ',
+      'ಆಧಾರ್ ಕಾರ್ಡ್, ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್ & ನಾಮಿನಿ ವಿವರ ಸಾಕು',
+      'ಕಾರ್ಡ್ ತಕ್ಷಣವೇ ಪ್ರಿಂಟ್ & ಲ್ಯಾಮಿನೇಷನ್ ಲಭ್ಯ',
+    ],
+    highlightsEn: [
+      '₹2 Lakh accidental cover & PMSYM pension eligibility',
+      'Bring Aadhaar, Bank Passbook & Nominee details',
+      'Instant UAN card print',
+    ],
+    waText:
+      'Dhanya Enterprises - e-Shram Card\nI want to register for an e-Shram Card.',
+  },
+  {
+    id: 'jeevana-pramana-poster',
+    serviceId: 'jeevana-pramana',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/LIFE_CRT_b43174c6.jpeg',
+    titleKn: 'ಜೀವನ ಪ್ರಮಾಣ ಪತ್ರ (Jeevan Pramaan — ಪಿಂಚಣಿದಾರರ Life Certificate)',
+    titleEn: 'Jeevan Pramaan — Digital Life Certificate for Pensioners',
+    descKn:
+      'ನಿವೃತ್ತ ಸರ್ಕಾರಿ ನೌಕರರು, EPFO ಹಾಗೂ ಕುಟುಂಬ ಪಿಂಚಣಿದಾರರು ಬ್ಯಾಂಕ್ ಅಥವಾ ಕಚೇರಿಗೆ ಅಲೆಯದೇ 10 ನಿಮಿಷಗಳಲ್ಲಿ ಆನ್‌ಲೈನ್ ಜೀವನ ಪ್ರಮಾಣ ಪತ್ರ ಸಲ್ಲಿಸಿ.',
+    descEn:
+      'Pensioners can submit biometric / face-auth Digital Life Certificate (Jeevan Pramaan) in 10 minutes without visiting the bank.',
+    highlightsKn: [
+      'ಬೆರಳಚ್ಚು (Biometric) ಅಥವಾ ಫೇಸ್ ಸ್ಕ್ಯಾನ್ ಮೂಲಕ ತಕ್ಷಣ ಪ್ರಮಾಣೀಕರಣ',
+      'ಪಿಂಚಣಿದಾರರ ಆಧಾರ್, PPO ಸಂಖ್ಯೆ & ಬ್ಯಾಂಕ್ ಖಾತೆ ವಿವರ ಸಾಕು',
+      'ಡಿಜಿಟಲ್ ರಸೀದಿ ತಕ್ಷಣ ಪ್ರಿಂಟ್ & ಬ್ಯಾಂಕ್‌ಗೆ ಆನ್‌ಲೈನ್ ರವಾನೆ',
+    ],
+    highlightsEn: [
+      'Instant Biometric / Face authentication DLC',
+      'Requires Aadhaar, PPO Number & Pension Bank Account',
+      'Digital acknowledgment certificate printed immediately',
+    ],
+    waText:
+      'Dhanya Enterprises - Jeevan Pramaan (Life Certificate)\nI need Digital Life Certificate filing.',
+  },
+  {
+    id: 'epfo-services-poster',
+    serviceId: 'epfo',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/EPFO_5e364a3c.jpeg',
+    titleKn: 'EPFO / PF ಆನ್‌ಲೈನ್ ಸೇವೆಗಳು (UAN KYC, PF ಕ್ಲೈಮ್ & ಟ್ರಾನ್ಸ್‌ಫರ್)',
+    titleEn: 'EPFO / PF Services — UAN Activation, KYC, Claim & Transfer',
+    descKn:
+      'UAN ಆ್ಯಕ್ಟಿವೇಷನ್, ಬ್ಯಾಂಕ್/ಪಾನ್ KYC ಅಪ್‌ಡೇಟ್, ಅಡ್ವಾನ್ಸ್ & ಫುಲ್ PF ಕ್ಲೈಮ್, ಹಳೆಯ ಕಂಪನಿಯ PF ಟ್ರಾನ್ಸ್‌ಫರ್ ಹಾಗೂ ಹೆಸರು/DOB ತಿದ್ದುಪಡಿ.',
+    descEn:
+      'Complete EPFO assistance: UAN Activation, KYC Update, Advance/Full PF Withdrawal, PF Transfer & Rejection fixes.',
+    highlightsKn: [
+      'UAN ಆ್ಯಕ್ಟಿವೇಷನ್, KYC ಅಪ್‌ಡೇಟ್ & ಪಾಸ್‌ಬುಕ್ ಪರಿಶೀಲನೆ',
+      'ಅಡ್ವಾನ್ಸ್ ಕ್ಲೈಮ್, ಫುಲ್ ಕ್ಲೈಮ್ & ಕಂಪನಿ ಟ್ರಾನ್ಸ್‌ಫರ್',
+      'ರಿಜೆಕ್ಷನ್ ಕಾರಣ ಪರಿಶೀಲನೆ & ತಪ್ಪಾದ ವಿವರಗಳ ಸರಿಪಡಿಸುವಿಕೆ',
+    ],
+    highlightsEn: [
+      'UAN activation, Bank/PAN KYC & Transfer Out',
+      'Advance & Full PF Settlement claims',
+      'Name / DOB correction & claim rejection resolution',
+    ],
+    waText:
+      'Dhanya Enterprises - EPFO / PF Service\nI need help with UAN / PF Withdrawal / KYC.',
+  },
+  {
+    id: 'npci-aadhaar-seeding-poster',
+    serviceId: 'npci',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/NPIC_f3c54c99.jpeg',
+    titleKn: 'NPCI ಆಧಾರ್ ಮ್ಯಾಪಿಂಗ್ & ಬ್ಯಾಂಕ್ ಸೀಡಿಂಗ್ ಸೇವೆ (DBT / ಗ್ಯಾರಂಟಿ)',
+    titleEn: 'NPCI Aadhaar Mapping & Bank Seeding Status',
+    descKn:
+      'ಗೃಹಲಕ್ಷ್ಮಿ, ಅನ್ನಭಾಗ್ಯ, PM-KISAN, ವಿದ್ಯಾರ್ಥಿವೇತನ ಮತ್ತು ಸರ್ಕಾರಿ DBT ಹಣ ನಿಮ್ಮ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ನೇರವಾಗಿ ಜಮೆಯಾಗಲು NPCI ಸೀಡಿಂಗ್ ಪರಿಶೀಲಿಸಿ.',
+    descEn:
+      'Check and update NPCI Aadhaar bank seeding so Gruhalakshmi, PM-KISAN & Scholarship DBT payments credit without fail.',
+    highlightsKn: [
+      'SBI, Canara, Karnataka Bank, HDFC, Axis, IPPB ಸೇರಿದಂತೆ ಎಲ್ಲಾ ಬ್ಯಾಂಕ್ ಪರಿಶೀಲನೆ',
+      'ಹಳೆಯ ಬ್ಯಾಂಕ್ ಸೀಡಿಂಗ್ ತೆಗೆದು ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಖಾತೆಗೆ ಸೀಡಿಂಗ್ ಮಾರ್ಗದರ್ಶನ',
+      'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್ & ಆಧಾರ್ ಕಾರ್ಡ್‌ನೊಂದಿಗೆ ತಕ್ಷಣ ಚೆಕ್ ಮಾಡಿ',
+    ],
+    highlightsEn: [
+      'Works for SBI, Canara, Karnataka Bank, IPPB & all banks',
+      'Resolve failed DBT transfers cleanly',
+      'Instant NPCI seeding status verification',
+    ],
+    waText:
+      'Dhanya Enterprises - NPCI Aadhaar Bank Seeding\nI want to check my NPCI Aadhaar-bank link status.',
+  },
+  {
+    id: 'udyam-msme-poster',
+    serviceId: 'msme',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/MSME_9141ff60.jpeg',
+    titleKn: 'ಉದ್ಯಮ್ ನೋಂದಣಿ / MSME ಪ್ರಮಾಣ ಪತ್ರ (Udyam Registration)',
+    titleEn: 'Udyam Registration (MSME Certificate) for Businesses',
+    descKn:
+      'ಚಿಕ್ಕ ಮತ್ತು ಮಧ್ಯಮ ಉದ್ಯಮಗಳು, ಅಂಗಡಿಗಳು, ಗ್ಯಾರೇಜ್, ಹೋಟೆಲ್ ಮತ್ತು ಗೃಹ ಉದ್ಯಮಗಳಿಗೆ ಅಧಿಕೃತ ಸರ್ಕಾರಿ ಉದ್ಯಮ್ (MSME) ಪ್ರಮಾಣ ಪತ್ರ ಅಂದೇ ಲಭ್ಯ.',
+    descEn:
+      'Same-day official MSME / Udyam Registration certificate for shops, workshops, small industries & Mudra loans.',
+    highlightsKn: [
+      'ಬ್ಯಾಂಕ್ ವ್ಯಾಪಾರ ಸಾಲ (Mudra / PMEGP) & ಸರ್ಕಾರಿ ಸಬ್ಸಿಡಿಗೆ ಕಡ್ಡಾಯ',
+      'ಸರ್ಕಾರಿ ಟೆಂಡರ್‌ಗಳು ಮತ್ತು ವ್ಯಾಪಾರದ ವಿಶ್ವಾಸಾರ್ಹತೆಗೆ ಅಧಿಕೃತ ಮಾನ್ಯತೆ',
+      'ಹೊಸ ನೋಂದಣಿ, ತಿದ್ದುಪಡಿ ಮತ್ತು ಪ್ರಮಾಣ ಪತ್ರ ಡೌನ್‌ಲೋಡ್',
+    ],
+    highlightsEn: [
+      'Mandatory for Mudra/Business Loans & Govt Subsidies',
+      'Same-day Udyam Registration & certificate print',
+      'New registration & existing Udyam updates',
+    ],
+    waText:
+      'Dhanya Enterprises - MSME / Udyam Registration\nI want to register my business for Udyam MSME.',
+  },
+  {
+    id: 'fssai-license-poster',
+    serviceId: 'fssai',
+    noticeCategory: 'gov',
+    imageSrc: '/assets/aistudio/FSSAI_59e26f45.jpeg',
+    titleKn: 'FSSAI ಆಹಾರ ಪರವಾನಗಿ ನೋಂದಣಿ (Food License — FoSCoS)',
+    titleEn: 'FSSAI Food License & Registration (FoSCoS)',
+    descKn:
+      'ಕಿರಾಣಿ ಅಂಗಡಿ, ಹೋಟೆಲ್, ಬೇಕರಿ, ಟೀ ಸ್ಟಾಲ್, ಕ್ಯಾಟರಿಂಗ್, ಡೈರಿ ಮತ್ತು ಎಲ್ಲಾ ಆಹಾರ ವ್ಯವಹಾರಗಳಿಗೆ ಸರ್ಕಾರ ಮಾನ್ಯತೆ ಪಡೆದ FSSAI ಪರವಾನಗಿ ನೋಂದಣಿ.',
+    descEn:
+      'Mandatory FoSCoS FSSAI Food License registration & renewal for hotels, bakeries, grocery shops & food businesses.',
+    highlightsKn: [
+      'ಹೋಟೆಲ್, ಬೇಕರಿ, ದಿನಸಿ ಅಂಗಡಿ & ಹೋಂ-ಮೇಡ್ ಆಹಾರ ಉದ್ಯಮಗಳಿಗೆ ಅಗತ್ಯ',
+      'ಆಧಾರ್, ಪಾನ್, 1 ಫೋಟೋ ಹಾಗೂ ಅಂಗಡಿ ಬಾಡಿಗೆ ಕರಾರು / ಕರೆಂಟ್ ಬಿಲ್',
+      'ನಿಯಮಾನುಸಾರ ತ್ವರಿತ ನೋಂದಣಿ & ನವೀಕರಣ ಸೇವೆ',
+    ],
+    highlightsEn: [
+      'Required for hotels, bakeries, groceries & catering',
+      'Aadhaar, PAN, photo & shop address proof',
+      'Fast registration & renewal filing',
+    ],
+    waText:
+      'Dhanya Enterprises - FSSAI Food License\nI need FSSAI registration/renewal for my shop.',
+  },
+  {
+    id: 'tailoring-cert-poster',
+    serviceId: 'tailoring',
+    noticeCategory: 'land',
+    imageSrc: '/assets/aistudio/TILRING_CRT_72e13c36.jpeg',
+    titleKn: 'ಟೈಲರಿಂಗ್ ಪ್ರಮಾಣ ಪತ್ರ (Tailoring Certificate Registration)',
+    titleEn: 'Tailoring Certificate — Self-Employment & Scheme Support',
+    descKn:
+      'ಉಚಿತ ಹೊಲಿಗೆ ಯಂತ್ರ ಯೋಜನೆ, ಸ್ವಯಂ ಉದ್ಯೋಗ ಸಾಲ ಹಾಗೂ ಕೌಶಲ್ಯ ಗುರುತಿಗಾಗಿ ಅಧಿಕೃತ ಟೈಲರಿಂಗ್ ಪ್ರಮಾಣ ಪತ್ರ ಅರ್ಜಿ ಸೇವೆ.',
+    descEn:
+      'Tailoring skill certificate registration for sewing machine welfare schemes, self-employment & Mudra loan support.',
+    highlightsKn: [
+      'ಸ್ವಯಂ ಉದ್ಯೋಗ ಮತ್ತು ಸರ್ಕಾರದ ಉಚಿತ ಹೊಲಿಗೆ ಯಂತ್ರ ಯೋಜನೆಗೆ ಉಪಯುಕ್ತ',
+      'ಆಧಾರ್ ಕಾರ್ಡ್, 2 ಫೋಟೋ ಮತ್ತು ಮೊಬೈಲ್ ನಂಬರ್ ಸಾಕು',
+      'ಸಂಪೂರ್ಣ ಅರ್ಜಿ ಮಾರ್ಗದರ್ಶನ & ಪ್ರಮಾಣ ಪತ್ರ ಸೇವೆ',
+    ],
+    highlightsEn: [
+      'Helpful for free sewing machine & self-employment schemes',
+      'Aadhaar Card, 2 photos & mobile number needed',
+      'Complete application & registration assistance',
+    ],
+    waText:
+      'Dhanya Enterprises - Tailoring Certificate\nI want details for Tailoring Certificate registration.',
+  },
+  {
+    id: 'vehicle-insurance-poster',
+    serviceId: 'vehicle-insurance',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/INSURENCE_9f38ab1e.jpeg',
+    titleKn: 'ಎಲ್ಲಾ ವಾಹನ ವಿಮೆಗಳು ರಿಯಾಯಿತಿ ದರದಲ್ಲಿ (2W / Car / Goods / Tractor)',
+    titleEn: 'All Vehicle Insurance at Discounted Rates — Instant Policy',
+    descKn:
+      'ಬೈಕ್, ಆಟೋ, ಕಾರು, ಟೆಂಪೋ, ಟ್ಯಾಕ್ಸಿ, ಬಸ್, ಟ್ರ್ಯಾಕ್ಟರ್, JCB ಹಾಗೂ ವಾಣಿಜ್ಯ ವಾಹನಗಳಿಗೆ ಫಸ್ಟ್ ಪಾರ್ಟಿ ಮತ್ತು ಥರ್ಡ್ ಪಾರ್ಟಿ ವಿಮೆ ಕೇವಲ 10 ನಿಮಿಷಗಳಲ್ಲಿ.',
+    descEn:
+      'First-party & Third-party insurance in 10 minutes for Bikes, Autos, Cars, Taxis, Tractors, Buses, JCB & Commercial vehicles.',
+    highlightsKn: [
+      'ಬೈಕ್, ಆಟೋ, ಕಾರು, ಟ್ರ್ಯಾಕ್ಟರ್, ಟ್ಯಾಕ್ಸಿ, ಬಸ್ & ಕನ್ಸ್ಟ್ರಕ್ಷನ್ ವಾಹನಗಳು',
+      'ಡ್ರೈವರ್ ಮೆಡಿಕ್ಲೇಮ್ & ಪರ್ಸನಲ್ ಆಕ್ಸಿಡೆಂಟ್ ವಿಮೆ ಸೌಲಭ್ಯ',
+      'RC ಪ್ರತಿ ವಾಟ್ಸಾಪ್ ಮಾಡಿದರೆ 10 ನಿಮಿಷಗಳಲ್ಲಿ ಪಾಲಿಸಿ PDF ಲಭ್ಯ',
+    ],
+    highlightsEn: [
+      '2W, 3W, Car, Taxi, Tractor, Bus, JCB & Goods vehicles',
+      'Comprehensive & Third-Party instant PDF policy',
+      'Send RC photo on WhatsApp for quick quote',
+    ],
+    waText:
+      'Dhanya Enterprises - Vehicle Insurance Quote\nPlease share insurance quote for my vehicle.',
+  },
+  {
+    id: 'cibil-score-poster',
+    serviceId: 'cibil-score',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/CIBIL_eefde5d4.jpeg',
+    titleKn: 'ಸಿಬಿಲ್ ಸ್ಕೋರ್ (CIBIL Score) ಪರಿಶೀಲನೆ & PDF ವರದಿ',
+    titleEn: 'CIBIL Credit Score Check & Official PDF Report in 5 Minutes',
+    descKn:
+      'ಗೃಹ ಸಾಲ, ವಾಹನ ಸಾಲ, ವ್ಯಾಪಾರ ಸಾಲ ಅಥವಾ ವೈಯಕ್ತಿಕ ಸಾಲ ಪಡೆಯುವ ಮೊದಲು ಕೇವಲ 5 ನಿಮಿಷಗಳಲ್ಲಿ ನಿಮ್ಮ ಅಧಿಕೃತ CIBIL Score ಹಾಗೂ PDF ವರದಿ ಪಡೆಯಿರಿ.',
+    descEn:
+      'Check your exact CIBIL Credit Score & receive a full PDF report on WhatsApp in 5 minutes before applying for any loan.',
+    highlightsKn: [
+      'ಕೇವಲ 5 ನಿಮಿಷಗಳಲ್ಲಿ ಅಧಿಕೃತ ಕ್ರೆಡಿಟ್ ಸ್ಕೋರ್ ಪರಿಶೀಲನೆ',
+      'ಸಂಪೂರ್ಣ CIBIL ವರದಿಯ PDF ಪ್ರತಿಯನ್ನು ವಾಟ್ಸಾಪ್ ಮೂಲಕ ಪಡೆಯಿರಿ',
+      'ಸಾಲದ ಅರ್ಹತೆ ಹೆಚ್ಚಿಸಿಕೊಳ್ಳಲು ತಜ್ಞರ ಮಾರ್ಗದರ್ಶನ',
+    ],
+    highlightsEn: [
+      'Exact CIBIL score checked in 5 minutes',
+      'Detailed credit health report PDF sent to WhatsApp',
+      'Guidance before applying for Home/Car/Business loans',
+    ],
+    waText:
+      'Dhanya Enterprises - CIBIL Score Check\nI want to check my CIBIL score and get the PDF report.',
+  },
+  {
+    id: 'tours-travels-poster',
+    serviceId: 'bus-ticket',
+    noticeCategory: 'finance',
+    imageSrc: '/assets/aistudio/TRAVAL_33c17616.jpeg',
+    titleKn: 'ಟೂರ್ಸ್ & ಟ್ರಾವೆಲ್ಸ್ — ರೈಲು, ಬಸ್ & ವಿಮಾನ ಟಿಕೆಟ್ ಬುಕಿಂಗ್',
+    titleEn: 'Tours & Travels — Confirmed Train, Bus & Flight Tickets',
+    descKn:
+      'KSRTC / ಖಾಸಗಿ ಸ್ಲೀಪರ್ ಬಸ್, IRCTC ರೈಲು (Tatkal ಸಹಿತ) ಹಾಗೂ ದೇಶೀಯ–ಅಂತರರಾಷ್ಟ್ರೀಯ ವಿಮಾನ ಟಿಕೆಟ್‌ಗಳನ್ನು ತಕ್ಷಣವೇ ದೃಢೀಕರಿಸಿ ಕೊಡಲಾಗುತ್ತದೆ.',
+    descEn:
+      'Instant confirmed KSRTC/Sleeper Bus, IRCTC Railway (incl. Tatkal) and Domestic/International Flight ticket booking.',
+    highlightsKn: [
+      'ರೈಲು ಟಿಕೆಟ್ (IRCTC ಸಾಮಾನ್ಯ & ತತ್ಕಾಲ್ ಬುಕಿಂಗ್)',
+      'KSRTC, ವೋಲ್ವೋ & ಖಾಸಗಿ ಸ್ಲೀಪರ್ ಬಸ್ ಟಿಕೆಟ್',
+      'ದೇಶೀಯ ಹಾಗೂ ಅಂತರರಾಷ್ಟ್ರೀಯ ವಿಮಾನ ಟಿಕೆಟ್ & ಬೋರ್ಡಿಂಗ್ ಪಾಸ್',
+    ],
+    highlightsEn: [
+      'IRCTC Regular & Tatkal Train Ticket Booking',
+      'KSRTC, Volvo & AC Sleeper Bus Tickets',
+      'Domestic & International Flight Tickets',
+    ],
+    waText:
+      'Dhanya Enterprises - Travel Ticket Booking\nI want to book Bus / Train / Flight tickets.',
   },
 ];
 
@@ -821,6 +1409,86 @@ export const SERVICES: ServiceItem[] = [
     docsEn: ['Vehicle RC & Chassis Number', 'Aadhaar Card & Insurance', 'Mobile Number'],
     keywords: 'permit road tax rto parivahan vahan driving license ll dl',
   },
+  {
+    id: 'police-verification',
+    code: 'DE-38',
+    cat: 'gov',
+    catKn: 'ಸರ್ಕಾರಿ & ಆನ್‌ಲೈನ್',
+    catEn: 'Government & Online',
+    portalKn: 'ಕರ್ನಾಟಕ ರಾಜ್ಯ ಪೊಲೀಸ್ / ಸೇವಾ ಸಿಂಧು',
+    portalEn: 'Karnataka Police / Seva Sindhu',
+    nameKn: 'ಪೊಲೀಸ್ ಪರಿಶೀಲನೆ ಪ್ರಮಾಣಪತ್ರ (Police Verification / PCC)',
+    nameEn: 'Police Verification Certificate (PCC)',
+    timeKn: '7 ರಿಂದ 15 ದಿನಗಳು',
+    timeEn: '7 to 15 Working Days',
+    docsKn: ['1 ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ', 'ಆಧಾರ್ ಕಾರ್ಡ್ & OTP ಮೊಬೈಲ್', 'ವಿಳಾಸ ಪುರಾವೆ (ವೋಟರ್ / ರೇಷನ್ / ಬಾಡಿಗೆ ಒಪ್ಪಂದ)'],
+    docsEn: ['1 Passport Photo', 'Aadhaar Card & OTP Mobile', 'Address Proof (Voter / Ration / Rent Agreement)'],
+    keywords: 'police verification certificate pcc character job rent',
+  },
+  {
+    id: 'aadhaar-pan-link',
+    code: 'DE-39',
+    cat: 'gov',
+    catKn: 'ಸರ್ಕಾರಿ & ಆನ್‌ಲೈನ್',
+    catEn: 'Government & Online',
+    portalKn: 'ಆದಾಯ ತೆರಿಗೆ ಇಲಾಖೆ (e-Filing)',
+    portalEn: 'Income Tax e-Filing Portal',
+    nameKn: 'ಆಧಾರ್ & ಪಾನ್ ಕಾರ್ಡ್ ಲಿಂಕ್ (Aadhaar-PAN Link)',
+    nameEn: 'Aadhaar & PAN Card Linking & Status Check',
+    timeKn: 'ತಕ್ಷಣ ಅರ್ಜಿ / ಸ್ಟೇಟಸ್',
+    timeEn: 'Instant Filing & Status Check',
+    docsKn: ['ಆಧಾರ್ ಕಾರ್ಡ್', 'ಪಾನ್ ಕಾರ್ಡ್', 'ಆಧಾರ್ ಲಿಂಕ್ ಮೊಬೈಲ್ ನಂಬರ್'],
+    docsEn: ['Aadhaar Card', 'PAN Card', 'Aadhaar-linked Mobile Number'],
+    keywords: 'aadhaar pan link tds bank itr income tax',
+  },
+  {
+    id: 'sslc-marks',
+    code: 'DE-40',
+    cat: 'certificates',
+    catKn: 'ಪ್ರಮಾಣ ಪತ್ರ & ದಾಖಲೆ',
+    catEn: 'Certificates & Documents',
+    portalKn: 'KSEAB ಕರ್ನಾಟಕ ಪರೀಕ್ಷಾ ಮಂಡಳಿ',
+    portalEn: 'KSEAB Board Portal',
+    nameKn: 'ನಕಲು SSLC ಅಂಕಪಟ್ಟಿ ಅರ್ಜಿ (Duplicate Marks Card)',
+    nameEn: 'Lost / Duplicate SSLC Marks Card Application',
+    timeKn: 'ಆನ್‌ಲೈನ್ ಅರ್ಜಿ & ಟ್ರ್ಯಾಕಿಂಗ್',
+    timeEn: 'Online Filing & Tracking',
+    docsKn: ['SSLC ನೋಂದಣಿ ಸಂಖ್ಯೆ & ಉತ್ತೀರ್ಣ ವರ್ಷ', 'ಆಧಾರ್ ಕಾರ್ಡ್', 'ಶಾಲಾ ವಿವರ & ಅಫಿಡವಿಟ್'],
+    docsEn: ['SSLC Registration Number & Year', 'Aadhaar Card', 'School Details & Affidavit'],
+    keywords: 'sslc marks card lost burnt duplicate kseab 10th',
+  },
+  {
+    id: 'cibil-score',
+    code: 'DE-41',
+    cat: 'banking',
+    catKn: 'ಬ್ಯಾಂಕಿಂಗ್, ವಿಮೆ & ಸಾಲ',
+    catEn: 'Banking, Insurance & Loans',
+    portalKn: 'CIBIL / ಕ್ರೆಡಿಟ್ ಬ್ಯೂರೋ',
+    portalEn: 'CIBIL Credit Report',
+    nameKn: 'ಸಿಬಿಲ್ ಸ್ಕೋರ್ ಪರಿಶೀಲನೆ & PDF ವರದಿ (CIBIL Score)',
+    nameEn: 'CIBIL Credit Score Check & PDF Report',
+    timeKn: '5 ನಿಮಿಷಗಳಲ್ಲಿ ವರದಿ',
+    timeEn: 'Report in 5 Minutes',
+    docsKn: ['ಪಾನ್ ಕಾರ್ಡ್', 'ಆಧಾರ್ ಕಾರ್ಡ್', 'OTP ಬರುವ ಮೊಬೈಲ್ ನಂಬರ್'],
+    docsEn: ['PAN Card', 'Aadhaar Card', 'Active Mobile Number for OTP'],
+    keywords: 'cibil score credit report loan check pdf',
+  },
+  {
+    id: 'mr-extract',
+    code: 'DE-42',
+    cat: 'certificates',
+    catKn: 'ಪ್ರಮಾಣ ಪತ್ರ & ದಾಖಲೆ',
+    catEn: 'Certificates & Documents',
+    portalKn: 'ಭೂಮಿ (Bhoomi MR)',
+    portalEn: 'Bhoomi Revenue Portal',
+    nameKn: 'ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ ಪ್ರತಿ (MR Extract / ಖಾತಾ ಬದಲಾವಣೆ)',
+    nameEn: 'Bhoomi Mutation Register Extract (MR) & Khata Copy',
+    timeKn: '5 ರಿಂದ 15 ನಿಮಿಷಗಳಲ್ಲಿ',
+    timeEn: '5 to 15 Minutes',
+    docsKn: ['ಜಿಲ್ಲೆ, ತಾಲ್ಲೂಕು, ಹೋಬಳಿ, ಗ್ರಾಮ', 'ಸರ್ವೆ ನಂಬರ್', 'MR ಸಂಖ್ಯೆ & ವರ್ಷ (ತಿಳಿದಿದ್ದಲ್ಲಿ)'],
+    docsEn: ['District, Taluk, Hobli, Village', 'Survey Number', 'MR Number & Year (if known)'],
+    keywords: 'mr mutation register khata pauthi bhoomi land extract',
+  },
 ];
 
 export const BANKING_FACILITIES: BankingFacility[] = [
@@ -956,6 +1624,16 @@ export const COPY: Record<Language, Record<string, string>> = {
     noticeWaBtn: 'ವಾಟ್ಸಾಪ್ ಕಳುಹಿಸಿ',
     noticeShareBtn: 'ಹಂಚಿಕೊಳ್ಳಿ',
     noticeZoomHint: 'ದೊಡ್ಡದಾಗಿ ನೋಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ',
+    noticeCatAll: 'ಎಲ್ಲಾ ಪೋಸ್ಟರ್‌ಗಳು',
+    noticeCatUrgent: 'ತುರ್ತು ಕೊನೆಯ ದಿನಾಂಕ',
+    noticeCatLand: 'ಭೂಮಿ, ರೇಷನ್ & ಪ್ರಮಾಣಪತ್ರ',
+    noticeCatGov: 'ಸರ್ಕಾರಿ & ಕಾರ್ಡ್‌ಗಳು',
+    noticeCatFinance: 'ವಿಮೆ, ಬ್ಯಾಂಕ್ & ಪ್ರಯಾಣ',
+    posterGalleryTag: 'ನಮ್ಮ ಪ್ರಮುಖ ಸೇವೆಗಳ ಚಿತ್ರ ಮಾಹಿತಿ (Service Poster Gallery)',
+    posterGalleryHeading: 'ಎಲ್ಲಾ ಆನ್‌ಲೈನ್, ಭೂಮಿ (RTC / MR), ವಿಮೆ & ಪ್ರಮಾಣ ಪತ್ರ ಪೋಸ್ಟರ್‌ಗಳು',
+    posterGallerySub: 'ಯಾವುದೇ ಸೇವೆಯ ಪೂರ್ಣ ವಿವರ ಮತ್ತು ಬೇಕಾದ ದಾಖಲೆಗಳನ್ನು ನೋಡಲು ಪೋಸ್ಟರ್ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿ ಅಥವಾ ವಾಟ್ಸಾಪ್ ಮೂಲಕ ತಕ್ಷಣ ಸಂಪರ್ಕಿಸಿ.',
+    posterGalleryShowAll: 'ಎಲ್ಲಾ 24 ಸೇವಾ ಪೋಸ್ಟರ್‌ಗಳನ್ನು ನೋಡಿ',
+    posterGalleryShowLess: 'ಕಡಿಮೆ ಪೋಸ್ಟರ್ ತೋರಿಸಿ',
     emailLabel: 'ಇಮೇಲ್ & ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್',
     timingsLabel: 'ಕೇಂದ್ರ ತೆರೆಯುವ ಸಮಯ',
     centerTimings:
@@ -974,12 +1652,12 @@ export const COPY: Record<Language, Record<string, string>> = {
     phNotes: 'ಅರ್ಜಿಯ ಕುರಿತು ಹೆಚ್ಚುವರಿ ಮಾಹಿತಿ ಇದ್ದರೆ ನಮೂದಿಸಿ...',
     labelDocs: 'ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (PDF / JPG / PNG)',
     docsDropTitle: 'ಇಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ ಅಥವಾ ದಾಖಲೆಗಳನ್ನು ಎಳೆದು ಹಾಕಿ',
-    docsDropHint: 'ಗರಿಷ್ಠ 5 ಫೈಲ್‌ಗಳು · ಪ್ರತಿ ಫೈಲ್ 4 MB ಒಳಗೆ (ಆಧಾರ್, ಪಾನ್, ಫೋಟೋ, ಅರ್ಜಿ ದಾಖಲೆಗಳು)',
+    docsDropHint: 'ಗರಿಷ್ಠ 6 ದಾಖಲೆಗಳು (6 ಕಾಲಮ್) · ಪ್ರತಿ ಫೈಲ್ 8 MB ಒಳಗೆ (ಆಧಾರ್, ಪಾನ್, ಫೋಟೋ, ರೇಷನ್/ಪ್ರಮಾಣಪತ್ರ)',
     docsAddMore: 'ಇನ್ನಷ್ಟು ದಾಖಲೆ ಸೇರಿಸಿ',
     docsRemove: 'ತೆಗೆದುಹಾಕಿ',
     errFileType: 'ದಯವಿಟ್ಟು PDF, JPG, PNG ಅಥವಾ WEBP ಮಾದರಿಯ ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ಆಯ್ಕೆಮಾಡಿ.',
-    errFileSize: 'ಪ್ರತಿ ಫೈಲ್ ಗಾತ್ರ 4 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು.',
-    errFileCount: 'ಒಮ್ಮೆ ಗರಿಷ್ಠ 5 ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು.',
+    errFileSize: 'ಪ್ರತಿ ಫೈಲ್ ಗಾತ್ರ 8 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು.',
+    errFileCount: 'ಒಮ್ಮೆ ಗರಿಷ್ಠ 6 ದಾಖಲೆಗಳನ್ನು ಮಾತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು.',
     uploadingBtn: 'ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...',
     formSubmit: 'ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ & ವಾಟ್ಸಾಪ್‌ಗೆ ಕಳುಹಿಸಿ',
     formSubmitNoDocs: 'ವಿನಂತಿ ದೃಢೀಕರಿಸಿ & ವಾಟ್ಸಾಪ್ ಕಳುಹಿಸಿ',
@@ -996,14 +1674,14 @@ export const COPY: Record<Language, Record<string, string>> = {
     receiptCopied: 'ಕಾಪಿ ಮಾಡಲಾಗಿದೆ',
     receiptNew: 'ಹೊಸ ವಿನಂತಿ ಸಲ್ಲಿಸಿ',
     receiptStaticFallbackNote: 'ವಾಟ್ಸಾಪ್ ಚಾಟ್ ತೆರೆದ ನಂತರ ದಯವಿಟ್ಟು ನಿಮ್ಮ ಆಯ್ಕೆಮಾಡಿದ ಫೈಲ್‌ಗಳನ್ನು ಲಗತ್ತಿಸಿ ಕಳುಹಿಸಿ.',
-    viewerBadge: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ಕ್ಲೈಂಟ್ ದಾಖಲೆ ಪೋರ್ಟಲ್',
-    viewerTitle: 'ವಾಟ್ಸಾಪ್ ಮೂಲಕ ಸ್ವೀಕರಿಸಿದ ಕ್ಲೈಂಟ್ ದಾಖಲೆಗಳು',
+    viewerBadge: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ನಾಗರಿಕ ದಾಖಲೆ ಪೋರ್ಟಲ್',
+    viewerTitle: 'ವೆಬ್‌ಸೈಟ್ ಮೂಲಕ ಸ್ವೀಕರಿಸಿದ ನಾಗರಿಕ ದಾಖಲೆಗಳು',
     viewerNotFound: 'ಈ ದಾಖಲೆ ಲಿಂಕ್ ಲಭ್ಯವಿಲ್ಲ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ.',
     viewerBackHome: 'ಮುಖ್ಯ ಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ',
     viewerFilesHeading: 'ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ದಾಖಲೆಗಳು',
     viewerDownload: 'ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
     viewerCallClient: 'ಕರೆ ಮಾಡಿ',
-    viewerWaClient: 'ಕ್ಲೈಂಟ್‌ಗೆ ವಾಟ್ಸಾಪ್',
+    viewerWaClient: 'ಅರ್ಜಿದಾರರಿಗೆ ವಾಟ್ಸಾಪ್',
     viewerExpiryNote: 'ಭದ್ರತೆಗಾಗಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ದಾಖಲೆಗಳು 7 ದಿನಗಳ ನಂತರ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಅಳಿಸಲ್ಪಡುತ್ತವೆ.',
     footerTagline: 'ಅಧಿಕೃತ ಸಾಮಾನ್ಯ ಸೇವಾ ಕೇಂದ್ರ · ವೇಗದ · ವಿಶ್ವಾಸಾರ್ಹ · ಕಡಿಮೆ ದರದ ಸೇವೆಗಳು',
     footerQuickLinks: 'ಪ್ರಮುಖ ವಿಭಾಗಗಳು',
@@ -1100,6 +1778,16 @@ export const COPY: Record<Language, Record<string, string>> = {
     noticeWaBtn: 'Send via WhatsApp',
     noticeShareBtn: 'Share Notice',
     noticeZoomHint: 'Click poster to zoom',
+    noticeCatAll: 'All Posters',
+    noticeCatUrgent: 'Closing Soon',
+    noticeCatLand: 'Land, Ration & Certs',
+    noticeCatGov: 'Govt & ID Cards',
+    noticeCatFinance: 'Finance, Insurance & Travel',
+    posterGalleryTag: 'Visual Citizen Service Posters',
+    posterGalleryHeading: 'Explore Bhoomi (RTC / MR), Govt ID, Insurance & Loan Service Posters',
+    posterGallerySub: 'Click any service card to view full document checklists in HD with watermark protection, or request directly on WhatsApp.',
+    posterGalleryShowAll: 'View All 24 Service Posters',
+    posterGalleryShowLess: 'Show Fewer Posters',
     emailLabel: 'Email & Official Website',
     timingsLabel: 'Center Working Hours',
     centerTimings:
@@ -1118,12 +1806,12 @@ export const COPY: Record<Language, Record<string, string>> = {
     phNotes: 'Any extra information regarding your application...',
     labelDocs: 'Upload Documents (PDF / JPG / PNG)',
     docsDropTitle: 'Click to choose or drag & drop documents here',
-    docsDropHint: 'Up to 5 files · Max 4 MB each (Aadhaar, PAN, Photo, Supporting Docs)',
+    docsDropHint: 'Up to 6 documents (6 columns) · Max 8 MB each (Aadhaar, PAN, Photo, Ration/Certs)',
     docsAddMore: 'Add more files',
     docsRemove: 'Remove',
     errFileType: 'Please upload only PDF, JPG, PNG, or WEBP files.',
-    errFileSize: 'Each document must be 4 MB or smaller.',
-    errFileCount: 'You can attach up to 5 documents per request.',
+    errFileSize: 'Each document must be 8 MB or smaller.',
+    errFileCount: 'You can attach up to 6 documents per request.',
     uploadingBtn: 'Uploading documents securely...',
     formSubmit: 'Upload Documents & Send to WhatsApp',
     formSubmitNoDocs: 'Verify & Prepare WhatsApp Request',
@@ -1140,14 +1828,14 @@ export const COPY: Record<Language, Record<string, string>> = {
     receiptCopied: 'Copied',
     receiptNew: 'Submit Another Request',
     receiptStaticFallbackNote: 'Once WhatsApp opens, please attach the selected files from your device.',
-    viewerBadge: 'Dhanya Enterprises · Client Document Portal',
-    viewerTitle: 'Client Documents Received via Website',
+    viewerBadge: 'Dhanya Enterprises · Citizen Document Portal',
+    viewerTitle: 'Citizen Documents Received via Website',
     viewerNotFound: 'This document link was not found or has expired.',
     viewerBackHome: 'Back to Home Page',
-    viewerFilesHeading: 'Uploaded Client Documents',
+    viewerFilesHeading: 'Uploaded Citizen Documents',
     viewerDownload: 'Download',
-    viewerCallClient: 'Call Client',
-    viewerWaClient: 'WhatsApp Client',
+    viewerCallClient: 'Call Applicant',
+    viewerWaClient: 'WhatsApp Applicant',
     viewerExpiryNote: 'For citizen privacy, uploaded documents automatically expire after 7 days.',
     footerTagline: 'Authorized Common Service Center · Fast · Trusted · Low Cost Services',
     footerQuickLinks: 'Quick Navigation',
