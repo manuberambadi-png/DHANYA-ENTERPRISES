@@ -241,12 +241,35 @@ function getEnvOwnerEmail(): string {
   return EMAIL_RE.test(raw) ? raw : '';
 }
 
-function isEmailOtpConfigured(): boolean {
+function resolveSmtpHost(): string {
+  const explicit = process.env.SMTP_HOST?.trim();
+  if (explicit) return explicit;
+  const user = (process.env.SMTP_USER || '').trim().toLowerCase();
+  if (user.endsWith('@gmail.com') || user.endsWith('@googlemail.com')) {
+    return 'smtp.gmail.com';
+  }
+  return '';
+}
+
+function isBrevoConfigured(): boolean {
+  const sender =
+    process.env.BREVO_SENDER_EMAIL?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    process.env.OWNER_EMAIL?.trim() ||
+    process.env.SMTP_USER?.trim();
+  return Boolean(process.env.BREVO_API_KEY?.trim() && sender && EMAIL_RE.test(sender));
+}
+
+function isSmtpConfigured(): boolean {
   return Boolean(
-    process.env.SMTP_HOST?.trim() &&
+    resolveSmtpHost() &&
       process.env.SMTP_USER?.trim() &&
       process.env.SMTP_PASS?.trim()
   );
+}
+
+function isEmailOtpConfigured(): boolean {
+  return isBrevoConfigured() || isSmtpConfigured();
 }
 
 function isFast2SmsConfigured(): boolean {
@@ -323,7 +346,65 @@ function cleanupExpiredOtpState(): void {
 }
 
 async function dispatchEmailOtp(toEmail: string, code: string, label: string): Promise<void> {
-  const host = process.env.SMTP_HOST?.trim() || '';
+  const textBody = [
+    `Dhanya Enterprises Citizen e-Seva Portal`,
+    ``,
+    `Your 6-digit verification OTP for ${label} is: ${code}`,
+    `This OTP expires in 10 minutes. Never share this code with anyone.`,
+  ].join('\n');
+
+  const htmlBody = `
+      <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0A1E3D;color:#ffffff;padding:18px 22px;border-bottom:3px solid #fbbf24;">
+          <div style="font-size:12px;color:#fcd34d;font-weight:bold;">DHANYA ENTERPRISES · CITIZEN E-SEVA PORTAL</div>
+          <div style="font-size:18px;font-weight:bold;margin-top:4px;">${label}</div>
+        </div>
+        <div style="padding:22px;background:#ffffff;color:#0f172a;">
+          <p style="margin:0 0 12px 0;font-size:14px;">Use the 6-digit verification code below to verify your email address:</p>
+          <div style="font-family:monospace;font-size:28px;font-weight:bold;letter-spacing:6px;background:#f3f6fa;border:1px solid #cbd5e1;border-radius:10px;padding:14px 18px;text-align:center;color:#0A1E3D;">
+            ${code}
+          </div>
+          <p style="margin:14px 0 0 0;font-size:12px;color:#475569;">Valid for 10 minutes. If you did not request this verification code, please ignore this email.</p>
+        </div>
+      </div>
+    `;
+
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  const brevoSender =
+    process.env.BREVO_SENDER_EMAIL?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    process.env.OWNER_EMAIL?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    '';
+
+  if (brevoKey && brevoSender && EMAIL_RE.test(brevoSender)) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoKey,
+        'Content-Type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'Dhanya Enterprises e-Seva', email: brevoSender },
+        to: [{ email: toEmail }],
+        subject: `${code} is your Dhanya Enterprises OTP (${label})`,
+        textContent: textBody,
+        htmlContent: htmlBody,
+      }),
+    });
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as { message?: unknown };
+      const reason =
+        typeof errBody.message === 'string'
+          ? errBody.message.replace(/\s+/g, ' ').trim().slice(0, 140)
+          : `HTTP ${res.status}`;
+      throw new Error(`Email OTP rejected by Brevo: ${reason}`);
+    }
+    return;
+  }
+
+  const host = resolveSmtpHost();
   const port = Number(process.env.SMTP_PORT) || 587;
   const user = process.env.SMTP_USER?.trim() || '';
   const pass = process.env.SMTP_PASS?.trim() || '';
@@ -344,50 +425,78 @@ async function dispatchEmailOtp(toEmail: string, code: string, label: string): P
     from: `"Dhanya Enterprises e-Seva" <${from}>`,
     to: toEmail,
     subject: `${code} is your Dhanya Enterprises OTP (${label})`,
-    text: [
-      `Dhanya Enterprises Citizen e-Seva Portal`,
-      ``,
-      `Your 6-digit verification OTP for ${label} is: ${code}`,
-      `This OTP expires in 10 minutes. Never share this code with anyone.`,
-    ].join('\n'),
-    html: `
-      <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
-        <div style="background:#0A1E3D;color:#ffffff;padding:18px 22px;border-bottom:3px solid #fbbf24;">
-          <div style="font-size:12px;color:#fcd34d;font-weight:bold;">DHANYA ENTERPRISES · CITIZEN E-SEVA PORTAL</div>
-          <div style="font-size:18px;font-weight:bold;margin-top:4px;">${label}</div>
-        </div>
-        <div style="padding:22px;background:#ffffff;color:#0f172a;">
-          <p style="margin:0 0 12px 0;font-size:14px;">Use the 6-digit verification code below to verify your email address:</p>
-          <div style="font-family:monospace;font-size:28px;font-weight:bold;letter-spacing:6px;background:#f3f6fa;border:1px solid #cbd5e1;border-radius:10px;padding:14px 18px;text-align:center;color:#0A1E3D;">
-            ${code}
-          </div>
-          <p style="margin:14px 0 0 0;font-size:12px;color:#475569;">Valid for 10 minutes. If you did not request this verification code, please ignore this email.</p>
-        </div>
-      </div>
-    `,
+    text: textBody,
+    html: htmlBody,
   });
+}
+
+async function sendFast2SmsRequest(
+  fast2SmsKey: string,
+  route: 'otp' | 'q',
+  phone10: string,
+  code: string
+): Promise<{ ok: boolean; errorReason: string }> {
+  const requestBody =
+    route === 'q'
+      ? {
+          route: 'q',
+          message: `Your Dhanya Enterprises Citizen e-Seva verification OTP is ${code}. Valid for 10 minutes.`,
+          numbers: phone10,
+        }
+      : {
+          route: 'otp',
+          variables_values: code,
+          numbers: phone10,
+        };
+
+  const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+    method: 'POST',
+    headers: {
+      authorization: fast2SmsKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(requestBody),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    return?: boolean;
+    message?: unknown;
+  };
+  if (!res.ok || payload.return === false) {
+    const rawMsg = Array.isArray(payload.message)
+      ? payload.message.filter((m): m is string => typeof m === 'string').join(', ')
+      : typeof payload.message === 'string'
+      ? payload.message
+      : `HTTP ${res.status}`;
+    const safeReason =
+      rawMsg.replace(/\s+/g, ' ').trim().slice(0, 160) || 'Gateway rejected request';
+    return { ok: false, errorReason: safeReason };
+  }
+  return { ok: true, errorReason: '' };
 }
 
 async function dispatchSmsOtp(phone10: string, code: string): Promise<void> {
   const fast2SmsKey = process.env.FAST2SMS_API_KEY?.trim();
   if (fast2SmsKey) {
-    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
-      method: 'POST',
-      headers: {
-        authorization: fast2SmsKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        route: 'otp',
-        variables_values: code,
-        numbers: phone10,
-      }),
-    });
-    const payload = (await res.json().catch(() => ({}))) as { return?: boolean; message?: unknown };
-    if (!res.ok || payload.return === false) {
-      throw new Error('SMS_DISPATCH_FAILED');
+    const explicitRoute = process.env.FAST2SMS_ROUTE?.trim().toLowerCase();
+    const initialRoute: 'otp' | 'q' = explicitRoute === 'q' ? 'q' : 'otp';
+    const firstAttempt = await sendFast2SmsRequest(fast2SmsKey, initialRoute, phone10, code);
+    if (firstAttempt.ok) {
+      return;
     }
-    return;
+
+    if (
+      initialRoute === 'otp' &&
+      !explicitRoute &&
+      /website verification|otp message/i.test(firstAttempt.errorReason)
+    ) {
+      const fallbackAttempt = await sendFast2SmsRequest(fast2SmsKey, 'q', phone10, code);
+      if (fallbackAttempt.ok) {
+        return;
+      }
+      throw new Error(`SMS Gateway (Fast2SMS): ${fallbackAttempt.errorReason}`);
+    }
+
+    throw new Error(`SMS Gateway (Fast2SMS): ${firstAttempt.errorReason}`);
   }
 
   const twSid = process.env.TWILIO_ACCOUNT_SID?.trim();
@@ -447,7 +556,7 @@ async function createAndSendOtpChallenge(params: {
 
   if (params.channel === 'email' && !isEmailOtpConfigured()) {
     const err = new Error(
-      'Email OTP service is not configured yet (SMTP_HOST, SMTP_USER, SMTP_PASS).'
+      'Email OTP service is not configured yet (add BREVO_API_KEY + OWNER_EMAIL, or SMTP settings).'
     );
     err.name = 'OtpProviderMissingError';
     throw err;

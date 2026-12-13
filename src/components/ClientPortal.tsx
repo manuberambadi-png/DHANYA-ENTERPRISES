@@ -824,15 +824,15 @@ export function ClientPortal({
                     </span>
                     {!otpConfig.smsConfigured && !otpConfig.emailConfigured
                       ? lang === 'kn'
-                        ? 'ಮೊಬೈಲ್ SMS (Fast2SMS/Twilio) ಮತ್ತು ಇಮೇಲ್ (SMTP) ವಿವರಗಳನ್ನು ಸರ್ವರ್ Settings / Render ನಲ್ಲಿ ಸೇರಿಸಿದ ನಂತರ OTP ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.'
-                        : 'Add Mobile SMS (Fast2SMS/Twilio) and Email SMTP environment variables on the server to send live OTPs.'
+                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY) ಮತ್ತು ಇಮೇಲ್ (BREVO_API_KEY + OWNER_EMAIL) ವಿವರಗಳನ್ನು Secrets ನಲ್ಲಿ ಸೇರಿಸಿದ ನಂತರ OTP ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.'
+                        : 'Add Mobile SMS (FAST2SMS_API_KEY) and Email (BREVO_API_KEY + OWNER_EMAIL) in Secrets to send live OTPs.'
                       : !otpConfig.smsConfigured
                       ? lang === 'kn'
-                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY ಅಥವಾ Twilio) ಕೀ ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
-                        : 'Configure FAST2SMS_API_KEY or Twilio credentials on the server to send Mobile OTPs.'
+                        ? 'ಮೊಬೈಲ್ SMS (FAST2SMS_API_KEY) ಕೀ ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
+                        : 'Configure FAST2SMS_API_KEY on the server to send Mobile OTPs.'
                       : lang === 'kn'
-                      ? 'ಇಮೇಲ್ SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS) ವಿವರಗಳನ್ನು ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
-                      : 'Configure SMTP_HOST, SMTP_USER, and SMTP_PASS on the server to send Email OTPs.'}
+                      ? 'ಇಮೇಲ್ OTP ಗಾಗಿ BREVO_API_KEY + OWNER_EMAIL (ಅಥವಾ SMTP) ವಿವರಗಳನ್ನು Secrets ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ.'
+                      : 'Configure BREVO_API_KEY + OWNER_EMAIL (or SMTP) on the server to send Email OTPs.'}
                   </div>
                 </div>
               )}
