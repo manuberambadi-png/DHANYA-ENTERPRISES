@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Loader2,
   LogIn,
+  MapPin,
   Phone,
   Plus,
   RotateCcw,
@@ -40,6 +41,8 @@ interface ContactSectionProps {
   clientToken?: string | null;
   clientProfile?: ClientProfile | null;
   onOpenClientPortal?: (tab: 'login' | 'register') => void;
+  onOpenPrivacy?: () => void;
+  onOpenTerms?: () => void;
 }
 
 interface AttachedDocSummary {
@@ -210,6 +213,8 @@ export function ContactSection({
   clientToken = null,
   clientProfile = null,
   onOpenClientPortal,
+  onOpenPrivacy,
+  onOpenTerms,
 }: ContactSectionProps) {
   const t = COPY[lang];
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
@@ -613,31 +618,53 @@ export function ContactSection({
         <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 flex flex-col justify-between gap-6 text-sm">
           <div className="space-y-5">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug [text-wrap:balance]">
+              <h2 className="text-3xl sm:text-[2rem] font-extrabold text-slate-950 leading-snug [text-wrap:balance]">
                 {t.contactHeading}
               </h2>
             </div>
 
-            <div>
-              <div className="font-bold text-slate-800">{t.addrLabel}</div>
-              <p className="text-slate-600 mt-1 leading-relaxed">{t.centerAddress}</p>
+            <div className="rounded-xl bg-[#0A1E3D] text-white p-4 sm:p-5 border-b-4 border-amber-400 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-white/10 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                  <MapPin className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="text-xs sm:text-sm font-extrabold text-amber-300">
+                    {lang === 'kn' ? 'ಗುಂಡ್ಲುಪೇಟೆ ಅಧಿಕೃತ ಕಚೇರಿ · PIN 571111' : 'Gundlupet Official Center · PIN 571111'}
+                  </div>
+                  <p className="text-xs sm:text-sm font-semibold text-slate-100 mt-1 leading-relaxed">
+                    {t.centerAddress}
+                  </p>
+                </div>
+              </div>
+              <a
+                href="https://www.google.com/maps/search/?api=1&query=Dhanya+Enterprises+Ooty+Mysore+Main+Road+Opposite+KSRTC+Bus+Stand+Gundlupet+571111"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-extrabold text-slate-950 transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-slate-950" aria-hidden="true" />
+                <span>
+                  {lang === 'kn' ? 'Google Maps ನಲ್ಲಿ ಕಚೇರಿ ಸ್ಥಳ ನೋಡಿ' : 'Open Location in Google Maps'}
+                </span>
+              </a>
             </div>
 
             <div>
-              <div className="font-bold text-slate-800 mb-2">{t.phoneLabel}</div>
+              <div className="font-extrabold text-slate-950 mb-2.5">{t.phoneLabel}</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <a
                   href={`tel:${MOBILE_TEL}`}
-                  className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#F3F6FA] border border-slate-200 hover:border-blue-800 transition-colors"
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0A1E3D] hover:bg-blue-950 text-white transition-colors"
                 >
-                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-blue-900 shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
                     <Phone className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-slate-500">
-                      {t.callMobileLabel}
+                    <div className="text-[11px] font-extrabold text-amber-300">
+                      {lang === 'kn' ? 'ಈಗಲೇ ಕರೆ ಮಾಡಿ (Call Now)' : 'Call Now (Mobile)'}
                     </div>
-                    <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    <div className="font-mono text-sm font-extrabold text-white tabular-nums">
                       {MOBILE_DISPLAY}
                     </div>
                   </div>
@@ -645,16 +672,16 @@ export function ContactSection({
 
                 <a
                   href={`tel:${LANDLINE_TEL}`}
-                  className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#F3F6FA] border border-slate-200 hover:border-blue-800 transition-colors"
+                  className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#F3F6FA] border border-slate-300 hover:border-blue-800 transition-colors"
                 >
-                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-800 shrink-0">
                     <Phone className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                    <div className="text-[11px] font-bold text-slate-600">
                       {t.callOfficeLabel}
                     </div>
-                    <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                    <div className="font-mono text-sm font-extrabold text-slate-950 tabular-nums">
                       {LANDLINE_DISPLAY}
                     </div>
                   </div>
@@ -664,17 +691,17 @@ export function ContactSection({
                   href={`https://wa.me/${WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sm:col-span-2 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white transition-colors"
+                  className="sm:col-span-2 flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
                       <WhatsAppIcon className="w-5 h-5 text-white" />
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold text-emerald-100">
+                      <div className="text-[11px] font-bold text-emerald-100">
                         {t.officialWaLabel}
                       </div>
-                      <div className="font-mono text-sm font-bold text-white tabular-nums">
+                      <div className="font-mono text-sm sm:text-base font-extrabold text-white tabular-nums">
                         WhatsApp · {MOBILE_DISPLAY}
                       </div>
                     </div>
@@ -682,7 +709,7 @@ export function ContactSection({
                   <ExternalLink className="w-4 h-4 text-emerald-100 shrink-0" aria-hidden="true" />
                 </a>
               </div>
-              <p className="text-xs text-slate-500 mt-2">{t.deskWhatsAppNote}</p>
+              <p className="text-xs font-medium text-slate-600 mt-2">{t.deskWhatsAppNote}</p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
@@ -1243,10 +1270,36 @@ export function ContactSection({
                 />
               </div>
 
+              {(onOpenPrivacy || onOpenTerms) && (
+                <p className="text-xs font-medium text-slate-600 leading-relaxed">
+                  {lang === 'kn' ? 'ದಾಖಲೆ ಸಲ್ಲಿಸುವ ಮೂಲಕ ನೀವು ನಮ್ಮ ' : 'By submitting documents, you agree to our '}
+                  {onOpenPrivacy && (
+                    <button
+                      type="button"
+                      onClick={onOpenPrivacy}
+                      className="font-bold text-blue-900 underline hover:text-blue-700 cursor-pointer"
+                    >
+                      {lang === 'kn' ? 'ಗೌಪ್ಯತಾ ನೀತಿ' : 'Privacy Policy'}
+                    </button>
+                  )}
+                  {onOpenPrivacy && onOpenTerms && (lang === 'kn' ? ' ಮತ್ತು ' : ' and ')}
+                  {onOpenTerms && (
+                    <button
+                      type="button"
+                      onClick={onOpenTerms}
+                      className="font-bold text-blue-900 underline hover:text-blue-700 cursor-pointer"
+                    >
+                      {lang === 'kn' ? 'ನಿಯಮಗಳು ಹಾಗೂ ಷರತ್ತುಗಳಿಗೆ' : 'Terms & Conditions'}
+                    </button>
+                  )}
+                  {lang === 'kn' ? ' ಸಮ್ಮತಿಸುತ್ತೀರಿ.' : '.'}
+                </p>
+              )}
+
               <button
                 type="submit"
                 disabled={isSubmitting || isProcessingFiles}
-                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl cursor-pointer transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm sm:text-base font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-xl shadow-sm cursor-pointer transition-colors"
               >
                 {isSubmitting ? (
                   <>
@@ -1255,7 +1308,7 @@ export function ContactSection({
                   </>
                 ) : (
                   <>
-                    <WhatsAppIcon className="w-4 h-4" />
+                    <WhatsAppIcon className="w-5 h-5" />
                     <span>
                       {attachedSlots.length > 0 ? t.formSubmit : t.formSubmitNoDocs}
                     </span>

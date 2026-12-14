@@ -233,6 +233,15 @@
           "type": "number",
           "description": "Fee in INR for shop print order."
         },
+        "otherServiceDefaultFee": {
+          "type": "number",
+          "description": "Optional default fee in INR for standard e-Seva services (0 means variable)."
+        },
+        "serviceFeesJson": {
+          "type": "string",
+          "description": "Compact JSON map of serviceId to fee in INR.",
+          "maxLength": 2500
+        },
         "upiId": {
           "type": "string",
           "description": "Merchant UPI ID.",
@@ -260,6 +269,8 @@
         "correctionPanFee",
         "photoDigitalFee",
         "photoPrintFee",
+        "otherServiceDefaultFee",
+        "serviceFeesJson",
         "upiId",
         "merchantName",
         "agentPanPortalUrl",

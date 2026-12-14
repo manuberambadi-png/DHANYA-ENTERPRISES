@@ -54,9 +54,12 @@ const SMS_WALLET_RECHECK_MS = 2 * 60 * 1000; // 2 minutes
 const CLIENTS_DB_FILE = path.resolve(UPLOAD_ROOT, '.clients.json');
 const SMS_GATEWAY_STATE_FILE = path.resolve(UPLOAD_ROOT, '.sms-gateway-state.json');
 const PAN_PORTAL_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.pan-portal-config.json');
+const ADMIN_BIOMETRIC_FILE = path.resolve(UPLOAD_ROOT, '.admin-biometric.json');
+const REVIEWS_FILE = path.resolve(UPLOAD_ROOT, '.reviews.json');
 
 const BATCH_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const REVIEW_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 const USER_ID_RE = /^[A-Za-z0-9_.-]{4,32}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const OTP_CODE_RE = /^\d{6}$/;
@@ -101,6 +104,8 @@ interface StoredPanPortalConfig {
   correctionPanFee: number;
   photoDigitalFee: number;
   photoPrintFee: number;
+  otherServiceDefaultFee?: number;
+  serviceFees?: Record<string, number>;
   upiId: string;
   merchantName: string;
   agentPanPortalUrl: string;
@@ -146,6 +151,35 @@ interface StoredAdminCredential {
   salt: string;
   hash: string;
   ownerEmail?: string;
+  createdAt: string;
+}
+
+interface StoredAdminBiometricCredential {
+  credentialId: string;
+  publicKeySpkiBase64: string;
+  alg: number;
+  rpId: string;
+  deviceLabel: string;
+  counter: number;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+interface WebAuthnChallengeEntry {
+  challenge: string;
+  type: 'register' | 'login';
+  rpId: string;
+  expectedOrigin: string;
+  expiresAt: number;
+}
+
+interface StoredReviewItem {
+  reviewId: string;
+  reviewerName: string;
+  village: string;
+  serviceUsed: string;
+  rating: number;
+  comment: string;
   createdAt: string;
 }
 
@@ -207,6 +241,25 @@ const otpSendWindowCounts = new Map<string, { count: number; resetAt: number }>(
 const otpSendCooldowns = new Map<string, number>();
 const otpChallenges = new Map<string, OtpChallengeRecord>();
 const usedOtpProofJtis = new Map<string, number>();
+const biometricChallenges = new Map<string, WebAuthnChallengeEntry>();
+const reviewSubmitWindowCounts = new Map<string, { count: number; resetAt: number }>();
+
+function checkReviewRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const maxSubmissions = 5;
+
+  const entry = reviewSubmitWindowCounts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    reviewSubmitWindowCounts.set(ip, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxSubmissions) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
 
 function checkUploadRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -947,11 +1000,26 @@ function sanitizePortalUrl(raw: unknown): string {
   return '';
 }
 
+function sanitizeServiceFeesInput(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const cleaned: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = k.trim().slice(0, 60);
+    const num = Number(v);
+    if (key && /^[a-zA-Z0-9_-]{2,60}$/.test(key) && Number.isFinite(num) && num >= 1 && num <= 50000) {
+      cleaned[key] = Math.round(num);
+    }
+  }
+  return cleaned;
+}
+
 const DEFAULT_PAN_PORTAL_CONFIG: StoredPanPortalConfig = {
   newPanFee: 200,
   correctionPanFee: 200,
   photoDigitalFee: 20,
   photoPrintFee: 50,
+  otherServiceDefaultFee: 0,
+  serviceFees: {},
   upiId: '',
   merchantName: 'Dhanya Enterprises',
   agentPanPortalUrl: DEFAULT_AGENT_PAN_PORTAL_URL,
@@ -984,6 +1052,13 @@ async function readPanPortalConfig(): Promise<StoredPanPortalConfig> {
         parsed.photoPrintFee <= 5000
           ? Math.round(parsed.photoPrintFee)
           : DEFAULT_PAN_PORTAL_CONFIG.photoPrintFee,
+      otherServiceDefaultFee:
+        typeof parsed.otherServiceDefaultFee === 'number' &&
+        parsed.otherServiceDefaultFee >= 0 &&
+        parsed.otherServiceDefaultFee <= 50000
+          ? Math.round(parsed.otherServiceDefaultFee)
+          : 0,
+      serviceFees: sanitizeServiceFeesInput(parsed.serviceFees),
       upiId: typeof parsed.upiId === 'string' ? parsed.upiId.trim().slice(0, 120) : '',
       merchantName:
         typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
@@ -1016,6 +1091,154 @@ async function writePanPortalConfig(config: StoredPanPortalConfig): Promise<void
     mode: 0o600,
   });
   await fs.rename(tempPath, PAN_PORTAL_CONFIG_FILE);
+}
+
+async function readAdminBiometrics(): Promise<StoredAdminBiometricCredential[]> {
+  try {
+    const raw = await fs.readFile(ADMIN_BIOMETRIC_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StoredAdminBiometricCredential =>
+        Boolean(item) &&
+        typeof item.credentialId === 'string' &&
+        typeof item.publicKeySpkiBase64 === 'string' &&
+        (item.alg === -7 || item.alg === -257) &&
+        typeof item.rpId === 'string' &&
+        typeof item.counter === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function writeAdminBiometrics(list: StoredAdminBiometricCredential[]): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tempPath = `${ADMIN_BIOMETRIC_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(list, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, ADMIN_BIOMETRIC_FILE);
+}
+
+function sanitizeReviewText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\x00-\x1F\x7F]/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+async function readReviewsStore(): Promise<StoredReviewItem[]> {
+  try {
+    const raw = await fs.readFile(REVIEWS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StoredReviewItem =>
+        Boolean(item) &&
+        typeof item.reviewId === 'string' &&
+        REVIEW_ID_RE.test(item.reviewId) &&
+        typeof item.reviewerName === 'string' &&
+        typeof item.village === 'string' &&
+        typeof item.serviceUsed === 'string' &&
+        typeof item.rating === 'number' &&
+        item.rating >= 1 &&
+        item.rating <= 5 &&
+        typeof item.comment === 'string' &&
+        typeof item.createdAt === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function writeReviewsStore(reviews: StoredReviewItem[]): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tempPath = `${REVIEWS_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(reviews, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, REVIEWS_FILE);
+}
+
+function cleanupExpiredBiometricChallenges(): void {
+  const now = Date.now();
+  for (const [id, entry] of biometricChallenges.entries()) {
+    if (entry.expiresAt <= now) {
+      biometricChallenges.delete(id);
+    }
+  }
+}
+
+function resolveWebAuthnRp(req: Request): { rpId: string; expectedOrigin: string } | null {
+  const rawHostHeader =
+    (typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host']
+      : req.get('host') || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+  const hostHostname = rawHostHeader.replace(/:\d+$/, '');
+  if (!hostHostname || !/^[a-z0-9.-]{1,253}$/.test(hostHostname)) {
+    return null;
+  }
+
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (originHeader) {
+    try {
+      const parsedOrigin = new URL(originHeader);
+      const isLocalHost =
+        parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1';
+      if (parsedOrigin.protocol !== 'https:' && !(parsedOrigin.protocol === 'http:' && isLocalHost)) {
+        return null;
+      }
+      if (parsedOrigin.hostname.toLowerCase() !== hostHostname) {
+        return null;
+      }
+      return {
+        rpId: hostHostname,
+        expectedOrigin: parsedOrigin.origin,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const proto =
+    req.protocol === 'https' || hostHostname === 'localhost' || hostHostname === '127.0.0.1'
+      ? req.protocol
+      : 'https';
+  return {
+    rpId: hostHostname,
+    expectedOrigin: `${proto}://${rawHostHeader}`,
+  };
+}
+
+function verifyWebAuthnAuthData(
+  authDataBuf: Buffer,
+  expectedRpId: string
+): { counter: number } | null {
+  if (authDataBuf.length < 37) {
+    return null;
+  }
+  const rpIdHash = authDataBuf.subarray(0, 32);
+  const expectedRpIdHash = crypto.createHash('sha256').update(expectedRpId, 'utf8').digest();
+  if (!crypto.timingSafeEqual(rpIdHash, expectedRpIdHash)) {
+    return null;
+  }
+  const flags = authDataBuf[32];
+  const userPresent = (flags & 0x01) !== 0;
+  const userVerified = (flags & 0x04) !== 0;
+  if (!userPresent || !userVerified) {
+    return null;
+  }
+  const counter = authDataBuf.readUInt32BE(33);
+  return { counter };
 }
 
 async function readClaimedAdminCredential(): Promise<StoredAdminCredential | null> {
@@ -1685,6 +1908,8 @@ async function createApp() {
       correctionPanFee: cfg.correctionPanFee,
       photoDigitalFee: cfg.photoDigitalFee,
       photoPrintFee: cfg.photoPrintFee,
+      otherServiceDefaultFee: cfg.otherServiceDefaultFee ?? 0,
+      serviceFees: cfg.serviceFees ?? {},
       upiId: cfg.upiId,
       merchantName: cfg.merchantName,
       agentPanPortalUrl: cfg.agentPanPortalUrl,
@@ -1740,6 +1965,18 @@ async function createApp() {
         Number.isFinite(rawPhotoPrintFee) && rawPhotoPrintFee >= 1 && rawPhotoPrintFee <= 5000
           ? Math.round(rawPhotoPrintFee)
           : current.photoPrintFee;
+      const rawOtherDefaultFee = Number(req.body?.otherServiceDefaultFee);
+      const otherServiceDefaultFee =
+        req.body?.otherServiceDefaultFee !== undefined &&
+        Number.isFinite(rawOtherDefaultFee) &&
+        rawOtherDefaultFee >= 0 &&
+        rawOtherDefaultFee <= 50000
+          ? Math.round(rawOtherDefaultFee)
+          : current.otherServiceDefaultFee ?? 0;
+      const serviceFees =
+        req.body?.serviceFees !== undefined
+          ? sanitizeServiceFeesInput(req.body.serviceFees)
+          : current.serviceFees ?? {};
       const upiId =
         typeof req.body?.upiId === 'string'
           ? req.body.upiId.trim().slice(0, 120)
@@ -1800,6 +2037,8 @@ async function createApp() {
         correctionPanFee,
         photoDigitalFee,
         photoPrintFee,
+        otherServiceDefaultFee,
+        serviceFees,
         upiId,
         merchantName,
         agentPanPortalUrl,
@@ -1815,6 +2054,8 @@ async function createApp() {
         correctionPanFee: nextConfig.correctionPanFee,
         photoDigitalFee: nextConfig.photoDigitalFee,
         photoPrintFee: nextConfig.photoPrintFee,
+        otherServiceDefaultFee: nextConfig.otherServiceDefaultFee ?? 0,
+        serviceFees: nextConfig.serviceFees ?? {},
         upiId: nextConfig.upiId,
         merchantName: nextConfig.merchantName,
         agentPanPortalUrl: nextConfig.agentPanPortalUrl,
@@ -2135,6 +2376,406 @@ async function createApp() {
       res.status(401).json({
         error: err instanceof Error ? err.message : 'Invalid Owner OTP.',
       });
+    }
+  });
+
+  // ---------------- OWNER WEBAUTHN BIOMETRIC AUTH ROUTES ----------------
+
+  app.get('/api/admin/biometric/status', async (req: Request, res: Response) => {
+    const rp = resolveWebAuthnRp(req);
+    const all = await readAdminBiometrics();
+    const matched = rp ? all.filter((item) => item.rpId === rp.rpId) : [];
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      enrolled: matched.length > 0,
+      deviceCount: matched.length,
+      devices: matched.map((item) => ({
+        deviceLabel: item.deviceLabel,
+        createdAt: item.createdAt,
+        lastUsedAt: item.lastUsedAt,
+      })),
+    });
+  });
+
+  app.post('/api/admin/biometric/register-options', requireAdmin, async (req: Request, res: Response) => {
+    const rp = resolveWebAuthnRp(req);
+    if (!rp) {
+      res.status(400).json({ error: 'Biometric login requires a valid HTTPS or localhost origin.' });
+      return;
+    }
+
+    cleanupExpiredBiometricChallenges();
+    const existing = (await readAdminBiometrics()).filter((item) => item.rpId === rp.rpId);
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = crypto.randomBytes(16).toString('base64url');
+    biometricChallenges.set(challengeId, {
+      challenge,
+      type: 'register',
+      rpId: rp.rpId,
+      expectedOrigin: rp.expectedOrigin,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+    });
+
+    const userHandle = crypto
+      .createHash('sha256')
+      .update(`dhanya-owner:${rp.rpId}`, 'utf8')
+      .digest('base64url');
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      challengeId,
+      options: {
+        rp: {
+          name: 'Dhanya Enterprises Owner Portal',
+          id: rp.rpId,
+        },
+        user: {
+          id: userHandle,
+          name: 'owner@dhanyaenterprises.co.in',
+          displayName: 'Dhanya Enterprises Owner',
+        },
+        challenge,
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        timeout: 60000,
+        attestation: 'none',
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          residentKey: 'preferred',
+          userVerification: 'required',
+        },
+        excludeCredentials: existing.map((item) => ({
+          id: item.credentialId,
+          type: 'public-key',
+        })),
+      },
+    });
+  });
+
+  app.post('/api/admin/biometric/register-verify', requireAdmin, async (req: Request, res: Response) => {
+    const rp = resolveWebAuthnRp(req);
+    if (!rp) {
+      res.status(400).json({ error: 'Invalid origin for biometric registration.' });
+      return;
+    }
+
+    cleanupExpiredBiometricChallenges();
+    const challengeId =
+      typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const credentialId =
+      typeof req.body?.credentialId === 'string' ? req.body.credentialId.trim() : '';
+    const clientDataJSONB64 =
+      typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON.trim() : '';
+    const authenticatorDataB64 =
+      typeof req.body?.authenticatorData === 'string' ? req.body.authenticatorData.trim() : '';
+    const publicKeySpkiB64 =
+      typeof req.body?.publicKeySpki === 'string' ? req.body.publicKeySpki.trim() : '';
+    const alg = Number(req.body?.alg);
+    const rawDeviceLabel =
+      typeof req.body?.deviceLabel === 'string'
+        ? req.body.deviceLabel.trim().replace(/[\u0000-\u001f]/g, '').slice(0, 60)
+        : '';
+
+    const pending = biometricChallenges.get(challengeId);
+    biometricChallenges.delete(challengeId);
+    if (
+      !pending ||
+      pending.type !== 'register' ||
+      pending.expiresAt <= Date.now() ||
+      pending.rpId !== rp.rpId ||
+      pending.expectedOrigin !== rp.expectedOrigin
+    ) {
+      res.status(400).json({ error: 'Biometric registration session expired. Please try again.' });
+      return;
+    }
+
+    if (
+      !credentialId ||
+      credentialId.length > 512 ||
+      !clientDataJSONB64 ||
+      !authenticatorDataB64 ||
+      !publicKeySpkiB64 ||
+      (alg !== -7 && alg !== -257)
+    ) {
+      res.status(400).json({ error: 'Invalid biometric registration payload.' });
+      return;
+    }
+
+    try {
+      const clientDataRaw = Buffer.from(clientDataJSONB64, 'base64url').toString('utf8');
+      const clientData = JSON.parse(clientDataRaw) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+      if (
+        clientData.type !== 'webauthn.create' ||
+        typeof clientData.challenge !== 'string' ||
+        !constantTimeCompareStrings(clientData.challenge, pending.challenge) ||
+        clientData.origin !== pending.expectedOrigin
+      ) {
+        res.status(400).json({ error: 'Biometric origin or challenge verification failed.' });
+        return;
+      }
+
+      const authDataBuf = Buffer.from(authenticatorDataB64, 'base64url');
+      const parsedAuthData = verifyWebAuthnAuthData(authDataBuf, pending.rpId);
+      if (!parsedAuthData) {
+        res.status(400).json({
+          error: 'Device verification flag missing. Please confirm Fingerprint or Face ID.',
+        });
+        return;
+      }
+
+      const spkiBuf = Buffer.from(publicKeySpkiB64, 'base64');
+      if (spkiBuf.length < 32 || spkiBuf.length > 2048) {
+        res.status(400).json({ error: 'Invalid biometric public key size.' });
+        return;
+      }
+      crypto.createPublicKey({ key: spkiBuf, format: 'der', type: 'spki' });
+
+      const all = await readAdminBiometrics();
+      const filtered = all.filter((item) => item.credentialId !== credentialId);
+      const sameRpCount = filtered.filter((item) => item.rpId === pending.rpId).length;
+      if (sameRpCount >= 5) {
+        res.status(409).json({
+          error: 'Maximum 5 biometric devices allowed. Remove an old device first.',
+        });
+        return;
+      }
+
+      const nextEntry: StoredAdminBiometricCredential = {
+        credentialId,
+        publicKeySpkiBase64: spkiBuf.toString('base64'),
+        alg,
+        rpId: pending.rpId,
+        deviceLabel: rawDeviceLabel || 'Owner Device',
+        counter: parsedAuthData.counter,
+        createdAt: new Date().toISOString(),
+      };
+      filtered.push(nextEntry);
+      await writeAdminBiometrics(filtered);
+
+      const matched = filtered.filter((item) => item.rpId === pending.rpId);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(201).json({
+        enrolled: true,
+        deviceCount: matched.length,
+        devices: matched.map((item) => ({
+          deviceLabel: item.deviceLabel,
+          createdAt: item.createdAt,
+          lastUsedAt: item.lastUsedAt,
+        })),
+      });
+    } catch {
+      res.status(400).json({ error: 'Could not verify biometric public key.' });
+    }
+  });
+
+  app.delete('/api/admin/biometric', requireAdmin, async (req: Request, res: Response) => {
+    const rp = resolveWebAuthnRp(req);
+    const all = await readAdminBiometrics();
+    const remaining = rp ? all.filter((item) => item.rpId !== rp.rpId) : [];
+    await writeAdminBiometrics(remaining);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ enrolled: false, deviceCount: 0, devices: [] });
+  });
+
+  app.post('/api/admin/biometric/login-options', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    const lockRemaining = getAdminLockoutRemainingMs(clientIp);
+    if (lockRemaining > 0) {
+      const mins = Math.ceil(lockRemaining / 60000);
+      res.status(429).json({
+        error: `Owner portal access temporarily locked. Try again in ${mins} minute(s).`,
+      });
+      return;
+    }
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const { configured } = await isAdminConfigured();
+    if (!configured) {
+      res.status(409).json({ error: 'Set owner passcode first before using biometric unlock.' });
+      return;
+    }
+
+    const rp = resolveWebAuthnRp(req);
+    if (!rp) {
+      res.status(400).json({ error: 'Biometric login requires a valid HTTPS or localhost origin.' });
+      return;
+    }
+
+    const creds = (await readAdminBiometrics()).filter((item) => item.rpId === rp.rpId);
+    if (creds.length === 0) {
+      res.status(404).json({
+        error: 'No biometric device registered yet. Unlock once with passcode to enable Fingerprint / Face ID.',
+      });
+      return;
+    }
+
+    cleanupExpiredBiometricChallenges();
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    const challengeId = crypto.randomBytes(16).toString('base64url');
+    biometricChallenges.set(challengeId, {
+      challenge,
+      type: 'login',
+      rpId: rp.rpId,
+      expectedOrigin: rp.expectedOrigin,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+    });
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      challengeId,
+      options: {
+        challenge,
+        rpId: rp.rpId,
+        timeout: 60000,
+        userVerification: 'required',
+        allowCredentials: creds.map((item) => ({
+          id: item.credentialId,
+          type: 'public-key',
+          transports: ['internal', 'hybrid'],
+        })),
+      },
+    });
+  });
+
+  app.post('/api/admin/biometric/login-verify', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    const lockRemaining = getAdminLockoutRemainingMs(clientIp);
+    if (lockRemaining > 0) {
+      const mins = Math.ceil(lockRemaining / 60000);
+      res.status(429).json({
+        error: `Owner portal access temporarily locked. Try again in ${mins} minute(s).`,
+      });
+      return;
+    }
+    if (!checkAdminAuthRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait 15 minutes.' });
+      return;
+    }
+
+    const rp = resolveWebAuthnRp(req);
+    if (!rp) {
+      res.status(400).json({ error: 'Invalid origin for biometric verification.' });
+      return;
+    }
+
+    cleanupExpiredBiometricChallenges();
+    const challengeId =
+      typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+    const credentialId =
+      typeof req.body?.credentialId === 'string' ? req.body.credentialId.trim() : '';
+    const clientDataJSONB64 =
+      typeof req.body?.clientDataJSON === 'string' ? req.body.clientDataJSON.trim() : '';
+    const authenticatorDataB64 =
+      typeof req.body?.authenticatorData === 'string' ? req.body.authenticatorData.trim() : '';
+    const signatureB64 =
+      typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
+
+    const pending = biometricChallenges.get(challengeId);
+    biometricChallenges.delete(challengeId);
+    if (
+      !pending ||
+      pending.type !== 'login' ||
+      pending.expiresAt <= Date.now() ||
+      pending.rpId !== rp.rpId ||
+      pending.expectedOrigin !== rp.expectedOrigin
+    ) {
+      res.status(401).json({ error: 'Biometric challenge expired. Please try again.' });
+      return;
+    }
+
+    const all = await readAdminBiometrics();
+    const credIndex = all.findIndex(
+      (item) => item.credentialId === credentialId && item.rpId === pending.rpId
+    );
+    if (credIndex < 0) {
+      recordAdminAuthFailure(clientIp);
+      res.status(401).json({ error: 'Unrecognized biometric credential for this portal.' });
+      return;
+    }
+    const storedCred = all[credIndex];
+
+    try {
+      const clientDataBuf = Buffer.from(clientDataJSONB64, 'base64url');
+      const clientData = JSON.parse(clientDataBuf.toString('utf8')) as {
+        type?: string;
+        challenge?: string;
+        origin?: string;
+      };
+      if (
+        clientData.type !== 'webauthn.get' ||
+        typeof clientData.challenge !== 'string' ||
+        !constantTimeCompareStrings(clientData.challenge, pending.challenge) ||
+        clientData.origin !== pending.expectedOrigin
+      ) {
+        recordAdminAuthFailure(clientIp);
+        res.status(401).json({ error: 'Biometric origin or challenge mismatch.' });
+        return;
+      }
+
+      const authDataBuf = Buffer.from(authenticatorDataB64, 'base64url');
+      const parsedAuthData = verifyWebAuthnAuthData(authDataBuf, pending.rpId);
+      if (!parsedAuthData) {
+        recordAdminAuthFailure(clientIp);
+        res.status(401).json({ error: 'Biometric user verification check failed.' });
+        return;
+      }
+
+      if (
+        storedCred.counter > 0 &&
+        parsedAuthData.counter > 0 &&
+        parsedAuthData.counter <= storedCred.counter
+      ) {
+        recordAdminAuthFailure(clientIp);
+        res.status(401).json({
+          error: 'Biometric counter anomaly detected. Please log in with owner passcode.',
+        });
+        return;
+      }
+
+      const sigBuf = Buffer.from(signatureB64, 'base64url');
+      const clientDataHash = crypto.createHash('sha256').update(clientDataBuf).digest();
+      const signedData = Buffer.concat([authDataBuf, clientDataHash]);
+      const publicKeyObj = crypto.createPublicKey({
+        key: Buffer.from(storedCred.publicKeySpkiBase64, 'base64'),
+        format: 'der',
+        type: 'spki',
+      });
+
+      const sigValid = crypto.verify('sha256', signedData, publicKeyObj, sigBuf);
+      if (!sigValid) {
+        const remaining = recordAdminAuthFailure(clientIp);
+        res.status(401).json({
+          error:
+            remaining > 0
+              ? `Biometric signature verification failed (${remaining} attempt(s) left).`
+              : 'Access locked for 30 minutes due to repeated failed attempts.',
+        });
+        return;
+      }
+
+      clearAdminAuthFailure(clientIp);
+      all[credIndex] = {
+        ...storedCred,
+        counter: Math.max(storedCred.counter, parsedAuthData.counter),
+        lastUsedAt: new Date().toISOString(),
+      };
+      await writeAdminBiometrics(all);
+
+      const session = issueAdminToken();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ ...session, method: 'biometric' });
+    } catch {
+      recordAdminAuthFailure(clientIp);
+      res.status(401).json({ error: 'Biometric authentication failed.' });
     }
   });
 
@@ -3281,6 +3922,124 @@ async function createApp() {
         res.sendFile(filePath);
       } catch {
         res.status(404).send('File not found');
+      }
+    }
+  );
+
+  // ---------------- CUSTOMER REVIEWS API ----------------
+
+  app.get('/api/reviews', async (_req: Request, res: Response) => {
+    try {
+      const reviews = await readReviewsStore();
+      const sorted = [...reviews].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      const totalCount = sorted.length;
+      const averageRating =
+        totalCount > 0
+          ? Number(
+              (sorted.reduce((sum, r) => sum + r.rating, 0) / totalCount).toFixed(1)
+            )
+          : 0;
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        reviews: sorted.slice(0, 60),
+        averageRating,
+        totalCount,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load customer reviews.' });
+    }
+  });
+
+  app.post('/api/reviews', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkReviewRateLimit(clientIp)) {
+      res.status(429).json({
+        error: 'Too many review submissions from this device. Please try again later.',
+      });
+      return;
+    }
+
+    const reviewerName = sanitizeReviewText(req.body?.reviewerName, 60);
+    const village = sanitizeReviewText(req.body?.village, 60);
+    const serviceUsed = sanitizeReviewText(req.body?.serviceUsed, 90);
+    const comment = sanitizeReviewText(req.body?.comment, 400);
+    const rawRating = Number(req.body?.rating);
+
+    if (reviewerName.length < 2) {
+      res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+      return;
+    }
+    if (village.length < 2) {
+      res.status(400).json({ error: 'Please enter your village or town name.' });
+      return;
+    }
+    if (serviceUsed.length < 2) {
+      res.status(400).json({ error: 'Please select the service you used.' });
+      return;
+    }
+    if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+      res.status(400).json({ error: 'Rating must be between 1 and 5 stars.' });
+      return;
+    }
+    if (comment.length < 8) {
+      res.status(400).json({
+        error: 'Please write a short review (at least 8 characters).',
+      });
+      return;
+    }
+
+    try {
+      const existing = await readReviewsStore();
+      const newReview: StoredReviewItem = {
+        reviewId: crypto.randomBytes(9).toString('base64url'),
+        reviewerName,
+        village,
+        serviceUsed,
+        rating: rawRating,
+        comment,
+        createdAt: new Date().toISOString(),
+      };
+      const updated = [newReview, ...existing].slice(0, 200);
+      await writeReviewsStore(updated);
+
+      const totalCount = updated.length;
+      const averageRating = Number(
+        (updated.reduce((sum, r) => sum + r.rating, 0) / totalCount).toFixed(1)
+      );
+
+      res.status(201).json({
+        review: newReview,
+        averageRating,
+        totalCount,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to save review right now.' });
+    }
+  });
+
+  app.delete(
+    '/api/admin/reviews/:reviewId',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const reviewId = String(req.params.reviewId || '');
+      if (!REVIEW_ID_RE.test(reviewId)) {
+        res.status(404).json({ error: 'Review not found.' });
+        return;
+      }
+
+      try {
+        const existing = await readReviewsStore();
+        const filtered = existing.filter((r) => r.reviewId !== reviewId);
+        if (filtered.length === existing.length) {
+          res.status(404).json({ error: 'Review not found.' });
+          return;
+        }
+        await writeReviewsStore(filtered);
+        res.json({ deleted: true, reviewId });
+      } catch {
+        res.status(500).json({ error: 'Failed to delete review.' });
       }
     }
   );

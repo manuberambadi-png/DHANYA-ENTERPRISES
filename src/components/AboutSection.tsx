@@ -23,31 +23,41 @@ export function AboutSection({ lang }: AboutSectionProps) {
               <BrandLogo className="h-12 sm:h-14 w-auto" />
             </div>
             <div>
-              <div className="text-xs text-amber-300 font-bold mb-1">
+              <div className="text-xs sm:text-sm text-amber-300 font-extrabold mb-1">
                 {t.aboutBadge}
               </div>
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
+              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
                 {t.brandName}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+              <p className="text-xs sm:text-sm font-semibold text-slate-200 mt-0.5">
                 {t.aboutLoc}
               </p>
             </div>
           </div>
-          <a
-            href="#contact"
-            className="px-5 py-2.5 text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg whitespace-nowrap shrink-0 transition-colors"
-          >
-            {t.visitBtn}
-          </a>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=Dhanya+Enterprises+Ooty+Mysore+Main+Road+Opposite+KSRTC+Bus+Stand+Gundlupet+571111"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-lg whitespace-nowrap shrink-0 transition-colors"
+            >
+              {lang === 'kn' ? 'Google Maps ದಿಕ್ಕು' : 'Google Maps Directions'}
+            </a>
+            <a
+              href="#contact"
+              className="px-5 py-2.5 text-xs sm:text-sm font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg whitespace-nowrap shrink-0 transition-colors"
+            >
+              {t.visitBtn}
+            </a>
+          </div>
         </div>
 
-        <div className="max-w-3xl space-y-3 text-slate-700 leading-relaxed mb-10">
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 [text-wrap:balance]">
+        <div className="max-w-3xl space-y-3 text-slate-800 leading-relaxed mb-10">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 [text-wrap:balance]">
             {t.aboutTitle}
           </h2>
-          <p className="text-sm sm:text-base">{t.aboutP1}</p>
-          <p className="text-sm sm:text-base text-slate-600">{t.aboutP2}</p>
+          <p className="text-sm sm:text-base font-semibold text-slate-800">{t.aboutP1}</p>
+          <p className="text-sm sm:text-base font-medium text-slate-700">{t.aboutP2}</p>
         </div>
 
         {/* Official Citizen Service Charter */}
@@ -57,13 +67,13 @@ export function AboutSection({ lang }: AboutSectionProps) {
               key={item.num}
               className="p-5 rounded-xl bg-[#F3F6FA] border border-slate-200"
             >
-              <div className="font-mono text-sm font-bold text-blue-900 mb-2 tabular-nums">
+              <div className="font-mono text-sm font-extrabold text-blue-900 mb-2 tabular-nums">
                 {item.num}.
               </div>
-              <h3 className="text-base font-bold text-slate-900 mb-1.5">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-950 mb-1.5">
                 {item.title}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
                 {item.desc}
               </p>
             </div>

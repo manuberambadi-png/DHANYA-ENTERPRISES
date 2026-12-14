@@ -51,10 +51,10 @@ export function DocumentChecklist({
     <section id="checklist" className="py-20 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mb-10">
-          <h2 className="text-3xl font-bold text-slate-900 mb-3 [text-wrap:balance]">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-3 [text-wrap:balance]">
             {t.checklistHeading}
           </h2>
-          <p className="text-base text-slate-600 leading-relaxed">{t.checklistSub}</p>
+          <p className="text-base font-semibold text-slate-700 leading-relaxed">{t.checklistSub}</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

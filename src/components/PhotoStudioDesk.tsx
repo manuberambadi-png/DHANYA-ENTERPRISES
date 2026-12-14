@@ -3,6 +3,7 @@ import {
   Camera,
   CheckCircle2,
   Copy,
+  CreditCard,
   Download,
   Image as ImageIcon,
   Layers,
@@ -25,6 +26,7 @@ import {
 } from '../utils/photoStudioEngine';
 import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { buildUpiUri } from '../utils/upiQr';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -1058,6 +1060,25 @@ export function PhotoStudioDesk({
                           <Copy className="w-3 h-3" aria-hidden="true" />
                           {upiCopied && <span>Copied</span>}
                         </button>
+                      )}
+
+                      {config?.upiId && (
+                        <a
+                          href={buildUpiUri({
+                            upiId: config.upiId,
+                            merchantName: config.merchantName,
+                            amount: activeFee,
+                            note: orderType === 'print' ? 'Passport Photo Print' : 'Passport Photo HD',
+                          })}
+                          className="w-full py-1.5 px-2.5 text-[11px] font-bold text-white bg-[#002970] hover:bg-blue-900 rounded-lg inline-flex items-center justify-center gap-1.5"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            {lang === 'kn'
+                              ? `Paytm / UPI ಆ್ಯಪ್ ₹${activeFee} ಪಾವತಿಸಿ`
+                              : `Open UPI App to Pay ₹${activeFee}`}
+                          </span>
+                        </a>
                       )}
                     </div>
 

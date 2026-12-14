@@ -51,7 +51,7 @@ export function Header({
 
         <nav
           aria-label={lang === 'kn' ? 'ಪ್ರಮುಖ ನ್ಯಾವಿಗೇಷನ್' : 'Primary Navigation'}
-          className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium text-slate-700"
+          className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-bold text-slate-900"
         >
           <a href={`${prefix}#services`} className="hover:text-blue-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors">
             {t.navServices}
@@ -75,19 +75,19 @@ export function Header({
             <button
               type="button"
               onClick={() => onOpenClientPortal(clientProfile ? 'login' : 'login')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-bold text-[#0A1E3D] bg-[#F3F6FA] hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-extrabold text-[#0A1E3D] bg-[#F3F6FA] hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               {clientProfile ? (
                 <>
-                  <User className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                  <span className="max-w-[96px] sm:max-w-[130px] truncate font-mono">
+                  <User className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                  <span className="max-w-[90px] sm:max-w-[130px] truncate font-mono">
                     {clientProfile.userId}
                   </span>
                 </>
               ) : (
                 <>
-                  <LogIn className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
-                  <span>{lang === 'kn' ? 'ನಾಗರಿಕ ಸೇವಾ ಲಾಗಿನ್' : 'Citizen e-Seva'}</span>
+                  <LogIn className="w-3.5 h-3.5 text-blue-900 shrink-0" aria-hidden="true" />
+                  <span>{lang === 'kn' ? 'ನಾಗರಿಕ ಲಾಗಿನ್' : 'Citizen Login'}</span>
                 </>
               )}
             </button>
@@ -95,7 +95,7 @@ export function Header({
 
           <a
             href={`${prefix}#contact`}
-            className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+            className="px-3 sm:px-4 py-2 text-[11px] sm:text-sm font-extrabold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
           >
             {t.primaryCta}
           </a>

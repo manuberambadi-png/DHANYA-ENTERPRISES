@@ -54,9 +54,48 @@ export interface CloudPortalConfig {
   correctionPanFee: number;
   photoDigitalFee: number;
   photoPrintFee: number;
+  otherServiceDefaultFee?: number;
+  serviceFees?: Record<string, number>;
   upiId: string;
   merchantName: string;
   agentPanPortalUrl: string;
+}
+
+function sanitizeServiceFeesMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = k.trim().slice(0, 60);
+    const num = Number(v);
+    if (cleanKey && /^[a-zA-Z0-9_-]{2,60}$/.test(cleanKey) && Number.isFinite(num) && num >= 1 && num <= 50000) {
+      out[cleanKey] = Math.round(num);
+    }
+  }
+  return out;
+}
+
+function parseServiceFeesJson(raw: unknown): Record<string, number> {
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    return sanitizeServiceFeesMap(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+function serializeServiceFees(fees: Record<string, number> | undefined): string {
+  const cleaned = sanitizeServiceFeesMap(fees);
+  const entries = Object.entries(cleaned);
+  const kept: Record<string, number> = {};
+  for (const [k, v] of entries) {
+    const candidate = JSON.stringify({ ...kept, [k]: v });
+    if (candidate.length <= 2450) {
+      kept[k] = v;
+    } else {
+      break;
+    }
+  }
+  return JSON.stringify(kept);
 }
 
 const UID_RE = /^[a-zA-Z0-9_-]{6,128}$/;
@@ -416,6 +455,8 @@ export async function getPortalConfigFromCloud(): Promise<CloudPortalConfig | nu
       correctionPanFee: Number(d.correctionPanFee || 200),
       photoDigitalFee: Number(d.photoDigitalFee || 20),
       photoPrintFee: Number(d.photoPrintFee || 50),
+      otherServiceDefaultFee: Math.max(0, Math.min(50000, Math.round(Number(d.otherServiceDefaultFee || 0)))),
+      serviceFees: parseServiceFeesJson(d.serviceFeesJson),
       upiId: String(d.upiId || ''),
       merchantName: String(d.merchantName || 'Dhanya Enterprises'),
       agentPanPortalUrl: String(
@@ -433,6 +474,8 @@ export async function savePortalConfigToCloud(cfg: CloudPortalConfig): Promise<v
     correctionPanFee: Math.max(1, Math.min(50000, Math.round(cfg.correctionPanFee || 200))),
     photoDigitalFee: Math.max(1, Math.min(5000, Math.round(cfg.photoDigitalFee || 20))),
     photoPrintFee: Math.max(1, Math.min(5000, Math.round(cfg.photoPrintFee || 50))),
+    otherServiceDefaultFee: Math.max(0, Math.min(50000, Math.round(Number(cfg.otherServiceDefaultFee || 0)))),
+    serviceFeesJson: serializeServiceFees(cfg.serviceFees),
     upiId: cfg.upiId.trim().slice(0, 120),
     merchantName: (cfg.merchantName.trim() || 'Dhanya Enterprises').slice(0, 120),
     agentPanPortalUrl: (

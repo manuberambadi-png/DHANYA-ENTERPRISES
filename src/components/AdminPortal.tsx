@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Fingerprint,
   KeyRound,
   Loader2,
   Lock,
@@ -29,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { Language } from '../data/servicesData';
+import { Language, SERVICES } from '../data/servicesData';
 import { auth, googleProvider } from '../firebase';
 import {
   deleteApplicationInCloud,
@@ -103,6 +104,45 @@ interface AdminPortalProps {
 }
 
 const COLUMN_COUNT = 6;
+const ADMIN_BIO_HINT_KEY = 'dhanya_admin_bio_enrolled_v1';
+
+function base64UrlToUint8Array(base64url: string): Uint8Array<ArrayBuffer> {
+  const padded = base64url.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((base64url.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function bufferToBase64Url(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function bufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function detectOwnerDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'Owner Device';
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return 'Android Phone (Fingerprint)';
+  if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad (Face ID / Touch ID)';
+  if (/Windows/i.test(ua)) return 'Windows PC (Windows Hello)';
+  if (/Macintosh|Mac OS/i.test(ua)) return 'Mac (Touch ID)';
+  return 'Owner Browser Device';
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -308,6 +348,14 @@ export function AdminPortal({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
 
+  // Owner WebAuthn Biometric (Fingerprint / Face ID / Windows Hello)
+  const [bioPlatformAvailable, setBioPlatformAvailable] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+  const [bioDeviceCount, setBioDeviceCount] = useState(0);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioStatusMsg, setBioStatusMsg] = useState<string | null>(null);
+  const [bioStatusErr, setBioStatusErr] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<'documents' | 'clients' | 'panSettings' | 'photoStudio'>(
     'documents'
   );
@@ -328,6 +376,10 @@ export function AdminPortal({
   const [correctionPanFee, setCorrectionPanFee] = useState('200');
   const [photoDigitalFee, setPhotoDigitalFee] = useState('20');
   const [photoPrintFee, setPhotoPrintFee] = useState('50');
+  const [otherServiceDefaultFee, setOtherServiceDefaultFee] = useState('0');
+  const [serviceFeesMap, setServiceFeesMap] = useState<Record<string, number>>({});
+  const [feeServicePicker, setFeeServicePicker] = useState<string>(SERVICES[0]?.id || 'rtc');
+  const [feeServiceAmountInput, setFeeServiceAmountInput] = useState('');
   const [upiIdInput, setUpiIdInput] = useState('');
   const [merchantNameInput, setMerchantNameInput] = useState('Dhanya Enterprises');
   const [agentPanPortalUrl, setAgentPanPortalUrl] = useState(
@@ -360,8 +412,8 @@ export function AdminPortal({
   useEffect(() => {
     let active = true;
     setStatusLoading(true);
-    fetch('/api/admin/status')
-      .then(
+    Promise.all([
+      fetch('/api/admin/status').then(
         (res) =>
           res.json() as Promise<{
             configured: boolean;
@@ -369,13 +421,29 @@ export function AdminPortal({
             twoFactorRequired?: boolean;
             maskedOwnerEmail?: string;
           }>
-      )
-      .then((data) => {
+      ),
+      fetch('/api/admin/biometric/status')
+        .then((res) =>
+          res.ok
+            ? (res.json() as Promise<{ enrolled?: boolean; deviceCount?: number }>)
+            : { enrolled: false, deviceCount: 0 }
+        )
+        .catch(() => ({ enrolled: false, deviceCount: 0 })),
+      typeof window !== 'undefined' &&
+      window.PublicKeyCredential &&
+      typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function'
+        ? window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false)
+        : Promise.resolve(false),
+    ])
+      .then(([data, bioData, platformOk]) => {
         if (active) {
           setConfigured(Boolean(data.configured));
           setUsingEnvPasscode(Boolean(data.usingEnv));
           setTwoFactorRequired(Boolean(data.twoFactorRequired));
           setMaskedOwnerEmail(data.maskedOwnerEmail);
+          setBioEnrolled(Boolean(bioData?.enrolled));
+          setBioDeviceCount(Number(bioData?.deviceCount || 0));
+          setBioPlatformAvailable(Boolean(platformOk) || typeof window.PublicKeyCredential !== 'undefined');
         }
       })
       .catch(() => {
@@ -568,6 +636,8 @@ export function AdminPortal({
           correctionPanFee: number;
           photoDigitalFee?: number;
           photoPrintFee?: number;
+          otherServiceDefaultFee?: number;
+          serviceFees?: Record<string, number>;
           upiId: string;
           merchantName: string;
           agentPanPortalUrl?: string;
@@ -597,6 +667,19 @@ export function AdminPortal({
             preferCloud ? cloudConfig?.photoPrintFee ?? 50 : panData.photoPrintFee ?? 50
           )
         );
+        setOtherServiceDefaultFee(
+          String(
+            preferCloud
+              ? cloudConfig?.otherServiceDefaultFee ?? 0
+              : panData.otherServiceDefaultFee ?? cloudConfig?.otherServiceDefaultFee ?? 0
+          )
+        );
+        const mergedServiceFees = preferCloud
+          ? cloudConfig?.serviceFees || {}
+          : Object.keys(panData.serviceFees || {}).length > 0
+          ? panData.serviceFees || {}
+          : cloudConfig?.serviceFees || {};
+        setServiceFeesMap(mergedServiceFees);
         setUpiIdInput(
           (preferCloud ? cloudConfig?.upiId : panData.upiId) || cloudConfig?.upiId || ''
         );
@@ -657,6 +740,8 @@ export function AdminPortal({
           correctionPanFee: Number(correctionPanFee) || 200,
           photoDigitalFee: Number(photoDigitalFee) || 20,
           photoPrintFee: Number(photoPrintFee) || 50,
+          otherServiceDefaultFee: Math.max(0, Math.round(Number(otherServiceDefaultFee) || 0)),
+          serviceFees: serviceFeesMap,
           upiId: nextUpi,
           merchantName: nextMerchant,
           agentPanPortalUrl:
@@ -689,6 +774,8 @@ export function AdminPortal({
           correctionPanFee: Number(correctionPanFee) || 200,
           photoDigitalFee: Number(photoDigitalFee) || 20,
           photoPrintFee: Number(photoPrintFee) || 50,
+          otherServiceDefaultFee: Math.max(0, Math.round(Number(otherServiceDefaultFee) || 0)),
+          serviceFees: serviceFeesMap,
           upiId: nextUpi,
           merchantName: nextMerchant,
           agentPanPortalUrl:
@@ -1038,6 +1125,327 @@ export function AdminPortal({
       );
     } finally {
       setAuthSubmitting(false);
+    }
+  };
+
+  const handleBiometricUnlock = async () => {
+    if (bioBusy || authSubmitting) return;
+    setAuthError(null);
+    setAuthInfo(null);
+
+    if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials?.get) {
+      setAuthError(
+        lang === 'kn'
+          ? 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ಸೌಲಭ್ಯ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ.'
+          : 'Biometric authentication is not supported in this browser. Please use your passcode.'
+      );
+      return;
+    }
+
+    setBioBusy(true);
+    try {
+      const optRes = await fetch('/api/admin/biometric/login-options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const optData = (await optRes.json().catch(() => ({}))) as {
+        challengeId?: string;
+        options?: {
+          challenge: string;
+          rpId: string;
+          timeout?: number;
+          userVerification?: UserVerificationRequirement;
+          allowCredentials?: Array<{
+            id: string;
+            type: PublicKeyCredentialType;
+            transports?: AuthenticatorTransport[];
+          }>;
+        };
+        error?: string;
+      };
+
+      if (!optRes.ok || !optData.challengeId || !optData.options) {
+        setAuthError(
+          optData.error ||
+            (lang === 'kn'
+              ? 'ಬಯೋಮೆಟ್ರಿಕ್ ಲಾಗಿನ್ ಇನ್ನೂ ಸಕ್ರಿಯಗೊಳಿಸಲಾಗಿಲ್ಲ. ಮೊದಲು ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ ತೆರೆಯಿರಿ.'
+              : 'Biometric login is not registered yet. Unlock once with passcode to enable it.')
+        );
+        return;
+      }
+
+      const publicKey: PublicKeyCredentialRequestOptions = {
+        challenge: base64UrlToUint8Array(optData.options.challenge),
+        rpId: optData.options.rpId,
+        timeout: optData.options.timeout || 60000,
+        userVerification: optData.options.userVerification || 'required',
+        allowCredentials: (optData.options.allowCredentials || []).map((c) => ({
+          id: base64UrlToUint8Array(c.id),
+          type: 'public-key' as const,
+          transports: c.transports,
+        })),
+      };
+
+      const assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+      if (!assertion || !assertion.response) {
+        setAuthError(
+          lang === 'kn' ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಪರಿಶೀಲನೆ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.' : 'Biometric check was cancelled.'
+        );
+        return;
+      }
+
+      const assertResp = assertion.response as AuthenticatorAssertionResponse;
+      const verifyRes = await fetch('/api/admin/biometric/login-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: optData.challengeId,
+          credentialId: assertion.id,
+          clientDataJSON: bufferToBase64Url(assertResp.clientDataJSON),
+          authenticatorData: bufferToBase64Url(assertResp.authenticatorData),
+          signature: bufferToBase64Url(assertResp.signature),
+        }),
+      });
+      const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+      };
+      if (!verifyRes.ok || !verifyData.token) {
+        setAuthError(
+          verifyData.error ||
+            (lang === 'kn' ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಪರಿಶೀಲನೆ ವಿಫಲವಾಗಿದೆ.' : 'Biometric verification failed.')
+        );
+        return;
+      }
+
+      setAdminToken(verifyData.token);
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'SecurityError') {
+        setAuthError(
+          lang === 'kn'
+            ? 'ಪ್ರೀವ್ಯೂ ಬಾಕ್ಸ್‌ನಲ್ಲಿ ಬಯೋಮೆಟ್ರಿಕ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನೇರ ವೆಬ್‌ಸೈಟ್ (www.dhanyaenterprises.co.in/admin) ನಲ್ಲಿ ತೆರೆದು ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಬಳಸಿ.'
+            : 'Biometric is blocked inside an embedded preview frame. Open your live site directly in a browser tab to use Fingerprint / Face ID.'
+        );
+      } else if (name === 'NotAllowedError') {
+        setAuthError(
+          lang === 'kn'
+            ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ರದ್ದುಗೊಂಡಿದೆ ಅಥವಾ ಅನುಮತಿಯಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ.'
+            : 'Biometric prompt was cancelled or unavailable here. Try again or use passcode.'
+        );
+      } else {
+        setAuthError(
+          lang === 'kn'
+            ? 'ಬಯೋಮೆಟ್ರಿಕ್ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ ಲಾಗಿನ್ ಆಗಿ.'
+            : 'Unable to complete biometric unlock. Please sign in with passcode.'
+        );
+      }
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleRegisterBiometric = async () => {
+    if (!adminToken || bioBusy) return;
+    setBioStatusErr(null);
+    setBioStatusMsg(null);
+
+    if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials?.create) {
+      setBioStatusErr(
+        lang === 'kn'
+          ? 'ಈ ಸಾಧನ ಅಥವಾ ಬ್ರೌಸರ್ ಬಯೋಮೆಟ್ರಿಕ್ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.'
+          : 'This browser or device does not support WebAuthn biometrics.'
+      );
+      return;
+    }
+
+    setBioBusy(true);
+    try {
+      const optRes = await fetch('/api/admin/biometric/register-options', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+      });
+      if (optRes.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      const optData = (await optRes.json().catch(() => ({}))) as {
+        challengeId?: string;
+        options?: {
+          rp: PublicKeyCredentialRpEntity;
+          user: { id: string; name: string; displayName: string };
+          challenge: string;
+          pubKeyCredParams: PublicKeyCredentialParameters[];
+          timeout?: number;
+          attestation?: AttestationConveyancePreference;
+          authenticatorSelection?: AuthenticatorSelectionCriteria;
+          excludeCredentials?: Array<{ id: string; type: PublicKeyCredentialType }>;
+        };
+        error?: string;
+      };
+      if (!optRes.ok || !optData.challengeId || !optData.options) {
+        setBioStatusErr(
+          optData.error ||
+            (lang === 'kn' ? 'ಬಯೋಮೆಟ್ರಿಕ್ ನೋಂದಣಿ ಆರಂಭಿಸಲು ಆಗಲಿಲ್ಲ.' : 'Could not start biometric setup.')
+        );
+        return;
+      }
+
+      const publicKey: PublicKeyCredentialCreationOptions = {
+        rp: optData.options.rp,
+        user: {
+          id: base64UrlToUint8Array(optData.options.user.id),
+          name: optData.options.user.name,
+          displayName: optData.options.user.displayName,
+        },
+        challenge: base64UrlToUint8Array(optData.options.challenge),
+        pubKeyCredParams: optData.options.pubKeyCredParams,
+        timeout: optData.options.timeout || 60000,
+        attestation: optData.options.attestation || 'none',
+        authenticatorSelection: optData.options.authenticatorSelection || {
+          authenticatorAttachment: 'platform',
+          residentKey: 'preferred',
+          userVerification: 'required',
+        },
+        excludeCredentials: (optData.options.excludeCredentials || []).map((c) => ({
+          id: base64UrlToUint8Array(c.id),
+          type: 'public-key' as const,
+        })),
+      };
+
+      const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+      if (!cred || !cred.response) {
+        setBioStatusErr(
+          lang === 'kn' ? 'ಬಯೋಮೆಟ್ರಿಕ್ ನೋಂದಣಿ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.' : 'Biometric setup cancelled.'
+        );
+        return;
+      }
+
+      const attResp = cred.response as AuthenticatorAttestationResponse & {
+        getPublicKey?: () => ArrayBuffer | null;
+        getPublicKeyAlgorithm?: () => number;
+        getAuthenticatorData?: () => ArrayBuffer;
+      };
+
+      const spkiBuf = typeof attResp.getPublicKey === 'function' ? attResp.getPublicKey() : null;
+      const authDataBuf =
+        typeof attResp.getAuthenticatorData === 'function' ? attResp.getAuthenticatorData() : null;
+      const alg = typeof attResp.getPublicKeyAlgorithm === 'function' ? attResp.getPublicKeyAlgorithm() : -7;
+
+      if (!spkiBuf || !authDataBuf) {
+        setBioStatusErr(
+          lang === 'kn'
+            ? 'ದಯವಿಟ್ಟು ನವೀಕೃತ Chrome / Edge / Safari ಬ್ರೌಸರ್ ಬಳಸಿ ಬಯೋಮೆಟ್ರಿಕ್ ನೋಂದಾಯಿಸಿ.'
+            : 'Please use an updated Chrome, Edge, or Safari browser to register biometric keys.'
+        );
+        return;
+      }
+
+      const verifyRes = await fetch('/api/admin/biometric/register-verify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          challengeId: optData.challengeId,
+          credentialId: cred.id,
+          clientDataJSON: bufferToBase64Url(attResp.clientDataJSON),
+          authenticatorData: bufferToBase64Url(authDataBuf),
+          publicKeySpki: bufferToBase64(spkiBuf),
+          alg,
+          deviceLabel: detectOwnerDeviceLabel(),
+        }),
+      });
+      const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+        enrolled?: boolean;
+        deviceCount?: number;
+        error?: string;
+      };
+      if (!verifyRes.ok || !verifyData.enrolled) {
+        setBioStatusErr(
+          verifyData.error ||
+            (lang === 'kn' ? 'ಬಯೋಮೆಟ್ರಿಕ್ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to save biometric device.')
+        );
+        return;
+      }
+
+      try {
+        localStorage.setItem(ADMIN_BIO_HINT_KEY, '1');
+      } catch {
+        // ignore storage error
+      }
+      setBioEnrolled(true);
+      setBioDeviceCount(Number(verifyData.deviceCount || 1));
+      setBioStatusMsg(
+        lang === 'kn'
+          ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ಯಶಸ್ವಿಯಾಗಿ ಸಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ! ಮುಂದಿನ ಬಾರಿ ಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಬಹುದು.'
+          : 'Fingerprint / Face ID enabled! You can now unlock the Owner Portal with biometrics.'
+      );
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'InvalidStateError') {
+        setBioStatusMsg(
+          lang === 'kn'
+            ? 'ಈ ಸಾಧನದ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಲ್ಪಟ್ಟಿದೆ!'
+            : 'This device is already registered for biometric login!'
+        );
+        setBioEnrolled(true);
+      } else if (name === 'SecurityError') {
+        setBioStatusErr(
+          lang === 'kn'
+            ? 'ಬ್ರೌಸರ್ ಪ್ರೀವ್ಯೂ ಬಾಕ್ಸ್‌ನಲ್ಲಿ ಬಯೋಮೆಟ್ರಿಕ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ನೇರ ಟ್ಯಾಬ್ (dhanyaenterprises.co.in/admin) ನಲ್ಲಿ ಸಕ್ರಿಯಗೊಳಿಸಿ.'
+            : 'Biometric setup must be opened directly in a browser tab (not inside an embedded preview frame).'
+        );
+      } else if (name === 'NotAllowedError') {
+        setBioStatusErr(
+          lang === 'kn'
+            ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ದೃಢೀಕರಣ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ ಅಥವಾ ಸಾಧನ ಲಭ್ಯವಿಲ್ಲ.'
+            : 'Biometric prompt was cancelled or unavailable on this device.'
+        );
+      } else {
+        setBioStatusErr(
+          lang === 'kn' ? 'ಬಯೋಮೆಟ್ರಿಕ್ ಸಕ್ರಿಯಗೊಳಿಸಲು ಆಗಲಿಲ್ಲ.' : 'Could not enable biometric login.'
+        );
+      }
+    } finally {
+      setBioBusy(false);
+    }
+  };
+
+  const handleRemoveBiometric = async () => {
+    if (!adminToken || bioBusy) return;
+    setBioBusy(true);
+    setBioStatusErr(null);
+    setBioStatusMsg(null);
+    try {
+      const res = await fetch('/api/admin/biometric', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      if (res.ok) {
+        setBioEnrolled(false);
+        setBioDeviceCount(0);
+        try {
+          localStorage.removeItem(ADMIN_BIO_HINT_KEY);
+        } catch {
+          // ignore
+        }
+        setBioStatusMsg(
+          lang === 'kn' ? 'ಬಯೋಮೆಟ್ರಿಕ್ ಲಾಗಿನ್ ತೆಗೆದುಹಾಕಲಾಗಿದೆ.' : 'Biometric login removed.'
+        );
+      }
+    } catch {
+      setBioStatusErr(lang === 'kn' ? 'ತೆಗೆದುಹಾಕಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to remove biometric lock.');
+    } finally {
+      setBioBusy(false);
     }
   };
 
@@ -1488,6 +1896,43 @@ export function AdminPortal({
                         : 'Save Passcode & Open Portal'}
                     </span>
                   </button>
+
+                  {configured && (bioEnrolled || bioPlatformAvailable) && (
+                    <div className="pt-2 border-t border-slate-200 space-y-2">
+                      <button
+                        type="button"
+                        disabled={bioBusy || authSubmitting || !bioEnrolled}
+                        onClick={() => void handleBiometricUnlock()}
+                        className={`w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold rounded-xl transition-colors ${
+                          bioEnrolled
+                            ? 'bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer'
+                            : 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
+                        }`}
+                      >
+                        {bioBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Fingerprint className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>
+                          {bioEnrolled
+                            ? lang === 'kn'
+                              ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ಮೂಲಕ ತೆರೆಯಿರಿ'
+                              : 'Unlock with Fingerprint / Face ID'
+                            : lang === 'kn'
+                            ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ಲಾಗಿನ್ (ಮೊದಲು ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ಸೆಟ್ ಮಾಡಿ)'
+                            : 'Fingerprint / Face ID (Unlock once to enable)'}
+                        </span>
+                      </button>
+                      {!bioEnrolled && (
+                        <p className="text-[11px] text-slate-500 text-center">
+                          {lang === 'kn'
+                            ? 'ಮೊದಲ ಬಾರಿ ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ಲಾಗಿನ್ ಆಗಿ ಒಳಗೆ "Enable Biometric" ಒತ್ತಿದರೆ ಮುಂದಿನ ಬಾರಿ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್‌ನಿಂದಲೇ ತೆರೆಯಬಹುದು.'
+                            : 'Sign in once with your passcode and tap "Enable Biometric" inside to unlock with Fingerprint / Face ID.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </form>
               )}
             </div>
@@ -1565,6 +2010,51 @@ export function AdminPortal({
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {bioEnrolled ? (
+                    <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-200 text-blue-950 px-2.5 py-1 rounded-md">
+                      <Fingerprint className="w-3.5 h-3.5 text-blue-800" aria-hidden="true" />
+                      <span className="font-bold text-[11px]">
+                        {lang === 'kn'
+                          ? `ಬಯೋಮೆಟ್ರಿಕ್ ಸಕ್ರಿಯ (${bioDeviceCount})`
+                          : `Biometric Active (${bioDeviceCount})`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={bioBusy}
+                        onClick={() => void handleRegisterBiometric()}
+                        className="text-[10px] font-bold text-blue-800 hover:underline cursor-pointer"
+                      >
+                        {lang === 'kn' ? '+ ಈ ಸಾಧನ ಸೇರಿಸಿ' : '+ Add Device'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bioBusy}
+                        onClick={() => void handleRemoveBiometric()}
+                        className="text-[10px] font-bold text-slate-600 hover:text-red-700 underline cursor-pointer"
+                      >
+                        {lang === 'kn' ? 'ತೆಗೆಯಿರಿ' : 'Remove'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={bioBusy}
+                      onClick={() => void handleRegisterBiometric()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-md cursor-pointer transition-colors"
+                    >
+                      {bioBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Fingerprint className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn'
+                          ? 'ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ / Face ID ಸಕ್ರಿಯಗೊಳಿಸಿ'
+                          : 'Enable Biometric Login'}
+                      </span>
+                    </button>
+                  )}
+
                   {cloudAdminEmail ? (
                     <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-md">
                       <Cloud className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
@@ -1603,6 +2093,12 @@ export function AdminPortal({
                   </span>
                 </div>
               </div>
+              {bioStatusMsg && (
+                <p className="text-[11px] font-semibold text-emerald-800">{bioStatusMsg}</p>
+              )}
+              {bioStatusErr && (
+                <p className="text-[11px] font-semibold text-red-700">{bioStatusErr}</p>
+              )}
               {cloudSyncError && (
                 <p className="text-[11px] font-semibold text-red-700">{cloudSyncError}</p>
               )}
@@ -1972,6 +2468,122 @@ export function AdminPortal({
                           <span>{lang === 'kn' ? 'ತೆರೆಯಿರಿ' : 'Open'}</span>
                         </a>
                       </div>
+                    </div>
+
+                    {/* Other 40+ Services Fee Configuration */}
+                    <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-[#0A1E3D]">
+                            {lang === 'kn'
+                              ? 'ಇತರೆ ಸೇವೆಗಳ Auto-Amount ಶುಲ್ಕ (40+ Services)'
+                              : 'Other e-Seva Services Auto-Amount Fees (Optional)'}
+                          </p>
+                          <p className="text-[11px] text-slate-600">
+                            {lang === 'kn'
+                              ? 'ಇಲ್ಲಿ ಶುಲ್ಕ ನಿಗದಿ ಮಾಡಿದರೆ ಗ್ರಾಹಕರು ಆ ಸೇವೆ ಆಯ್ಕೆ ಮಾಡಿದ ತಕ್ಷಣ QR ಕೋಡ್‌ನಲ್ಲಿ ಆ ಮೊತ್ತ ಆಟೋಮ್ಯಾಟಿಕ್ ಬರುತ್ತದೆ.'
+                              : 'Set fees here so the QR scanner auto-fills the exact amount when citizens select a service.'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                        <div className="sm:col-span-4">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            {lang === 'kn'
+                              ? 'ಎಲ್ಲಾ ಇತರೆ ಸೇವೆಗಳ ಸಾಮಾನ್ಯ ಶುಲ್ಕ (₹)'
+                              : 'Default Fee for All Other Services (₹)'}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50000}
+                            value={otherServiceDefaultFee}
+                            onChange={(e) => setOtherServiceDefaultFee(e.target.value)}
+                            placeholder="0 = Optional"
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-5">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            {lang === 'kn' ? 'ನಿರ್ದಿಷ್ಟ ಸೇವೆ ಆಯ್ಕೆಮಾಡಿ' : 'Specific Service'}
+                          </label>
+                          <select
+                            value={feeServicePicker}
+                            onChange={(e) => setFeeServicePicker(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
+                          >
+                            {SERVICES.map((svc) => (
+                              <option key={svc.id} value={svc.id}>
+                                {svc.code} — {lang === 'kn' ? svc.nameKn : svc.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-3 flex gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            max={50000}
+                            value={feeServiceAmountInput}
+                            onChange={(e) => setFeeServiceAmountInput(e.target.value)}
+                            placeholder="₹ Fee"
+                            className="w-20 px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const amt = Math.round(Number(feeServiceAmountInput));
+                              if (!feeServicePicker || !Number.isFinite(amt) || amt < 1 || amt > 50000) {
+                                return;
+                              }
+                              setServiceFeesMap((prev) => ({ ...prev, [feeServicePicker]: amt }));
+                              setFeeServiceAmountInput('');
+                            }}
+                            className="px-3 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            {lang === 'kn' ? 'ಸೇರಿಸಿ' : 'Set'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {Object.keys(serviceFeesMap).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {Object.entries(serviceFeesMap).map(([svcId, fee]) => {
+                            const svcObj = SERVICES.find((s) => s.id === svcId);
+                            const label = svcObj
+                              ? lang === 'kn'
+                                ? svcObj.nameKn
+                                : svcObj.nameEn
+                              : svcId;
+                            return (
+                              <span
+                                key={svcId}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-300 rounded-md text-[11px] font-semibold text-slate-800"
+                              >
+                                <span className="max-w-[160px] truncate">{label}:</span>
+                                <span className="font-mono font-bold text-emerald-800">₹{fee}</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setServiceFeesMap((prev) => {
+                                      const next = { ...prev };
+                                      delete next[svcId];
+                                      return next;
+                                    })
+                                  }
+                                  aria-label="Remove fee"
+                                  className="text-slate-400 hover:text-red-700 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <button

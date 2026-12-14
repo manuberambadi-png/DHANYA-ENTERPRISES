@@ -31,7 +31,9 @@ export function SmartPaytmQr({
     setServerImgError(false);
   }, [qrImgSrc, hasQrImage]);
 
-  const shouldGenerate = Boolean(upiId?.trim()) && (!hasQrImage || !qrImgSrc || serverImgError);
+  const hasAmount = typeof amount === 'number' && Number.isFinite(amount) && amount > 0;
+  const shouldGenerate =
+    Boolean(upiId?.trim()) && (hasAmount || !hasQrImage || !qrImgSrc || serverImgError);
 
   useEffect(() => {
     if (!shouldGenerate || !upiId?.trim()) {
@@ -55,6 +57,17 @@ export function SmartPaytmQr({
       active = false;
     };
   }, [shouldGenerate, upiId, merchantName, amount, note]);
+
+  if (hasAmount && generatedUrl) {
+    return (
+      <div className="flex flex-col items-center gap-1.5">
+        <img src={generatedUrl} alt={alt} className={className} />
+        <span className="text-[11px] font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+          ₹{Math.round(amount)} Auto-Amount QR
+        </span>
+      </div>
+    );
+  }
 
   if (hasQrImage && qrImgSrc && !serverImgError) {
     return (

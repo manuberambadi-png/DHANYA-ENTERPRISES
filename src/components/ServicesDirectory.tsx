@@ -56,11 +56,11 @@ export function ServicesDirectory({
     <section id="services" className="py-20 bg-[#F3F6FA] border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mb-8">
-          <p className="text-xs font-bold text-blue-900 mb-2">{t.servicesTag}</p>
-          <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3 [text-wrap:balance]">
+          <p className="text-xs sm:text-sm font-extrabold text-blue-950 mb-2">{t.servicesTag}</p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-3 [text-wrap:balance]">
             {t.servicesHeading}
           </h2>
-          <p className="text-base text-slate-600 leading-relaxed">{t.servicesSub}</p>
+          <p className="text-base font-semibold text-slate-700 leading-relaxed">{t.servicesSub}</p>
         </div>
 
         {/* Search Input & Count */}
@@ -158,14 +158,14 @@ export function ServicesDirectory({
                   <div>
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div>
-                        <div className="text-xs text-slate-500 mb-1.5 font-medium flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-semibold text-slate-700">{s.code}</span>
+                        <div className="text-xs text-slate-600 mb-1.5 font-bold flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-slate-800">{s.code}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="text-blue-900 font-semibold">{catLabel}</span>
+                          <span className="text-blue-900 font-extrabold">{catLabel}</span>
                           <span aria-hidden="true">·</span>
                           <span>{portalLabel}</span>
                         </div>
-                        <h3 className="text-lg font-bold text-slate-900 leading-snug">
+                        <h3 className="text-lg sm:text-[1.15rem] font-extrabold text-slate-950 leading-snug">
                           {name}
                         </h3>
                       </div>
@@ -175,14 +175,14 @@ export function ServicesDirectory({
                     </div>
 
                     <div className="bg-[#F3F6FA] rounded-lg px-3.5 py-2.5 border border-slate-200 mb-4 text-xs flex items-center justify-between gap-2">
-                      <span className="text-slate-500">{t.processingLabel}</span>
-                      <span className="font-semibold text-slate-900 tabular-nums">{timeLabel}</span>
+                      <span className="font-semibold text-slate-600">{t.processingLabel}</span>
+                      <span className="font-extrabold text-slate-950 tabular-nums">{timeLabel}</span>
                     </div>
 
-                    <ul className="space-y-1.5 text-xs text-slate-600 mb-5">
+                    <ul className="space-y-1.5 text-xs sm:text-[13px] font-medium text-slate-700 mb-5">
                       {docs.map((doc) => (
                         <li key={doc} className="flex items-start gap-2">
-                          <span className="text-slate-400 select-none" aria-hidden="true">•</span>
+                          <span className="text-blue-900 font-bold select-none" aria-hidden="true">•</span>
                           <span>{doc}</span>
                         </li>
                       ))}
@@ -193,14 +193,14 @@ export function ServicesDirectory({
                     <button
                       type="button"
                       onClick={() => onSelectChecklist(s.id)}
-                      className="px-3 py-2.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+                      className="px-3 py-2.5 text-xs font-extrabold text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
                     >
                       {t.checklistBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => onRequestService(s.id)}
-                      className="px-3 py-2.5 text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
+                      className="px-3 py-2.5 text-xs font-extrabold text-white bg-blue-800 hover:bg-blue-900 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
                     >
                       {t.applyBtn}
                     </button>

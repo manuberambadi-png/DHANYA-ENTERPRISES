@@ -109,16 +109,20 @@ service cloud.firestore {
     function isValidPortalConfig(data) {
       return data.keys().hasAll([
           'newPanFee', 'correctionPanFee', 'photoDigitalFee', 'photoPrintFee',
+          'otherServiceDefaultFee', 'serviceFeesJson',
           'upiId', 'merchantName', 'agentPanPortalUrl', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'newPanFee', 'correctionPanFee', 'photoDigitalFee', 'photoPrintFee',
+          'otherServiceDefaultFee', 'serviceFeesJson',
           'upiId', 'merchantName', 'agentPanPortalUrl', 'updatedAt'
         ])
         && data.newPanFee is number && data.newPanFee >= 1 && data.newPanFee <= 50000
         && data.correctionPanFee is number && data.correctionPanFee >= 1 && data.correctionPanFee <= 50000
         && data.photoDigitalFee is number && data.photoDigitalFee >= 1 && data.photoDigitalFee <= 5000
         && data.photoPrintFee is number && data.photoPrintFee >= 1 && data.photoPrintFee <= 5000
+        && data.otherServiceDefaultFee is number && data.otherServiceDefaultFee >= 0 && data.otherServiceDefaultFee <= 50000
+        && data.serviceFeesJson is string && data.serviceFeesJson.size() <= 2500
         && data.upiId is string && data.upiId.size() <= 120
         && data.merchantName is string && data.merchantName.size() >= 2 && data.merchantName.size() <= 120
         && data.agentPanPortalUrl is string && data.agentPanPortalUrl.size() <= 300

@@ -178,13 +178,13 @@ export function ServicePostersGallery({
         {/* Clean Section Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
           <div className="max-w-3xl">
-            <p className="text-xs font-bold text-blue-900 mb-1.5">
+            <p className="text-xs sm:text-sm font-extrabold text-blue-950 mb-1.5">
               {t.posterGalleryTag}
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 [text-wrap:balance]">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-2 [text-wrap:balance]">
               {t.posterGalleryHeading}
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed">
               {t.posterGallerySub}
             </p>
           </div>

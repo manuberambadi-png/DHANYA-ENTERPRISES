@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Copy,
+  CreditCard,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -22,10 +23,13 @@ import {
 import type { ClientProfile } from './ClientPortal';
 import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { buildUpiUri } from '../utils/upiQr';
 
 interface PanPortalConfig {
   newPanFee: number;
   correctionPanFee: number;
+  otherServiceDefaultFee?: number;
+  serviceFees?: Record<string, number>;
   upiId: string;
   merchantName: string;
   hasQrImage: boolean;
@@ -176,6 +180,7 @@ export function CitizenServicesDesk({
   const [utrNumber, setUtrNumber] = useState('');
 
   const [panConfig, setPanConfig] = useState<PanPortalConfig | null>(null);
+  const [amountEditedByUser, setAmountEditedByUser] = useState(false);
   const [upiCopied, setUpiCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -191,10 +196,17 @@ export function CitizenServicesDesk({
     ]).then(([serverData, cloudData]) => {
       if (!active) return;
       if (serverData) {
+        const mergedFees =
+          cloudData?.serviceFees && Object.keys(cloudData.serviceFees).length > 0
+            ? cloudData.serviceFees
+            : serverData.serviceFees || {};
         setPanConfig({
           ...serverData,
           newPanFee: cloudData?.newPanFee ?? serverData.newPanFee,
           correctionPanFee: cloudData?.correctionPanFee ?? serverData.correctionPanFee,
+          otherServiceDefaultFee:
+            cloudData?.otherServiceDefaultFee ?? serverData.otherServiceDefaultFee ?? 0,
+          serviceFees: mergedFees,
           upiId: cloudData?.upiId || serverData.upiId,
           merchantName: cloudData?.merchantName || serverData.merchantName,
         });
@@ -202,6 +214,8 @@ export function CitizenServicesDesk({
         setPanConfig({
           newPanFee: cloudData.newPanFee,
           correctionPanFee: cloudData.correctionPanFee,
+          otherServiceDefaultFee: cloudData.otherServiceDefaultFee ?? 0,
+          serviceFees: cloudData.serviceFees || {},
           upiId: cloudData.upiId,
           merchantName: cloudData.merchantName,
           hasQrImage: false,
@@ -213,6 +227,20 @@ export function CitizenServicesDesk({
       active = false;
     };
   }, []);
+
+  const configuredServiceFee = useMemo(() => {
+    if (!panConfig) return 0;
+    if (selectedServiceId !== 'custom' && panConfig.serviceFees?.[selectedServiceId]) {
+      return panConfig.serviceFees[selectedServiceId];
+    }
+    return panConfig.otherServiceDefaultFee || 0;
+  }, [panConfig, selectedServiceId]);
+
+  useEffect(() => {
+    if (!amountEditedByUser) {
+      setPaidAmount(configuredServiceFee > 0 ? String(configuredServiceFee) : '');
+    }
+  }, [configuredServiceFee, amountEditedByUser]);
 
   const filteredServices = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -561,7 +589,10 @@ export function CitizenServicesDesk({
 
           <select
             value={selectedServiceId}
-            onChange={(e) => setSelectedServiceId(e.target.value)}
+            onChange={(e) => {
+              setSelectedServiceId(e.target.value);
+              setAmountEditedByUser(false);
+            }}
             className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-800"
           >
             {filteredServices.map((svc) => (
@@ -751,45 +782,89 @@ export function CitizenServicesDesk({
                   : 'I Paid via Paytm QR — Enter UTR & Receipt (Optional)'}
               </span>
             </label>
+            {configuredServiceFee > 0 && (
+              <span className="font-mono text-xs font-extrabold text-white bg-[#002970] px-2.5 py-1 rounded-md">
+                {lang === 'kn' ? `ಸೇವಾ ಶುಲ್ಕ: ₹${configuredServiceFee}` : `Fee: ₹${configuredServiceFee}`}
+              </span>
+            )}
           </div>
 
           {(includePayment || Boolean(panConfig?.hasQrImage) || Boolean(panConfig?.upiId)) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-blue-200">
               <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
-                <SmartPaytmQr
-                  hasQrImage={Boolean(panConfig?.hasQrImage)}
-                  qrImgSrc={`/api/pan-portal/qr${qrVersion}`}
-                  upiId={panConfig?.upiId}
-                  merchantName={panConfig?.merchantName}
-                  amount={Number(paidAmount) > 0 ? Number(paidAmount) : undefined}
-                  note="Dhanya Enterprises e-Seva"
-                  alt="Paytm QR Scanner"
-                  className="w-40 h-40 object-contain rounded-lg border border-slate-100 bg-white"
-                  emptyFallback={
-                    <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
-                      <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
-                      <span>
-                        {lang === 'kn' ? `Paytm / PhonePe: ${MOBILE_DISPLAY}` : `Pay: ${MOBILE_DISPLAY}`}
-                      </span>
-                    </div>
-                  }
-                />
+                {(() => {
+                  const qrAmount =
+                    Number(paidAmount) > 0
+                      ? Math.round(Number(paidAmount))
+                      : configuredServiceFee > 0
+                      ? configuredServiceFee
+                      : undefined;
+                  const noteLabel =
+                    selectedServiceId === 'custom'
+                      ? customServiceName.trim() || 'e-Seva Service'
+                      : selectedService?.nameEn || 'Dhanya Enterprises e-Seva';
+                  const deepLink =
+                    panConfig?.upiId && qrAmount
+                      ? buildUpiUri({
+                          upiId: panConfig.upiId,
+                          merchantName: panConfig.merchantName,
+                          amount: qrAmount,
+                          note: noteLabel,
+                        })
+                      : '';
+                  return (
+                    <>
+                      <SmartPaytmQr
+                        hasQrImage={Boolean(panConfig?.hasQrImage)}
+                        qrImgSrc={`/api/pan-portal/qr${qrVersion}`}
+                        upiId={panConfig?.upiId}
+                        merchantName={panConfig?.merchantName}
+                        amount={qrAmount}
+                        note={noteLabel}
+                        alt="Paytm QR Scanner"
+                        className="w-40 h-40 object-contain rounded-lg border border-slate-100 bg-white"
+                        emptyFallback={
+                          <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
+                            <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
+                            <span>
+                              {lang === 'kn' ? `Paytm / PhonePe: ${MOBILE_DISPLAY}` : `Pay: ${MOBILE_DISPLAY}`}
+                            </span>
+                          </div>
+                        }
+                      />
 
-                {panConfig?.upiId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(panConfig.upiId);
-                      setUpiCopied(true);
-                      window.setTimeout(() => setUpiCopied(false), 1800);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono font-bold text-[#002970] bg-blue-50 border border-blue-200 rounded cursor-pointer"
-                  >
-                    <span>{panConfig.upiId}</span>
-                    <Copy className="w-3 h-3" aria-hidden="true" />
-                    {upiCopied && <span>Copied</span>}
-                  </button>
-                )}
+                      {panConfig?.upiId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(panConfig.upiId);
+                            setUpiCopied(true);
+                            window.setTimeout(() => setUpiCopied(false), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-mono font-bold text-[#002970] bg-blue-50 border border-blue-200 rounded cursor-pointer"
+                        >
+                          <span>{panConfig.upiId}</span>
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                          {upiCopied && <span>Copied</span>}
+                        </button>
+                      )}
+
+                      {deepLink && (
+                        <a
+                          href={deepLink}
+                          className="w-full py-1.5 px-2.5 text-[11px] font-bold text-white bg-[#002970] hover:bg-blue-900 rounded-lg inline-flex items-center justify-center gap-1.5"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>
+                            {lang === 'kn'
+                              ? `Paytm / UPI ಆ್ಯಪ್ ₹${qrAmount} ಪಾವತಿಸಿ`
+                              : `Open UPI App to Pay ₹${qrAmount}`}
+                          </span>
+                        </a>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {includePayment ? (
@@ -805,7 +880,10 @@ export function CitizenServicesDesk({
                     max={50000}
                     required={includePayment}
                     value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value)}
+                    onChange={(e) => {
+                      setAmountEditedByUser(true);
+                      setPaidAmount(e.target.value);
+                    }}
                     placeholder="e.g. 150"
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                   />

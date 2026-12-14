@@ -10,7 +10,9 @@ import { FeaturedNoticesSection } from './components/FeaturedNoticesSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
+import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
+import { ReviewsSection } from './components/ReviewsSection';
 import { ServicePostersGallery } from './components/ServicePostersGallery';
 import { ServicesDirectory } from './components/ServicesDirectory';
 import { CategoryId, Language, SERVICES } from './data/servicesData';
@@ -20,6 +22,8 @@ const LANG_STORAGE_KEY = 'dhanya_csc_lang_v1';
 const BATCH_ROUTE_RE = /^\/d\/([A-Za-z0-9_-]{16,64})\/?$/;
 const ADMIN_ROUTE_RE = /^\/admin\/?$/;
 const CLIENT_ROUTE_RE = /^\/(client|login|register)\/?$/;
+const PRIVACY_ROUTE_RE = /^\/privacy\/?$/;
+const TERMS_ROUTE_RE = /^\/terms\/?$/;
 
 function readBatchIdFromPath(): string | null {
   if (typeof window === 'undefined') return null;
@@ -40,6 +44,13 @@ function readClientRouteFromPath(): { active: boolean; tab: 'login' | 'register'
     active: true,
     tab: match[1] === 'login' ? 'login' : 'register',
   };
+}
+
+function readLegalRouteFromPath(): 'privacy' | 'terms' | null {
+  if (typeof window === 'undefined') return null;
+  if (PRIVACY_ROUTE_RE.test(window.location.pathname)) return 'privacy';
+  if (TERMS_ROUTE_RE.test(window.location.pathname)) return 'terms';
+  return null;
 }
 
 export default function App() {
@@ -63,6 +74,9 @@ export default function App() {
   );
   const [clientAuthTab, setClientAuthTab] = useState<'login' | 'register'>(
     () => readClientRouteFromPath().tab
+  );
+  const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | null>(() =>
+    readLegalRouteFromPath()
   );
   // Client Bearer token stored strictly in React memory state (never localStorage/sessionStorage)
   const [clientToken, setClientToken] = useState<string | null>(null);
@@ -89,6 +103,7 @@ export default function App() {
       const clientState = readClientRouteFromPath();
       setIsClientRoute(clientState.active);
       setClientAuthTab(clientState.tab);
+      setLegalPage(readLegalRouteFromPath());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -157,6 +172,7 @@ export default function App() {
     setViewerBatchId(null);
     setIsAdminRoute(false);
     setIsClientRoute(false);
+    setLegalPage(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -164,6 +180,7 @@ export default function App() {
     window.history.pushState({}, '', '/admin');
     setViewerBatchId(null);
     setIsClientRoute(false);
+    setLegalPage(null);
     setIsAdminRoute(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -172,8 +189,18 @@ export default function App() {
     window.history.pushState({}, '', tab === 'login' ? '/login' : '/client');
     setViewerBatchId(null);
     setIsAdminRoute(false);
+    setLegalPage(null);
     setClientAuthTab(tab);
     setIsClientRoute(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLegal = (page: 'privacy' | 'terms') => {
+    window.history.pushState({}, '', page === 'privacy' ? '/privacy' : '/terms');
+    setViewerBatchId(null);
+    setIsAdminRoute(false);
+    setIsClientRoute(false);
+    setLegalPage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -182,12 +209,13 @@ export default function App() {
     setViewerBatchId(null);
     setIsAdminRoute(false);
     setIsClientRoute(false);
+    setLegalPage(null);
     window.setTimeout(() => {
       scrollToSection('contact');
     }, 60);
   };
 
-  const isSubPage = Boolean(viewerBatchId) || isAdminRoute || isClientRoute;
+  const isSubPage = Boolean(viewerBatchId) || isAdminRoute || isClientRoute || Boolean(legalPage);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-slate-900">
@@ -222,6 +250,14 @@ export default function App() {
             onBackHome={handleBackHome}
             onStartUpload={handleClientUploadJump}
             onToggleLang={setLang}
+          />
+        ) : legalPage ? (
+          <LegalPages
+            page={legalPage}
+            lang={lang}
+            onToggleLang={setLang}
+            onBackHome={handleBackHome}
+            onSwitchPage={handleOpenLegal}
           />
         ) : viewerBatchId ? (
           <DocumentBatchViewer
@@ -264,6 +300,7 @@ export default function App() {
               onSelectCategory={handleSelectCategoryFromOverview}
             />
             <AboutSection lang={lang} />
+            <ReviewsSection lang={lang} />
             <ContactSection
               lang={lang}
               selectedServiceId={formServiceId}
@@ -271,11 +308,18 @@ export default function App() {
               clientToken={clientToken}
               clientProfile={clientProfile}
               onOpenClientPortal={handleOpenClientPortal}
+              onOpenPrivacy={() => handleOpenLegal('privacy')}
+              onOpenTerms={() => handleOpenLegal('terms')}
             />
           </>
         )}
       </main>
-      <Footer lang={lang} onOpenAdmin={handleOpenAdmin} />
+      <Footer
+        lang={lang}
+        onOpenAdmin={handleOpenAdmin}
+        onOpenPrivacy={() => handleOpenLegal('privacy')}
+        onOpenTerms={() => handleOpenLegal('terms')}
+      />
     </div>
   );
 }

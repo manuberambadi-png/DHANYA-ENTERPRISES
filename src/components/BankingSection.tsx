@@ -14,8 +14,8 @@ export function BankingSection({ lang, onSelectCategory }: BankingSectionProps) 
     <section id="banking" className="py-14 sm:py-16 bg-[#F3F6FA] border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mb-8">
-          <p className="text-xs font-bold text-blue-900 mb-2">{t.bankingTag}</p>
-          <h2 className="text-3xl font-bold text-slate-900 leading-snug [text-wrap:balance]">
+          <p className="text-xs sm:text-sm font-extrabold text-blue-950 mb-2">{t.bankingTag}</p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 leading-snug [text-wrap:balance]">
             {t.bankingHeading}
           </h2>
         </div>
@@ -30,23 +30,23 @@ export function BankingSection({ lang, onSelectCategory }: BankingSectionProps) 
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <div className="text-xl font-bold font-mono text-blue-900 tabular-nums">
+                    <div className="text-xl font-extrabold font-mono text-blue-900 tabular-nums">
                       {item.num}
                     </div>
                     <div className="w-9 h-9 rounded-lg bg-[#F3F6FA] border border-slate-200 text-blue-900 flex items-center justify-center shrink-0">
                       <CategoryIcon categoryId={item.catFilter} className="w-4 h-4" />
                     </div>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900 mb-2.5 leading-snug">
+                  <h3 className="text-lg font-extrabold text-slate-950 mb-2.5 leading-snug">
                     {lang === 'kn' ? item.kn : item.en}
                   </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed mb-4">
                     {lang === 'kn' ? item.descKn : item.descEn}
                   </p>
-                  <ul className="space-y-1.5 text-xs text-slate-700 border-t border-slate-100 pt-3">
+                  <ul className="space-y-1.5 text-xs sm:text-[13px] font-semibold text-slate-800 border-t border-slate-100 pt-3">
                     {subItems.map((sub) => (
                       <li key={sub} className="flex items-start gap-2">
-                        <span className="text-slate-400 select-none" aria-hidden="true">•</span>
+                        <span className="text-blue-900 font-bold select-none" aria-hidden="true">•</span>
                         <span>{sub}</span>
                       </li>
                     ))}
@@ -56,7 +56,7 @@ export function BankingSection({ lang, onSelectCategory }: BankingSectionProps) 
                 <button
                   type="button"
                   onClick={() => onSelectCategory(item.catFilter)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900 hover:text-blue-700 cursor-pointer pt-2 border-t border-slate-100"
+                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-blue-900 hover:text-blue-700 cursor-pointer pt-2 border-t border-slate-100"
                 >
                   <span>{t.heroAction1}</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

@@ -116,11 +116,11 @@ export function FeaturedNoticesSection({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div className="max-w-3xl">
-            <p className="text-xs font-bold text-blue-900 mb-2">{t.noticesTag}</p>
-            <h2 className="text-3xl font-bold text-slate-900 mb-2 [text-wrap:balance]">
+            <p className="text-xs sm:text-sm font-extrabold text-blue-950 mb-2">{t.noticesTag}</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-2 [text-wrap:balance]">
               {t.noticesHeading}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            <p className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed">
               {t.noticesSub}
             </p>
           </div>
