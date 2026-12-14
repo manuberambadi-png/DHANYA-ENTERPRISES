@@ -747,13 +747,13 @@ export function CitizenServicesDesk({
               />
               <span>
                 {lang === 'kn'
-                  ? 'ನಾನು Paytm QR ಮೂಲಕ ಶುಲ್ಕ ಪಾವತಿಸಿದ್ದೇನೆ (ಐಚ್ಛಿಕ)'
-                  : 'Attach Paytm QR Payment Receipt & UTR (Optional)'}
+                  ? 'ನಾನು Paytm QR ಮೂಲಕ ಶುಲ್ಕ ಪಾವತಿಸಿದ್ದೇನೆ (UTR ನಮೂದಿಸಲು ಟಿಕ್ ಮಾಡಿ)'
+                  : 'I Paid via Paytm QR — Enter UTR & Receipt (Optional)'}
               </span>
             </label>
           </div>
 
-          {includePayment && (
+          {(includePayment || Boolean(panConfig?.hasQrImage) || Boolean(panConfig?.upiId)) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-blue-200">
               <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
                 <SmartPaytmQr
@@ -791,6 +791,8 @@ export function CitizenServicesDesk({
                   </button>
                 )}
               </div>
+
+              {includePayment ? (
 
               <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -859,6 +861,20 @@ export function CitizenServicesDesk({
                   )}
                 </div>
               </div>
+              ) : (
+                <div className="lg:col-span-8 flex flex-col justify-center bg-white/80 rounded-xl border border-blue-100 p-4 text-xs text-slate-700 space-y-1.5">
+                  <p className="font-bold text-[#002970]">
+                    {lang === 'kn'
+                      ? 'Paytm / PhonePe / GPay ಮೂಲಕ ಪಾವತಿ ಮಾಡಲು ಎಡಭಾಗದ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ'
+                      : 'Scan the Paytm / UPI QR on the left to pay service fee'}
+                  </p>
+                  <p className="text-slate-600">
+                    {lang === 'kn'
+                      ? 'ಪಾವತಿ ಮಾಡಿದ ನಂತರ ಮೇಲಿನ ಬಾಕ್ಸ್ ಟಿಕ್ ಮಾಡಿ UTR ನಂಬರ್ ಮತ್ತು ರಶೀದಿ ಹಾಕಬಹುದು (ಅಥವಾ ಕಚೇರಿಯಲ್ಲಿ ಪಾವತಿಸಬಹುದು).'
+                      : 'After paying, tick the checkbox above to enter your UTR number and attach receipt (optional).'}
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

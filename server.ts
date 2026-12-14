@@ -1767,7 +1767,7 @@ async function createApp() {
           return;
         }
         const buf = Buffer.from(rawQrBase64, 'base64');
-        const verifiedMime = verifyMagicBytes(buf, rawQrType);
+        const verifiedMime = verifyMagicBytes(buf, rawQrType) || verifyMagicBytes(buf, '');
         if (
           verifiedMime !== 'image/png' &&
           verifiedMime !== 'image/jpeg' &&

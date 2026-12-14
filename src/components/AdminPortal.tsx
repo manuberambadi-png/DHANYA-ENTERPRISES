@@ -42,7 +42,7 @@ import {
 import { WhatsAppIcon } from './SocialLinks';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
 import { SmartPaytmQr } from './SmartPaytmQr';
-import { extractUpiFromQrDataUrl } from '../utils/upiQr';
+import { extractUpiFromQrDataUrl, normalizeQrImageToPng } from '../utils/upiQr';
 
 const OWNER_CLOUD_EMAIL = 'manuberambadi@gmail.com';
 
@@ -342,6 +342,7 @@ export function AdminPortal({
   const [savingPanConfig, setSavingPanConfig] = useState(false);
   const [panConfigMsg, setPanConfigMsg] = useState<string | null>(null);
   const [panConfigErr, setPanConfigErr] = useState<string | null>(null);
+  const [qrAutoExtractMissing, setQrAutoExtractMissing] = useState(false);
 
   const [previewModal, setPreviewModal] = useState<{
     batchId: string;
@@ -663,6 +664,15 @@ export function AdminPortal({
           ...(qrB64 ? { qrImageBase64: qrB64, qrImageType: qrMime } : {}),
         }),
       });
+      if (res.status === 401) {
+        setAdminToken(null);
+        setAuthError(
+          lang === 'kn'
+            ? 'ನಿಮ್ಮ ಮಾಲೀಕರ ಲಾಗಿನ್ ಅವಧಿ ಮುಗಿದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಲಾಗಿನ್ ಮಾಡಿ.'
+            : 'Owner session expired. Please sign in again.'
+        );
+        return;
+      }
       const data = (await res.json().catch(() => ({}))) as {
         hasQrImage?: boolean;
         agentPanPortalUrl?: string;
@@ -690,14 +700,17 @@ export function AdminPortal({
       setPendingQrBase64(null);
       setPendingQrType(null);
       setPendingQrPreview(null);
+      if (nextUpi) {
+        setQrAutoExtractMissing(false);
+      }
       setPanConfigMsg(
         nextUpi
           ? lang === 'kn'
             ? `Paytm QR (${nextUpi}) & ಶುಲ್ಕವನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ!`
             : `Paytm QR (${nextUpi}) & fees saved successfully!`
           : lang === 'kn'
-          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ ಮತ್ತು ಶುಲ್ಕವನ್ನು ಉಳಿಸಲಾಗಿದೆ (ಶಾಶ್ವತ ಬ್ಯಾಕಪ್‌ಗಾಗಿ ಕೆಳಗೆ UPI ID ಸಹ ನಮೂದಿಸಿ).'
-          : 'Paytm QR scanner saved! Tip: also keep your UPI ID filled below for permanent cloud backup.'
+          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ ಉಳಿಸಲಾಗಿದೆ! ಶಾಶ್ವತ ಕ್ಲೌಡ್ ಬ್ಯಾಕಪ್‌ಗಾಗಿ ಕೆಳಗೆ ನಿಮ್ಮ UPI ID ಸಹ ನಮೂದಿಸಿ ಉಳಿಸಿ.'
+          : 'Paytm QR scanner saved! Tip: also fill your UPI ID below for permanent cloud backup.'
       );
     } catch {
       setPanConfigErr(
@@ -708,13 +721,18 @@ export function AdminPortal({
     }
   };
 
-  const handleSelectQrFile = (files: FileList | null) => {
+  const handleSelectQrFile = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
     setPanConfigErr(null);
     setPanConfigMsg(null);
+    setQrAutoExtractMissing(false);
+
     const mime = file.type.toLowerCase();
-    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)) {
+    const isImageFile =
+      mime.startsWith('image/') ||
+      /\.(png|jpe?g|webp|bmp|gif|heic|heif)$/i.test(file.name);
+    if (!isImageFile) {
       setPanConfigErr(
         lang === 'kn'
           ? 'ದಯವಿಟ್ಟು JPG, PNG ಅಥವಾ WEBP QR ಚಿತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ.'
@@ -722,44 +740,49 @@ export function AdminPortal({
       );
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > 20 * 1024 * 1024) {
       setPanConfigErr(
-        lang === 'kn' ? 'QR ಚಿತ್ರ 5 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು.' : 'QR image must be under 5 MB.'
+        lang === 'kn' ? 'QR ಚಿತ್ರ 20 MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು.' : 'QR image must be under 20 MB.'
       );
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      const comma = dataUrl.indexOf(',');
-      if (comma >= 0) {
-        const b64 = dataUrl.slice(comma + 1);
-        const normalizedMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
-        setPendingQrBase64(b64);
-        setPendingQrType(normalizedMime);
-        setPendingQrPreview(dataUrl);
 
-        const parsedUpi = await extractUpiFromQrDataUrl(dataUrl).catch(() => null);
-        const nextUpi = parsedUpi?.upiId || upiIdInput;
-        const nextMerchant =
-          parsedUpi?.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')
-            ? parsedUpi.merchantName
-            : merchantNameInput;
-        if (parsedUpi?.upiId) {
-          setUpiIdInput(parsedUpi.upiId);
-          if (parsedUpi.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')) {
-            setMerchantNameInput(parsedUpi.merchantName);
-          }
-        }
-        await persistPanConfig({
-          qrBase64: b64,
-          qrType: normalizedMime,
-          upiId: nextUpi,
-          merchantName: nextMerchant,
-        });
+    const normalized = await normalizeQrImageToPng(file);
+    if (!normalized) {
+      setPanConfigErr(
+        lang === 'kn'
+          ? 'ಈ ಚಿತ್ರವನ್ನು ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು JPG ಅಥವಾ PNG ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಹಾಕಿ.'
+          : 'Could not read this image format. Please try a JPG or PNG screenshot.'
+      );
+      return;
+    }
+
+    setPendingQrBase64(normalized.base64);
+    setPendingQrType(normalized.mimeType);
+    setPendingQrPreview(normalized.dataUrl);
+
+    const parsedUpi = await extractUpiFromQrDataUrl(normalized.dataUrl).catch(() => null);
+    const nextUpi = (parsedUpi?.upiId || upiIdInput).trim();
+    const nextMerchant =
+      parsedUpi?.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')
+        ? parsedUpi.merchantName
+        : merchantNameInput;
+    if (parsedUpi?.upiId) {
+      setUpiIdInput(parsedUpi.upiId);
+      if (parsedUpi.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')) {
+        setMerchantNameInput(parsedUpi.merchantName);
       }
-    };
-    reader.readAsDataURL(file);
+      setQrAutoExtractMissing(false);
+    } else if (!upiIdInput.trim()) {
+      setQrAutoExtractMissing(true);
+    }
+
+    await persistPanConfig({
+      qrBase64: normalized.base64,
+      qrType: normalized.mimeType,
+      upiId: nextUpi,
+      merchantName: nextMerchant,
+    });
   };
 
   const handleSavePanConfig = async (e: React.FormEvent) => {
@@ -1795,11 +1818,23 @@ export function AdminPortal({
                       </span>
                       <input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp"
+                        accept="image/*"
                         className="hidden"
-                        onChange={(e) => handleSelectQrFile(e.target.files)}
+                        onChange={(e) => {
+                          const files = e.target.files;
+                          void handleSelectQrFile(files);
+                          e.target.value = '';
+                        }}
                       />
                     </label>
+
+                    {(qrAutoExtractMissing || (hasQrImage && !upiIdInput.trim())) && (
+                      <div className="w-full text-left p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-900 leading-snug">
+                        {lang === 'kn'
+                          ? 'ಸೂಚನೆ: ಚಿತ್ರದಿಂದ UPI ID ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಓದಲಾಗಲಿಲ್ಲ. ಸರ್ವರ್ ರಿಸ್ಟಾರ್ಟ್ ಆದರೂ QR ಶಾಶ್ವತವಾಗಿ ಕಾಣಿಸಲು ಬಲಭಾಗದ "Paytm / UPI ID" ಬಾಕ್ಸ್‌ನಲ್ಲಿ ನಿಮ್ಮ UPI ID ಒಮ್ಮೆ ನಮೂದಿಸಿ ಉಳಿಸಿ.'
+                          : 'Tip: UPI ID was not auto-detected from this poster. Type your UPI ID in the box on the right and Save so QR always stays visible after server restarts.'}
+                      </div>
+                    )}
 
                     {hasQrImage && !pendingQrPreview && (
                       <button
