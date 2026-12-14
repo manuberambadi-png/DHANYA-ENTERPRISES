@@ -23,6 +23,7 @@ import {
   renderPrintSheetCanvas,
   renderSinglePassportCanvas,
 } from '../utils/photoStudioEngine';
+import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -110,12 +111,36 @@ export function PhotoStudioDesk({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/pan-portal/config')
-      .then((r) => (r.ok ? (r.json() as Promise<PanPortalConfig>) : null))
-      .then((d) => {
-        if (active && d) setConfig(d);
-      })
-      .catch(() => undefined);
+    Promise.all([
+      fetch('/api/pan-portal/config')
+        .then((r) => (r.ok ? (r.json() as Promise<PanPortalConfig>) : null))
+        .catch(() => null),
+      getPortalConfigFromCloud().catch(() => null),
+    ]).then(([serverData, cloudData]) => {
+      if (!active) return;
+      if (serverData) {
+        setConfig({
+          ...serverData,
+          newPanFee: cloudData?.newPanFee ?? serverData.newPanFee,
+          correctionPanFee: cloudData?.correctionPanFee ?? serverData.correctionPanFee,
+          photoDigitalFee: cloudData?.photoDigitalFee ?? serverData.photoDigitalFee,
+          photoPrintFee: cloudData?.photoPrintFee ?? serverData.photoPrintFee,
+          upiId: cloudData?.upiId || serverData.upiId,
+          merchantName: cloudData?.merchantName || serverData.merchantName,
+        });
+      } else if (cloudData) {
+        setConfig({
+          newPanFee: cloudData.newPanFee,
+          correctionPanFee: cloudData.correctionPanFee,
+          photoDigitalFee: cloudData.photoDigitalFee,
+          photoPrintFee: cloudData.photoPrintFee,
+          upiId: cloudData.upiId,
+          merchantName: cloudData.merchantName,
+          hasQrImage: false,
+          updatedAt: null,
+        });
+      }
+    });
     return () => {
       active = false;
     };
@@ -363,6 +388,17 @@ export function PhotoStudioDesk({
         }
       }
 
+      const serviceId = orderType === 'print' ? 'photo-studio-print' : 'photo-studio-digital';
+      const serviceLabel =
+        orderType === 'print'
+          ? lang === 'kn'
+            ? `ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ ಪ್ರಿಂಟ್ ಆರ್ಡರ್ (${sheetLayout})`
+            : `Passport Photo Print Order (${sheetLayout})`
+          : lang === 'kn'
+          ? `ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ HD ಡೌನ್‌ಲೋಡ್ (${sheetLayout})`
+          : `Passport Photo HD Download (${sheetLayout})`;
+      const orderNotes = `BG: ${bgPreset} | OldPhotoClear: ${restoreOldPhoto ? 'Yes' : 'No'} | Layout: ${sheetLayout}`;
+
       const res = await fetch('/api/documents/upload', {
         method: 'POST',
         headers: {
@@ -373,17 +409,10 @@ export function PhotoStudioDesk({
           name: clientProfile.name,
           phone: cleanPhone,
           email: clientProfile.email,
-          serviceId: orderType === 'print' ? 'photo-studio-print' : 'photo-studio-digital',
-          serviceLabel:
-            orderType === 'print'
-              ? lang === 'kn'
-                ? `ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ ಪ್ರಿಂಟ್ ಆರ್ಡರ್ (${sheetLayout})`
-                : `Passport Photo Print Order (${sheetLayout})`
-              : lang === 'kn'
-              ? `ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ HD ಡೌನ್‌ಲೋಡ್ (${sheetLayout})`
-              : `Passport Photo HD Download (${sheetLayout})`,
+          serviceId,
+          serviceLabel,
           village: '',
-          notes: `BG: ${bgPreset} | OldPhotoClear: ${restoreOldPhoto ? 'Yes' : 'No'} | Layout: ${sheetLayout}`,
+          notes: orderNotes,
           payment: {
             method: 'paytm_qr',
             amount: activeFee,
@@ -394,6 +423,7 @@ export function PhotoStudioDesk({
       });
 
       const data = (await res.json().catch(() => ({}))) as {
+        batchId?: string;
         referenceId?: string;
         error?: string;
       };
@@ -405,6 +435,26 @@ export function PhotoStudioDesk({
               : 'Could not save order. Please try again.')
         );
         return;
+      }
+
+      if (data.batchId) {
+        await saveApplicationToCloud({
+          batchId: data.batchId,
+          referenceId: data.referenceId,
+          clientUserId: clientProfile.userId,
+          name: clientProfile.name,
+          phone: cleanPhone,
+          email: clientProfile.email,
+          serviceId,
+          serviceLabel,
+          village: '',
+          notes: orderNotes,
+          applicationType: 'photo',
+          paymentAmount: activeFee,
+          paymentUtr: cleanUtr,
+          paymentMethod: 'paytm_qr',
+          fileNames: filesPayload.map((f) => f.name),
+        }).catch(() => undefined);
       }
 
       setUnlockedHd(true);

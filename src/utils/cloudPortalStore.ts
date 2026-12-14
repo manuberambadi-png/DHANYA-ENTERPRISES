@@ -336,7 +336,7 @@ export async function listAllApplicationsForAdmin(): Promise<CloudApplicationRec
     const q = query(collection(db, 'applications'), limit(100));
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => {
+      .map((d): CloudApplicationRecord => {
         const data = d.data();
         return {
           batchId: String(data.batchId || d.id),

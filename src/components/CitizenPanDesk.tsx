@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Language, MOBILE_DISPLAY } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
+import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -192,16 +193,31 @@ export function CitizenPanDesk({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/pan-portal/config')
-      .then((res) => res.json() as Promise<PanPortalConfig>)
-      .then((data) => {
-        if (active && typeof data.newPanFee === 'number') {
-          setConfig(data);
-        }
-      })
-      .catch(() => {
-        // fallback to defaults
-      });
+    Promise.all([
+      fetch('/api/pan-portal/config')
+        .then((res) => (res.ok ? (res.json() as Promise<PanPortalConfig>) : null))
+        .catch(() => null),
+      getPortalConfigFromCloud().catch(() => null),
+    ]).then(([serverData, cloudData]) => {
+      if (!active) return;
+      if (serverData && typeof serverData.newPanFee === 'number') {
+        setConfig({
+          ...serverData,
+          newPanFee: cloudData?.newPanFee ?? serverData.newPanFee,
+          correctionPanFee: cloudData?.correctionPanFee ?? serverData.correctionPanFee,
+          upiId: cloudData?.upiId || serverData.upiId,
+          merchantName: cloudData?.merchantName || serverData.merchantName,
+        });
+      } else if (cloudData) {
+        setConfig((prev) => ({
+          ...prev,
+          newPanFee: cloudData.newPanFee,
+          correctionPanFee: cloudData.correctionPanFee,
+          upiId: cloudData.upiId || prev.upiId,
+          merchantName: cloudData.merchantName || prev.merchantName,
+        }));
+      }
+    });
     return () => {
       active = false;
     };
@@ -433,6 +449,7 @@ export function CitizenPanDesk({
       });
 
       const data = (await res.json().catch(() => ({}))) as {
+        batchId?: string;
         referenceId?: string;
         error?: string;
       };
@@ -444,6 +461,30 @@ export function CitizenPanDesk({
               : 'Could not submit application. Please try again.')
         );
         return;
+      }
+
+      if (data.batchId) {
+        await saveApplicationToCloud({
+          batchId: data.batchId,
+          referenceId: data.referenceId,
+          clientUserId: clientProfile.userId,
+          name: cleanName,
+          phone: cleanPhone,
+          email: clientProfile.email,
+          serviceId,
+          serviceLabel,
+          village: village.trim(),
+          notes: notesParts.join(' | '),
+          applicationType: panType,
+          dob: dob.trim(),
+          fatherName: fatherName.trim(),
+          existingPan: panType === 'correction' ? existingPan.trim().toUpperCase() : '',
+          correctionDetails: panType === 'correction' ? correctionDetails.trim() : '',
+          paymentAmount: activeFee,
+          paymentUtr: cleanUtr,
+          paymentMethod: 'paytm_qr',
+          fileNames: filesPayload.map((f) => f.name),
+        }).catch(() => undefined);
       }
 
       setSubmittedReceipt({

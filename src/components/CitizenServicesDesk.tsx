@@ -20,6 +20,7 @@ import {
   SERVICES,
 } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
+import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -181,16 +182,32 @@ export function CitizenServicesDesk({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/pan-portal/config')
-      .then((res) => (res.ok ? (res.json() as Promise<PanPortalConfig>) : null))
-      .then((data) => {
-        if (active && data) {
-          setPanConfig(data);
-        }
-      })
-      .catch(() => {
-        // ignore config load error
-      });
+    Promise.all([
+      fetch('/api/pan-portal/config')
+        .then((res) => (res.ok ? (res.json() as Promise<PanPortalConfig>) : null))
+        .catch(() => null),
+      getPortalConfigFromCloud().catch(() => null),
+    ]).then(([serverData, cloudData]) => {
+      if (!active) return;
+      if (serverData) {
+        setPanConfig({
+          ...serverData,
+          newPanFee: cloudData?.newPanFee ?? serverData.newPanFee,
+          correctionPanFee: cloudData?.correctionPanFee ?? serverData.correctionPanFee,
+          upiId: cloudData?.upiId || serverData.upiId,
+          merchantName: cloudData?.merchantName || serverData.merchantName,
+        });
+      } else if (cloudData) {
+        setPanConfig({
+          newPanFee: cloudData.newPanFee,
+          correctionPanFee: cloudData.correctionPanFee,
+          upiId: cloudData.upiId,
+          merchantName: cloudData.merchantName,
+          hasQrImage: false,
+          updatedAt: null,
+        });
+      }
+    });
     return () => {
       active = false;
     };
@@ -385,6 +402,7 @@ export function CitizenServicesDesk({
       });
 
       const data = (await res.json().catch(() => ({}))) as {
+        batchId?: string;
         referenceId?: string;
         error?: string;
       };
@@ -396,6 +414,26 @@ export function CitizenServicesDesk({
               : 'Could not submit application. Please retry.')
         );
         return;
+      }
+
+      if (data.batchId) {
+        await saveApplicationToCloud({
+          batchId: data.batchId,
+          referenceId: data.referenceId,
+          clientUserId: clientProfile.userId,
+          name: cleanName,
+          phone: cleanPhone,
+          email: clientProfile.email,
+          serviceId: selectedServiceId === 'custom' ? 'other-service' : selectedServiceId,
+          serviceLabel,
+          village: village.trim(),
+          notes: notes.trim(),
+          applicationType: 'standard',
+          paymentAmount: includePayment ? Math.round(numericAmt) : 0,
+          paymentUtr: includePayment ? cleanUtr : '',
+          paymentMethod: includePayment ? 'paytm_qr' : 'none',
+          fileNames: filesPayload.map((f) => f.name),
+        }).catch(() => undefined);
       }
 
       setSuccessRef(data.referenceId);
