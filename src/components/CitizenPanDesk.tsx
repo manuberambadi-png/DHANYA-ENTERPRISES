@@ -15,6 +15,7 @@ import {
 import { Language, MOBILE_DISPLAY } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
 import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import { SmartPaytmQr } from './SmartPaytmQr';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -953,27 +954,31 @@ export function CitizenPanDesk({
                     <span>Paytm · UPI ACCEPTED</span>
                   </div>
 
-                  {qrSrc ? (
-                    <img
-                      src={qrSrc}
-                      alt="Dhanya Enterprises Paytm Payment QR Scanner"
-                      className="w-48 h-48 sm:w-52 sm:h-52 object-contain rounded-lg border border-slate-200 bg-white p-1"
-                    />
-                  ) : (
-                    <div className="w-48 h-48 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-4 text-xs text-slate-600 space-y-2">
-                      <QrCode className="w-10 h-10 text-slate-400" aria-hidden="true" />
-                      <p className="font-semibold">
-                        {lang === 'kn'
-                          ? `Paytm / PhonePe ನಂಬರ್: ${MOBILE_DISPLAY}`
-                          : `Pay via Paytm/UPI: ${MOBILE_DISPLAY}`}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {lang === 'kn'
-                          ? '(ಮಾಲೀಕರು /admin ನಲ್ಲಿ Paytm QR ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು)'
-                          : '(Owner can upload QR scanner image in /admin)'}
-                      </p>
-                    </div>
-                  )}
+                  <SmartPaytmQr
+                    hasQrImage={config.hasQrImage}
+                    qrImgSrc={qrSrc}
+                    upiId={config.upiId}
+                    merchantName={config.merchantName}
+                    amount={activeFee}
+                    note={panType === 'new' ? 'New PAN Apply' : 'PAN Correction'}
+                    alt="Dhanya Enterprises Paytm Payment QR Scanner"
+                    className="w-48 h-48 sm:w-52 sm:h-52 object-contain rounded-lg border border-slate-200 bg-white p-1"
+                    emptyFallback={
+                      <div className="w-48 h-48 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-4 text-xs text-slate-600 space-y-2">
+                        <QrCode className="w-10 h-10 text-slate-400" aria-hidden="true" />
+                        <p className="font-semibold">
+                          {lang === 'kn'
+                            ? `Paytm / PhonePe ನಂಬರ್: ${MOBILE_DISPLAY}`
+                            : `Pay via Paytm/UPI: ${MOBILE_DISPLAY}`}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {lang === 'kn'
+                            ? '(ಮಾಲೀಕರು /admin ನಲ್ಲಿ Paytm QR ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು)'
+                            : '(Owner can upload QR scanner image in /admin)'}
+                        </p>
+                      </div>
+                    }
+                  />
 
                   <p className="text-xs font-bold text-slate-900">
                     {config.merchantName || 'Dhanya Enterprises'}

@@ -24,6 +24,7 @@ import {
   renderSinglePassportCanvas,
 } from '../utils/photoStudioEngine';
 import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import { SmartPaytmQr } from './SmartPaytmQr';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -1022,22 +1023,26 @@ export function PhotoStudioDesk({
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                     <div className="sm:col-span-5 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
-                      {config?.hasQrImage ? (
-                        <img
-                          src={`/api/pan-portal/qr${qrVersion}`}
-                          alt="Paytm QR Scanner"
-                          className="w-40 h-40 object-contain rounded border border-slate-100"
-                        />
-                      ) : (
-                        <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
-                          <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
-                          <span>
-                            {lang === 'kn'
-                              ? `Paytm / PhonePe: ${MOBILE_DISPLAY}`
-                              : `Pay: ${MOBILE_DISPLAY}`}
-                          </span>
-                        </div>
-                      )}
+                      <SmartPaytmQr
+                        hasQrImage={Boolean(config?.hasQrImage)}
+                        qrImgSrc={`/api/pan-portal/qr${qrVersion}`}
+                        upiId={config?.upiId}
+                        merchantName={config?.merchantName}
+                        amount={activeFee}
+                        note={orderType === 'print' ? 'Passport Photo Print' : 'Passport Photo HD'}
+                        alt="Paytm QR Scanner"
+                        className="w-40 h-40 object-contain rounded border border-slate-100 bg-white"
+                        emptyFallback={
+                          <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
+                            <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
+                            <span>
+                              {lang === 'kn'
+                                ? `Paytm / PhonePe: ${MOBILE_DISPLAY}`
+                                : `Pay: ${MOBILE_DISPLAY}`}
+                            </span>
+                          </div>
+                        }
+                      />
 
                       {config?.upiId && (
                         <button

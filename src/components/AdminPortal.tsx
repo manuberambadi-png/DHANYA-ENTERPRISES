@@ -41,6 +41,8 @@ import {
 } from '../utils/cloudPortalStore';
 import { WhatsAppIcon } from './SocialLinks';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
+import { SmartPaytmQr } from './SmartPaytmQr';
+import { extractUpiFromQrDataUrl } from '../utils/upiQr';
 
 const OWNER_CLOUD_EMAIL = 'manuberambadi@gmail.com';
 
@@ -417,9 +419,14 @@ export function AdminPortal({
         return;
       }
       setCloudAdminEmail(email);
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
       setCloudSyncError(
-        lang === 'kn'
+        msg.includes('unauthorized-domain')
+          ? lang === 'kn'
+            ? 'ಈ ವೆಬ್‌ಸೈಟ್ ಡೊಮೇನ್ ಅನ್ನು Firebase Console -> Authentication -> Authorized domains ನಲ್ಲಿ ಸೇರಿಸಬೇಕು.'
+            : 'Please add this domain to Firebase Console -> Authentication -> Authorized domains.'
+          : lang === 'kn'
           ? 'Google ಕ್ಲೌಡ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
           : 'Could not connect Google Cloud Sync. Please try again.'
       );
@@ -622,6 +629,85 @@ export function AdminPortal({
     }
   }, [adminToken, cloudAdminEmail, fetchBatches]);
 
+  const persistPanConfig = async (overrides?: {
+    qrBase64?: string;
+    qrType?: string;
+    upiId?: string;
+    merchantName?: string;
+  }) => {
+    if (!adminToken || savingPanConfig) return;
+    setPanConfigErr(null);
+    setPanConfigMsg(null);
+    setSavingPanConfig(true);
+    try {
+      const nextUpi = (overrides?.upiId ?? upiIdInput).trim();
+      const nextMerchant = (overrides?.merchantName ?? merchantNameInput).trim() || 'Dhanya Enterprises';
+      const qrB64 = overrides?.qrBase64 ?? pendingQrBase64;
+      const qrMime = overrides?.qrType ?? pendingQrType;
+
+      const res = await fetch('/api/admin/pan-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          newPanFee: Number(newPanFee) || 200,
+          correctionPanFee: Number(correctionPanFee) || 200,
+          photoDigitalFee: Number(photoDigitalFee) || 20,
+          photoPrintFee: Number(photoPrintFee) || 50,
+          upiId: nextUpi,
+          merchantName: nextMerchant,
+          agentPanPortalUrl:
+            agentPanPortalUrl.trim() || 'https://ruraleservices.com/agent/register_pan',
+          ...(qrB64 ? { qrImageBase64: qrB64, qrImageType: qrMime } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        hasQrImage?: boolean;
+        agentPanPortalUrl?: string;
+        updatedAt?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setPanConfigErr(data.error || 'Could not save settings.');
+        return;
+      }
+      if (cloudAdminEmail) {
+        await savePortalConfigToCloud({
+          newPanFee: Number(newPanFee) || 200,
+          correctionPanFee: Number(correctionPanFee) || 200,
+          photoDigitalFee: Number(photoDigitalFee) || 20,
+          photoPrintFee: Number(photoPrintFee) || 50,
+          upiId: nextUpi,
+          merchantName: nextMerchant,
+          agentPanPortalUrl:
+            agentPanPortalUrl.trim() || 'https://ruraleservices.com/agent/register_pan',
+        }).catch(() => undefined);
+      }
+      setHasQrImage(Boolean(data.hasQrImage));
+      setQrUpdatedAt(data.updatedAt || String(Date.now()));
+      setPendingQrBase64(null);
+      setPendingQrType(null);
+      setPendingQrPreview(null);
+      setPanConfigMsg(
+        nextUpi
+          ? lang === 'kn'
+            ? `Paytm QR (${nextUpi}) & ಶುಲ್ಕವನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ!`
+            : `Paytm QR (${nextUpi}) & fees saved successfully!`
+          : lang === 'kn'
+          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ ಮತ್ತು ಶುಲ್ಕವನ್ನು ಉಳಿಸಲಾಗಿದೆ (ಶಾಶ್ವತ ಬ್ಯಾಕಪ್‌ಗಾಗಿ ಕೆಳಗೆ UPI ID ಸಹ ನಮೂದಿಸಿ).'
+          : 'Paytm QR scanner saved! Tip: also keep your UPI ID filled below for permanent cloud backup.'
+      );
+    } catch {
+      setPanConfigErr(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to save settings.'
+      );
+    } finally {
+      setSavingPanConfig(false);
+    }
+  };
+
   const handleSelectQrFile = (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
@@ -643,13 +729,34 @@ export function AdminPortal({
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       const comma = dataUrl.indexOf(',');
       if (comma >= 0) {
-        setPendingQrBase64(dataUrl.slice(comma + 1));
-        setPendingQrType(mime === 'image/jpg' ? 'image/jpeg' : mime);
+        const b64 = dataUrl.slice(comma + 1);
+        const normalizedMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
+        setPendingQrBase64(b64);
+        setPendingQrType(normalizedMime);
         setPendingQrPreview(dataUrl);
+
+        const parsedUpi = await extractUpiFromQrDataUrl(dataUrl).catch(() => null);
+        const nextUpi = parsedUpi?.upiId || upiIdInput;
+        const nextMerchant =
+          parsedUpi?.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')
+            ? parsedUpi.merchantName
+            : merchantNameInput;
+        if (parsedUpi?.upiId) {
+          setUpiIdInput(parsedUpi.upiId);
+          if (parsedUpi.merchantName && (!merchantNameInput || merchantNameInput === 'Dhanya Enterprises')) {
+            setMerchantNameInput(parsedUpi.merchantName);
+          }
+        }
+        await persistPanConfig({
+          qrBase64: b64,
+          qrType: normalizedMime,
+          upiId: nextUpi,
+          merchantName: nextMerchant,
+        });
       }
     };
     reader.readAsDataURL(file);
@@ -657,68 +764,7 @@ export function AdminPortal({
 
   const handleSavePanConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken || savingPanConfig) return;
-    setPanConfigErr(null);
-    setPanConfigMsg(null);
-    setSavingPanConfig(true);
-    try {
-      const res = await fetch('/api/admin/pan-config', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({
-          newPanFee: Number(newPanFee) || 200,
-          correctionPanFee: Number(correctionPanFee) || 200,
-          photoDigitalFee: Number(photoDigitalFee) || 20,
-          photoPrintFee: Number(photoPrintFee) || 50,
-          upiId: upiIdInput.trim(),
-          merchantName: merchantNameInput.trim() || 'Dhanya Enterprises',
-          agentPanPortalUrl:
-            agentPanPortalUrl.trim() || 'https://ruraleservices.com/agent/register_pan',
-          ...(pendingQrBase64 ? { qrImageBase64: pendingQrBase64, qrImageType: pendingQrType } : {}),
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        hasQrImage?: boolean;
-        agentPanPortalUrl?: string;
-        updatedAt?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        setPanConfigErr(data.error || 'Could not save settings.');
-        return;
-      }
-      if (cloudAdminEmail) {
-        await savePortalConfigToCloud({
-          newPanFee: Number(newPanFee) || 200,
-          correctionPanFee: Number(correctionPanFee) || 200,
-          photoDigitalFee: Number(photoDigitalFee) || 20,
-          photoPrintFee: Number(photoPrintFee) || 50,
-          upiId: upiIdInput.trim(),
-          merchantName: merchantNameInput.trim() || 'Dhanya Enterprises',
-          agentPanPortalUrl:
-            agentPanPortalUrl.trim() || 'https://ruraleservices.com/agent/register_pan',
-        }).catch(() => undefined);
-      }
-      setHasQrImage(Boolean(data.hasQrImage));
-      setQrUpdatedAt(data.updatedAt || String(Date.now()));
-      setPendingQrBase64(null);
-      setPendingQrType(null);
-      setPendingQrPreview(null);
-      setPanConfigMsg(
-        lang === 'kn'
-          ? 'Paytm QR ಸ್ಕ್ಯಾನರ್ ಮತ್ತು PAN ಶುಲ್ಕವನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ!'
-          : 'Paytm QR scanner & PAN fees saved successfully!'
-      );
-    } catch {
-      setPanConfigErr(
-        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to save settings.'
-      );
-    } finally {
-      setSavingPanConfig(false);
-    }
+    await persistPanConfig();
   };
 
   const handleRemoveQrImage = async () => {
@@ -1715,24 +1761,31 @@ export function AdminPortal({
                       {lang === 'kn' ? 'ನಿಮ್ಮ Paytm / UPI QR ಸ್ಕ್ಯಾನರ್ ಚಿತ್ರ' : 'Your Paytm / UPI QR Scanner'}
                     </p>
 
-                    {pendingQrPreview || hasQrImage ? (
+                    {pendingQrPreview ? (
                       <img
-                        src={
-                          pendingQrPreview ||
-                          `/api/pan-portal/qr${qrUpdatedAt ? `?v=${encodeURIComponent(qrUpdatedAt)}` : ''}`
-                        }
+                        src={pendingQrPreview}
                         alt="Owner Paytm QR Scanner"
                         className="w-52 h-52 object-contain bg-white rounded-lg border border-slate-200 p-1"
                       />
                     ) : (
-                      <div className="w-52 h-52 rounded-xl border-2 border-dashed border-blue-300 bg-white flex flex-col items-center justify-center p-4 text-xs text-slate-500 gap-2">
-                        <QrCode className="w-10 h-10 text-blue-300" aria-hidden="true" />
-                        <span>
-                          {lang === 'kn'
-                            ? 'Paytm QR ಚಿತ್ರವನ್ನು ಇನ್ನೂ ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ'
-                            : 'No Paytm QR image uploaded yet'}
-                        </span>
-                      </div>
+                      <SmartPaytmQr
+                        hasQrImage={hasQrImage}
+                        qrImgSrc={`/api/pan-portal/qr${qrUpdatedAt ? `?v=${encodeURIComponent(qrUpdatedAt)}` : ''}`}
+                        upiId={upiIdInput}
+                        merchantName={merchantNameInput}
+                        alt="Owner Paytm QR Scanner"
+                        className="w-52 h-52 object-contain bg-white rounded-lg border border-slate-200 p-1"
+                        emptyFallback={
+                          <div className="w-52 h-52 rounded-xl border-2 border-dashed border-blue-300 bg-white flex flex-col items-center justify-center p-4 text-xs text-slate-500 gap-2">
+                            <QrCode className="w-10 h-10 text-blue-300" aria-hidden="true" />
+                            <span>
+                              {lang === 'kn'
+                                ? 'Paytm QR ಚಿತ್ರವನ್ನು ಇನ್ನೂ ಅಪ್‌ಲೋಡ್ ಮಾಡಿಲ್ಲ'
+                                : 'No Paytm QR image uploaded yet'}
+                            </span>
+                          </div>
+                        }
+                      />
                     )}
 
                     <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#002970] hover:bg-blue-900 rounded-lg cursor-pointer">

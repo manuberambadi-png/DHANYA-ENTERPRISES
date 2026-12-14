@@ -21,6 +21,7 @@ import {
 } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
 import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import { SmartPaytmQr } from './SmartPaytmQr';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -755,20 +756,24 @@ export function CitizenServicesDesk({
           {includePayment && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-blue-200">
               <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
-                {panConfig?.hasQrImage ? (
-                  <img
-                    src={`/api/pan-portal/qr${qrVersion}`}
-                    alt="Paytm QR Scanner"
-                    className="w-40 h-40 object-contain rounded-lg border border-slate-100"
-                  />
-                ) : (
-                  <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
-                    <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
-                    <span>
-                      {lang === 'kn' ? `Paytm / PhonePe: ${MOBILE_DISPLAY}` : `Pay: ${MOBILE_DISPLAY}`}
-                    </span>
-                  </div>
-                )}
+                <SmartPaytmQr
+                  hasQrImage={Boolean(panConfig?.hasQrImage)}
+                  qrImgSrc={`/api/pan-portal/qr${qrVersion}`}
+                  upiId={panConfig?.upiId}
+                  merchantName={panConfig?.merchantName}
+                  amount={Number(paidAmount) > 0 ? Number(paidAmount) : undefined}
+                  note="Dhanya Enterprises e-Seva"
+                  alt="Paytm QR Scanner"
+                  className="w-40 h-40 object-contain rounded-lg border border-slate-100 bg-white"
+                  emptyFallback={
+                    <div className="w-40 h-40 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center p-2 text-[11px] text-slate-600 gap-1">
+                      <QrCode className="w-7 h-7 text-slate-400" aria-hidden="true" />
+                      <span>
+                        {lang === 'kn' ? `Paytm / PhonePe: ${MOBILE_DISPLAY}` : `Pay: ${MOBILE_DISPLAY}`}
+                      </span>
+                    </div>
+                  }
+                />
 
                 {panConfig?.upiId && (
                   <button

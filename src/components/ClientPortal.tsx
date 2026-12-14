@@ -177,6 +177,7 @@ export function ClientPortal({
     userId: string;
   } | null>(null);
   const [cloudUid, setCloudUid] = useState<string | null>(() => auth.currentUser?.uid || null);
+  const [showLegacyRegister, setShowLegacyRegister] = useState(false);
 
   useEffect(() => {
     setErrorMsg(null);
@@ -1058,7 +1059,11 @@ export function ClientPortal({
       const msg = err instanceof Error ? err.message : '';
       if (!msg.includes('popup-closed-by-user')) {
         setErrorMsg(
-          lang === 'kn'
+          msg.includes('unauthorized-domain')
+            ? lang === 'kn'
+              ? 'ಈ ವೆಬ್‌ಸೈಟ್ ಡೊಮೇನ್ ಅನ್ನು Firebase Authorized Domains ನಲ್ಲಿ ಸೇರಿಸಬೇಕಾಗಿದೆ (ಅಥವಾ ಕೆಳಗಿನ Email OTP ಲಾಗಿನ್ ಬಳಸಿ).'
+              : 'Add this domain to Firebase Authorized Domains (or use Email OTP login below).'
+            : lang === 'kn'
             ? 'Google ಲಾಗಿನ್ ಪೂರ್ಣಗೊಳ್ಳಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮರುಪ್ರಯತ್ನಿಸಿ.'
             : 'Google Sign-In failed. Please try again.'
         );
@@ -1425,17 +1430,17 @@ export function ClientPortal({
                   </div>
                 </form>
               ) : (
-                <div className="rounded-xl border border-blue-200 bg-[#F3F8FF] p-3.5 space-y-2">
+                <div className="rounded-xl border-2 border-[#002970]/25 bg-[#F3F8FF] p-4 space-y-2.5">
                   <button
                     type="button"
                     disabled={googleBusy}
                     onClick={() => void handleGoogleSignIn()}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#0A1E3D] bg-white hover:bg-blue-50 border border-blue-300 rounded-xl shadow-xs cursor-pointer transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 text-xs sm:text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-xl shadow-xs cursor-pointer transition-colors"
                   >
                     {googleBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-900" aria-hidden="true" />
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-300" aria-hidden="true" />
                     ) : (
-                      <ShieldCheck className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                      <ShieldCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />
                     )}
                     <span>
                       {lang === 'kn'
@@ -1443,7 +1448,7 @@ export function ClientPortal({
                         : 'Continue with Google (Permanent Cloud Account)'}
                     </span>
                   </button>
-                  <p className="text-[11px] text-center text-slate-600">
+                  <p className="text-[11px] text-center text-slate-700 font-medium">
                     {lang === 'kn'
                       ? 'ಶಾಶ್ವತ Cloud ಸುರಕ್ಷತೆ — ಸರ್ವರ್ ಅಪ್‌ಡೇಟ್ ಆದರೂ ನಿಮ್ಮ ಖಾತೆ & ಅರ್ಜಿಗಳು ಎಂದಿಗೂ ಅಳಿಸುವುದಿಲ್ಲ.'
                       : 'Permanent cloud storage — your account & applications never reset across updates.'}
@@ -1451,15 +1456,30 @@ export function ClientPortal({
                 </div>
               )}
 
-              <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink mx-3 text-[11px] font-bold text-slate-400">
-                  {lang === 'kn' ? 'ಅಥವಾ User ID / ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ' : 'OR USE USER ID & PASSWORD'}
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
+              {mode === 'register' && !showLegacyRegister ? (
+                <div className="pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowLegacyRegister(true)}
+                    className="text-xs font-semibold text-slate-600 hover:text-[#0A1E3D] underline cursor-pointer"
+                  >
+                    {lang === 'kn'
+                      ? 'Gmail / Google ಇಲ್ಲದಿದ್ದರೆ ಮಾತ್ರ: ಇಮೇಲ್ OTP + ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ ನೋಂದಣಿ ಮಾಡಿ'
+                      : 'No Google account? Register with Email OTP & Password'}
+                  </button>
+                </div>
+              ) : (
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="shrink mx-3 text-[11px] font-bold text-slate-400">
+                    {lang === 'kn' ? 'ಅಥವಾ User ID / ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ' : 'OR USE USER ID & PASSWORD'}
+                  </span>
+                  <div className="flex-grow border-t border-slate-200" />
+                </div>
+              )}
 
               {mode === 'register' ? (
+                showLegacyRegister ? (
                 <form onSubmit={handleRegister} className="space-y-4">
                   <div>
                     <label
@@ -1775,6 +1795,7 @@ export function ClientPortal({
                     </span>
                   </button>
                 </form>
+                ) : null
               ) : loginStep === 'credentials' ? (
                 <form onSubmit={handleLoginInitiate} className="space-y-4">
                   <div>
