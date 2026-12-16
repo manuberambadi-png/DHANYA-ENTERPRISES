@@ -3278,7 +3278,7 @@ async function createApp() {
       if (clients.length === 0) {
         res.status(401).json({
           error:
-            'No registered accounts exist on this server yet. Please click Register to create your account.',
+            'No local password accounts exist on this server yet. If you registered with Google, click the Google Sign-In button above; otherwise please Register.',
         });
         return;
       }
@@ -4043,6 +4043,35 @@ async function createApp() {
       }
     }
   );
+
+  // Google Play Store Trusted Web Activity (TWA) Digital Asset Links endpoint
+  app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+    const packageName = (
+      process.env.PLAY_PACKAGE_NAME || 'in.co.dhanyaenterprises.app'
+    ).trim();
+    const rawFingerprints = (process.env.PLAY_SHA256_CERT_FINGERPRINT || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => /^[0-9A-Fa-f:]{40,120}$/.test(s));
+
+    const payload =
+      rawFingerprints.length > 0
+        ? [
+            {
+              relation: ['delegate_permission/common.handle_all_urls'],
+              target: {
+                namespace: 'android_app',
+                package_name: packageName,
+                sha256_cert_fingerprints: rawFingerprints,
+              },
+            },
+          ]
+        : [];
+
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(payload);
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

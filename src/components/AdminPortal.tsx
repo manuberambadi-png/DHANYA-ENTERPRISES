@@ -95,6 +95,7 @@ interface AdminClientAccount {
   phone: string;
   email: string;
   createdAt: string;
+  isCloudSynced?: boolean;
 }
 
 interface AdminPortalProps {
@@ -514,6 +515,7 @@ export function AdminPortal({
     setBatchError(null);
     try {
       const isCloudAdmin = Boolean(cloudAdminEmail);
+      let cloudWarning: string | null = null;
       const [batchRes, clientsRes, panRes, cloudApps, cloudProfiles, cloudConfig] =
         await Promise.all([
           fetch('/api/admin/batches', {
@@ -524,13 +526,26 @@ export function AdminPortal({
           }),
           fetch('/api/pan-portal/config'),
           isCloudAdmin
-            ? listAllApplicationsForAdmin().catch(() => [])
+            ? listAllApplicationsForAdmin().catch(() => {
+                cloudWarning =
+                  lang === 'kn'
+                    ? 'Cloud ಅರ್ಜಿಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'
+                    : 'Could not read Cloud applications — please reconnect Google Cloud Sync.';
+                return [];
+              })
             : Promise.resolve([]),
           isCloudAdmin
-            ? listAllCitizenProfilesForAdmin().catch(() => [])
+            ? listAllCitizenProfilesForAdmin().catch(() => {
+                cloudWarning =
+                  lang === 'kn'
+                    ? 'Cloud ನಾಗರಿಕ ಖಾತೆಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'
+                    : 'Could not read Cloud citizen profiles — please reconnect Google Cloud Sync.';
+                return [];
+              })
             : Promise.resolve([]),
           getPortalConfigFromCloud().catch(() => null),
         ]);
+      setCloudSyncError(cloudWarning);
       if (batchRes.status === 401 || clientsRes.status === 401) {
         setAdminToken(null);
         return;
@@ -609,20 +624,23 @@ export function AdminPortal({
         : [];
       const mergedClientsMap = new Map<string, AdminClientAccount>();
       for (const sc of serverClients) {
-        mergedClientsMap.set(sc.userId.toLowerCase(), sc);
+        mergedClientsMap.set(sc.userId.toLowerCase(), {
+          ...sc,
+          isCloudSynced: false,
+        });
       }
       for (const cp of cloudProfiles) {
         const key = cp.userId.toLowerCase();
-        if (!mergedClientsMap.has(key)) {
-          mergedClientsMap.set(key, {
-            clientId: cp.uid,
-            userId: cp.userId,
-            name: cp.name,
-            phone: cp.phone,
-            email: cp.email,
-            createdAt: cp.createdAt,
-          });
-        }
+        const existing = mergedClientsMap.get(key);
+        mergedClientsMap.set(key, {
+          clientId: cp.uid,
+          userId: cp.userId,
+          name: cp.name,
+          phone: cp.phone,
+          email: cp.email,
+          createdAt: existing?.createdAt || cp.createdAt,
+          isCloudSynced: true,
+        });
       }
       setClientsList(
         Array.from(mergedClientsMap.values()).sort(
@@ -2604,74 +2622,127 @@ export function AdminPortal({
                 </form>
               </div>
             ) : activeTab === 'clients' ? (
-              clientsList.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
-                  <p className="text-base font-bold text-slate-800">
-                    {lang === 'kn'
-                      ? 'ಇನ್ನೂ ಯಾವುದೇ ಕ್ಲೈಂಟ್‌ಗಳು ನೋಂದಣಿ ಮಾಡಿಲ್ಲ'
-                      : 'No registered client accounts yet'}
-                  </p>
-                </div>
-              ) : (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                      <thead className="bg-[#F3F6FA] border-b border-slate-200 text-slate-700 font-bold">
-                        <tr>
-                          <th className="px-4 py-3">User ID</th>
-                          <th className="px-4 py-3">{lang === 'kn' ? 'ಹೆಸರು' : 'Name'}</th>
-                          <th className="px-4 py-3">{lang === 'kn' ? 'ಮೊಬೈಲ್ ನಂಬರ್' : 'Mobile No'}</th>
-                          <th className="px-4 py-3">{lang === 'kn' ? 'ಇಮೇಲ್' : 'Email'}</th>
-                          <th className="px-4 py-3">{lang === 'kn' ? 'ನೋಂದಣಿ ದಿನಾಂಕ' : 'Registered'}</th>
-                          <th className="px-4 py-3 text-right">{lang === 'kn' ? 'ಸಂಪರ್ಕ' : 'Contact'}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {clientsList.map((client) => (
-                          <tr key={client.clientId} className="hover:bg-slate-50">
-                            <td className="px-4 py-3 font-mono font-bold text-[#0A1E3D]">
-                              {client.userId}
-                            </td>
-                            <td className="px-4 py-3 font-semibold text-slate-900">
-                              {client.name}
-                            </td>
-                            <td className="px-4 py-3 font-mono tabular-nums text-slate-800">
-                              {client.phone}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700">
-                              <span className="inline-flex items-center gap-1">
-                                <Mail className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                                {client.email}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
-                              {new Date(client.createdAt).toLocaleDateString()}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                <a
-                                  href={`tel:${client.phone}`}
-                                  className="px-2.5 py-1 text-xs font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-md"
-                                >
-                                  {lang === 'kn' ? 'ಕರೆ' : 'Call'}
-                                </a>
-                                <a
-                                  href={`https://wa.me/91${client.phone}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md"
-                                >
-                                  WhatsApp
-                                </a>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+              <div className="space-y-4">
+                {!cloudAdminEmail && (
+                  <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                        <Cloud className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                        <span>
+                          {lang === 'kn'
+                            ? 'Cloud ನಲ್ಲಿ ಉಳಿಸಿದ ನಾಗರಿಕ ಖಾತೆಗಳನ್ನು ನೋಡಲು Google Cloud Sync ಸಂಪರ್ಕಿಸಿ'
+                            : 'Connect Google Cloud Sync to Load Saved Citizen Accounts'}
+                        </span>
+                      </p>
+                      <p className="text-xs text-amber-900 leading-relaxed">
+                        {lang === 'kn'
+                          ? `ಸರ್ವರ್ ರಿಸ್ಟಾರ್ಟ್ ಆದ ನಂತರ ಶಾಶ್ವತವಾಗಿ ಉಳಿಸಲಾದ ಖಾತೆಗಳು ಮಾಲೀಕರ Gmail (${OWNER_CLOUD_EMAIL}) ಸಿಂಕ್ ಮಾಡಿದ ತಕ್ಷಣ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.`
+                          : `After server restarts, citizen accounts saved in Firestore appear here immediately once synced with owner Gmail (${OWNER_CLOUD_EMAIL}).`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={cloudSyncBusy}
+                      onClick={() => void handleConnectCloudAdmin()}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-xl shrink-0 cursor-pointer transition-colors"
+                    >
+                      {cloudSyncBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-amber-300" aria-hidden="true" />
+                      ) : (
+                        <Cloud className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                      )}
+                      <span>
+                        {lang === 'kn'
+                          ? 'Cloud Database ಸಿಂಕ್ ಮಾಡಿ'
+                          : 'Connect Cloud DB'}
+                      </span>
+                    </button>
                   </div>
-                </div>
-              )
+                )}
+
+                {clientsList.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4 space-y-2">
+                    <p className="text-base font-bold text-slate-800">
+                      {lang === 'kn'
+                        ? 'ಇನ್ನೂ ಯಾವುದೇ ಕ್ಲೈಂಟ್‌ಗಳು ನೋಂದಣಿ ಮಾಡಿಲ್ಲ'
+                        : 'No registered client accounts yet'}
+                    </p>
+                    {!cloudAdminEmail && (
+                      <p className="text-xs text-slate-500 max-w-md mx-auto">
+                        {lang === 'kn'
+                          ? 'ಈಗಾಗಲೇ Google ಮೂಲಕ ನೋಂದಣಿ ಮಾಡಿದ ಗ್ರಾಹಕರ ಖಾತೆಗಳಿದ್ದರೆ, ಮೇಲಿನ "Cloud Database ಸಿಂಕ್ ಮಾಡಿ" ಬಟನ್ ಒತ್ತಿ ಲೋಡ್ ಮಾಡಿ.'
+                          : 'If citizens already registered via Google Sign-In, click "Connect Cloud DB" above to restore their accounts.'}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead className="bg-[#F3F6FA] border-b border-slate-200 text-slate-700 font-bold">
+                          <tr>
+                            <th className="px-4 py-3">User ID</th>
+                            <th className="px-4 py-3">{lang === 'kn' ? 'ಹೆಸರು' : 'Name'}</th>
+                            <th className="px-4 py-3">{lang === 'kn' ? 'ಮೊಬೈಲ್ ನಂಬರ್' : 'Mobile No'}</th>
+                            <th className="px-4 py-3">{lang === 'kn' ? 'ಇಮೇಲ್' : 'Email'}</th>
+                            <th className="px-4 py-3">{lang === 'kn' ? 'ನೋಂದಣಿ ದಿನಾಂಕ' : 'Registered'}</th>
+                            <th className="px-4 py-3 text-right">{lang === 'kn' ? 'ಸಂಪರ್ಕ' : 'Contact'}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {clientsList.map((client) => (
+                            <tr key={client.clientId} className="hover:bg-slate-50">
+                              <td className="px-4 py-3 font-mono font-bold text-[#0A1E3D]">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span>{client.userId}</span>
+                                  {client.isCloudSynced && (
+                                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                      Cloud
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-900">
+                                {client.name}
+                              </td>
+                              <td className="px-4 py-3 font-mono tabular-nums text-slate-800">
+                                {client.phone}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">
+                                <span className="inline-flex items-center gap-1">
+                                  <Mail className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                                  {client.email}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-500 tabular-nums">
+                                {new Date(client.createdAt).toLocaleDateString()}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <a
+                                    href={`tel:${client.phone}`}
+                                    className="px-2.5 py-1 text-xs font-bold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-md"
+                                  >
+                                    {lang === 'kn' ? 'ಕರೆ' : 'Call'}
+                                  </a>
+                                  <a
+                                    href={`https://wa.me/91${client.phone}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md"
+                                  >
+                                    WhatsApp
+                                  </a>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : loadingBatches && batches.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 py-14 flex flex-col items-center justify-center gap-3 text-slate-500">
                 <Loader2 className="w-7 h-7 animate-spin text-blue-900" aria-hidden="true" />
@@ -2680,17 +2751,34 @@ export function AdminPortal({
                 </p>
               </div>
             ) : filteredBatches.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
+              <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4 space-y-3">
                 <p className="text-base font-bold text-slate-800">
                   {lang === 'kn'
                     ? 'ಯಾವುದೇ ಕ್ಲೈಂಟ್ ದಾಖಲೆಗಳು ಇನ್ನೂ ಲಭ್ಯವಿಲ್ಲ'
                     : 'No client document submissions found'}
                 </p>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 max-w-lg mx-auto">
                   {lang === 'kn'
                     ? 'ಕ್ಲೈಂಟ್‌ಗಳು ವೆಬ್‌ಸೈಟ್‌ನಿಂದ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ ತಕ್ಷಣ ಇಲ್ಲಿ 6 ಕಾಲಮ್‌ಗಳಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.'
                     : 'As soon as clients upload documents from the website, all 6 document columns appear here.'}
                 </p>
+                {!cloudAdminEmail && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      disabled={cloudSyncBusy}
+                      onClick={() => void handleConnectCloudAdmin()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg cursor-pointer"
+                    >
+                      <Cloud className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                      <span>
+                        {lang === 'kn'
+                          ? 'Cloud ನಿಂದ ಹಳೆಯ ದಾಖಲೆಗಳನ್ನು ತರಲು Google Sync ಮಾಡಿ'
+                          : 'Sync Cloud DB (Google) to Load Previous Submissions'}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-5">

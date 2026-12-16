@@ -12,6 +12,7 @@ import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { ReviewsSection } from './components/ReviewsSection';
 import { ServicePostersGallery } from './components/ServicePostersGallery';
 import { ServicesDirectory } from './components/ServicesDirectory';
@@ -320,6 +321,7 @@ export default function App() {
         onOpenPrivacy={() => handleOpenLegal('privacy')}
         onOpenTerms={() => handleOpenLegal('terms')}
       />
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

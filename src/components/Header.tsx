@@ -87,7 +87,12 @@ export function Header({
               ) : (
                 <>
                   <LogIn className="w-3.5 h-3.5 text-blue-900 shrink-0" aria-hidden="true" />
-                  <span>{lang === 'kn' ? 'ನಾಗರಿಕ ಲಾಗಿನ್' : 'Citizen Login'}</span>
+                  <span className="sm:hidden">
+                    {lang === 'kn' ? 'ನಾಗರಿಕ ಲಾಗಿನ್' : 'Citizen Login'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {lang === 'kn' ? 'ನಾಗರಿಕ ಲಾಗಿನ್ / ನೋಂದಣಿ' : 'Citizen Login / Register'}
+                  </span>
                 </>
               )}
             </button>

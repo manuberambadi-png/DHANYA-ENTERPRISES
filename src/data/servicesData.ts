@@ -119,15 +119,15 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
     serviceId: 'ration',
     noticeCategory: 'urgent',
     posterVariant: 'ration-ekyc',
-    expiresAt: '2026-12-15T23:59:59+05:30',
-    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 15 ಡಿಸೆಂಬರ್ 2026',
-    lastDateEn: 'Last Date: 15 December 2026',
+    expiresAt: '2026-12-31T23:59:59+05:30',
+    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)',
+    lastDateEn: 'Last Date: 31 December 2026 (31/12/2026)',
     titleKn: 'ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC — ತಕ್ಷಣವೇ ಪೂರ್ಣಗೊಳಿಸಿ',
-    titleEn: 'Ration Card e-KYC Update — Complete Before Deadline',
+    titleEn: 'Ration Card e-KYC Update — Complete Before 31 Dec 2026',
     descKn:
-      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಮಾಡಿಸುವುದು ಕಡ್ಡಾಯವಾಗಿದೆ. 15 ಡಿಸೆಂಬರ್ 2026 ರೊಳಗೆ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
+      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಮಾಡಿಸುವುದು ಕಡ್ಡಾಯವಾಗಿದೆ. 31 ಡಿಸೆಂಬರ್ 2026 ರೊಳಗೆ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
     descEn:
-      'Aadhaar biometric e-KYC is mandatory for all BPL / APL Ration Card family members under Karnataka Food Dept (Ahara) norms. Complete it at Dhanya Enterprises before 15 December 2026.',
+      'Aadhaar biometric e-KYC is mandatory for all BPL / APL Ration Card family members under Karnataka Food Dept (Ahara) norms. Complete it at Dhanya Enterprises before 31 December 2026.',
     highlightsKn: [
       'ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಸೇವೆ',
       'ಪಡಿತರ ಧಾನ್ಯ ಮತ್ತು ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಸೌಲಭ್ಯ ನಿಲ್ಲದಂತೆ ತಕ್ಷಣ ಅಪ್‌ಡೇಟ್ ಮಾಡಿ',
@@ -139,7 +139,7 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
       'Bring existing Ration Card, family Aadhaar cards & active OTP mobile number',
     ],
     waText:
-      'Dhanya Enterprises - Ration Card e-KYC (Last Date 15 Dec 2026)\nI need to complete Ration Card e-KYC for my family.',
+      'Dhanya Enterprises - Ration Card e-KYC (Last Date 31 Dec 2026)\nI need to complete Ration Card e-KYC for my family.',
   },
   {
     id: 'fire-dept-2026',

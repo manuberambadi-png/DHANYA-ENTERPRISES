@@ -195,7 +195,7 @@ export function RationEkycOfficialPoster({
         <div className="rounded-lg bg-red-700 border border-red-800 text-white px-4 py-2 sm:py-2.5 flex items-center justify-center gap-2.5 shadow-xs">
           <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 shrink-0" aria-hidden="true" />
           <span className="text-xs sm:text-base font-bold tracking-wide tabular-nums">
-            ಕೊನೆಯ ದಿನಾಂಕ : 15 ಡಿಸೆಂಬರ್ 2026
+            ಕೊನೆಯ ದಿನಾಂಕ : 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)
           </span>
         </div>
       </div>

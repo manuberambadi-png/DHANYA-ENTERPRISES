@@ -29,6 +29,7 @@ import { auth, googleProvider } from '../firebase';
 import {
   getCitizenProfileFromCloud,
   listMyApplicationsFromCloud,
+  saveApplicationToCloud,
   saveCitizenProfileToCloud,
 } from '../utils/cloudPortalStore';
 import { CitizenPanDesk } from './CitizenPanDesk';
@@ -177,7 +178,10 @@ export function ClientPortal({
     userId: string;
   } | null>(null);
   const [cloudUid, setCloudUid] = useState<string | null>(() => auth.currentUser?.uid || null);
-  const [showLegacyRegister, setShowLegacyRegister] = useState(false);
+
+  useEffect(() => {
+    setMode(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     setErrorMsg(null);
@@ -982,6 +986,31 @@ export function ClientPortal({
       }
 
       if (existingCloud) {
+        if (submissions.length > 0) {
+          for (const sub of submissions) {
+            await saveApplicationToCloud({
+              batchId: sub.batchId,
+              referenceId: sub.referenceId,
+              clientUserId: existingCloud.userId,
+              name: clientProfile?.name || existingCloud.name,
+              phone: clientProfile?.phone || existingCloud.phone,
+              email: existingCloud.email,
+              serviceId: sub.serviceId,
+              serviceLabel: sub.serviceLabel,
+              village: sub.village,
+              notes: sub.notes,
+              applicationType: sub.panDetails?.applicationType || 'standard',
+              dob: sub.panDetails?.dob,
+              fatherName: sub.panDetails?.fatherName,
+              existingPan: sub.panDetails?.existingPan,
+              correctionDetails: sub.panDetails?.correctionDetails,
+              paymentAmount: sub.payment?.amount,
+              paymentUtr: sub.payment?.transactionId,
+              paymentMethod: sub.payment?.method || 'none',
+              fileNames: sub.files.map((f) => f.originalName),
+            }).catch(() => undefined);
+          }
+        }
         const res = await fetch('/api/client/google-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1456,31 +1485,27 @@ export function ClientPortal({
                 </div>
               )}
 
-              {mode === 'register' && !showLegacyRegister ? (
-                <div className="pt-1 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowLegacyRegister(true)}
-                    className="text-xs font-semibold text-slate-600 hover:text-[#0A1E3D] underline cursor-pointer"
-                  >
-                    {lang === 'kn'
-                      ? 'Gmail / Google ಇಲ್ಲದಿದ್ದರೆ ಮಾತ್ರ: ಇಮೇಲ್ OTP + ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ ನೋಂದಣಿ ಮಾಡಿ'
-                      : 'No Google account? Register with Email OTP & Password'}
-                  </button>
-                </div>
-              ) : (
-                <div className="relative flex items-center py-0.5">
-                  <div className="flex-grow border-t border-slate-200" />
-                  <span className="shrink mx-3 text-[11px] font-bold text-slate-400">
-                    {lang === 'kn' ? 'ಅಥವಾ User ID / ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ' : 'OR USE USER ID & PASSWORD'}
-                  </span>
-                  <div className="flex-grow border-t border-slate-200" />
-                </div>
-              )}
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="shrink mx-3 text-[11px] font-bold text-slate-500">
+                  {lang === 'kn'
+                    ? mode === 'register'
+                      ? 'ಅಥವಾ Email OTP + ಪಾಸ್‌ವರ್ಡ್ ಮೂಲಕ ನೋಂದಣಿ ಮಾಡಿ'
+                      : 'ಅಥವಾ User ID / ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ'
+                    : mode === 'register'
+                    ? 'OR REGISTER WITH EMAIL OTP & PASSWORD'
+                    : 'OR USE USER ID & PASSWORD'}
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
 
               {mode === 'register' ? (
-                showLegacyRegister ? (
                 <form onSubmit={handleRegister} className="space-y-4">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[11px] font-medium text-amber-950 leading-relaxed">
+                    {lang === 'kn'
+                      ? 'ಸಲಹೆ: ಮೇಲಿನ Google 1-ಕ್ಲಿಕ್ ಬಟನ್ ಬಳಸಿದರೆ ನಿಮ್ಮ ಖಾತೆ ಶಾಶ್ವತವಾಗಿ Cloud ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ. ಇಲ್ಲಿ ನೋಂದಣಿ ಮಾಡಿದ ನಂತರವೂ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ Google ಜೋಡಿಸಬಹುದು.'
+                      : 'Tip: Using the Google button above saves your account permanently in Cloud Storage. If you register below, link Google inside your dashboard for permanent backup.'}
+                  </div>
                   <div>
                     <label
                       htmlFor="regName"
@@ -1795,7 +1820,6 @@ export function ClientPortal({
                     </span>
                   </button>
                 </form>
-                ) : null
               ) : loginStep === 'credentials' ? (
                 <form onSubmit={handleLoginInitiate} className="space-y-4">
                   <div>
@@ -2274,6 +2298,43 @@ export function ClientPortal({
                 </button>
               </div>
             </div>
+
+            {!cloudUid && (
+              <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-amber-950 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಶಾಶ್ವತವಾಗಿ ಉಳಿಸಿ (Permanent Cloud Backup)'
+                        : 'Save Your Account Permanently (Cloud Backup)'}
+                    </span>
+                  </p>
+                  <p className="text-xs text-amber-900 leading-relaxed">
+                    {lang === 'kn'
+                      ? 'ಸರ್ವರ್ ರಿಸ್ಟಾರ್ಟ್ ಆದರೂ ನಿಮ್ಮ User ID ಮತ್ತು ಸಲ್ಲಿಸಿದ ಅರ್ಜಿಗಳು ಅಳಿಸದಂತೆ ಇರಲು ಈಗಲೇ 1-ಕ್ಲಿಕ್ Google Cloud ಜೋಡಿಸಿ.'
+                      : 'Link Google in 1 click so your Citizen account and submitted applications remain safely saved across server restarts.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={googleBusy}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-xl shrink-0 cursor-pointer transition-colors"
+                >
+                  {googleBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  )}
+                  <span>
+                    {lang === 'kn'
+                      ? 'Google Cloud ಜೋಡಿಸಿ'
+                      : 'Link Google Backup'}
+                  </span>
+                </button>
+              </div>
+            )}
 
             {dashboardTab === 'pan' ? (
               <CitizenPanDesk
