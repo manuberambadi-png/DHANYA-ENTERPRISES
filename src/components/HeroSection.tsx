@@ -12,7 +12,6 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import { CivicCrest } from './CivicCrest';
-import { PWAInstallButton } from './PWAInstallButton';
 import { WhatsAppIcon } from './SocialLinks';
 
 interface HeroSectionProps {
@@ -136,15 +135,6 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
               >
                 {t.heroAction1}
               </a>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <PWAInstallButton lang={lang} variant="hero" />
-              <span className="text-xs font-semibold text-slate-600">
-                {lang === 'kn'
-                  ? 'Android ಮತ್ತು iPhone ನಲ್ಲಿ ನೇರವಾಗಿ ಆ್ಯಪ್ ತರಹ ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ'
-                  : 'Install on Android & iPhone home screen'}
-              </span>
             </div>
           </div>
 

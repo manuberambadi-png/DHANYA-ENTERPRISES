@@ -11,7 +11,6 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import { BrandLogo } from './BrandLogo';
-import { PWAInstallButton } from './PWAInstallButton';
 import { SocialLinks, WhatsAppIcon } from './SocialLinks';
 
 interface FooterProps {
@@ -95,7 +94,6 @@ export function Footer({ lang, onOpenAdmin, onOpenPrivacy, onOpenTerms }: Footer
                 <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
                 <span>WhatsApp · {MOBILE_DISPLAY}</span>
               </a>
-              <PWAInstallButton lang={lang} variant="footer" />
             </div>
           </div>
 

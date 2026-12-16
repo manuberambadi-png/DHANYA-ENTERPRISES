@@ -63,6 +63,7 @@ interface AdminFileItem {
   sizeBytes: number;
   slotIndex: number;
   isDeliveredResult?: boolean;
+  isPreviewOnly?: boolean;
 }
 
 interface AdminBatchItem {
@@ -87,6 +88,22 @@ interface AdminBatchItem {
     serviceKey: InstantServiceKey;
     lookupNumber: string;
     extraInfo?: string;
+  };
+  portalOtp?: {
+    required: boolean;
+    promptMessage?: string;
+    maskedTarget?: string;
+    otpSessionId?: string;
+    citizenOtp?: string;
+    requestedAt?: string;
+    submittedAt?: string;
+  };
+  autoFetchStatus?: string;
+  autoFetchMessage?: string;
+  previewResult?: {
+    summaryText?: string;
+    fileId?: string;
+    generatedAt: string;
   };
   deliveredResult?: {
     resultText?: string;
@@ -426,15 +443,22 @@ export function AdminPortal({
   const [autoFulfillWebhookUrl, setAutoFulfillWebhookUrl] = useState('');
   const [autoFulfillApiKeyInput, setAutoFulfillApiKeyInput] = useState('');
   const [hasAutoFulfillApiKey, setHasAutoFulfillApiKey] = useState(false);
+  const [relayOnline, setRelayOnline] = useState(false);
+  const [lastRelayPollAt, setLastRelayPollAt] = useState<string | null>(null);
+  const [downloadingRelayScript, setDownloadingRelayScript] = useState(false);
   const [savingInstantPortals, setSavingInstantPortals] = useState(false);
   const [instantPortalsMsg, setInstantPortalsMsg] = useState<string | null>(null);
   const [instantPortalsErr, setInstantPortalsErr] = useState<string | null>(null);
 
-  // Per-batch 1-click citizen delivery state
+  // Per-batch 1-click citizen delivery, watermarked preview & portal OTP request state
   const [deliverResultTextMap, setDeliverResultTextMap] = useState<Record<string, string>>({});
   const [deliverFileMap, setDeliverFileMap] = useState<Record<string, File | null>>({});
   const [deliveringBatchId, setDeliveringBatchId] = useState<string | null>(null);
   const [deliverErrMap, setDeliverErrMap] = useState<Record<string, string>>({});
+  const [previewSummaryMap, setPreviewSummaryMap] = useState<Record<string, string>>({});
+  const [previewFileMap, setPreviewFileMap] = useState<Record<string, File | null>>({});
+  const [deliveringPreviewBatchId, setDeliveringPreviewBatchId] = useState<string | null>(null);
+  const [requestingOtpBatchId, setRequestingOtpBatchId] = useState<string | null>(null);
 
   const [previewModal, setPreviewModal] = useState<{
     batchId: string;
@@ -766,6 +790,8 @@ export function AdminPortal({
           deathPortalUrl?: string;
           autoFulfillWebhookUrl?: string;
           hasAutoFulfillApiKey?: boolean;
+          relayOnline?: boolean;
+          lastRelayPollAt?: string | null;
         };
         if (ipData.rationPortalUrl) setRationPortalUrl(ipData.rationPortalUrl);
         if (ipData.voterPortalUrl) setVoterPortalUrl(ipData.voterPortalUrl);
@@ -774,6 +800,8 @@ export function AdminPortal({
         if (ipData.deathPortalUrl) setDeathPortalUrl(ipData.deathPortalUrl);
         setAutoFulfillWebhookUrl(ipData.autoFulfillWebhookUrl || '');
         setHasAutoFulfillApiKey(Boolean(ipData.hasAutoFulfillApiKey));
+        setRelayOnline(Boolean(ipData.relayOnline));
+        setLastRelayPollAt(ipData.lastRelayPollAt || null);
       }
     } catch {
       setBatchError(
@@ -1005,6 +1033,8 @@ export function AdminPortal({
       }
       const data = (await res.json().catch(() => ({}))) as {
         hasAutoFulfillApiKey?: boolean;
+        relayOnline?: boolean;
+        lastRelayPollAt?: string | null;
         error?: string;
       };
       if (!res.ok) {
@@ -1012,6 +1042,8 @@ export function AdminPortal({
         return;
       }
       setHasAutoFulfillApiKey(Boolean(data.hasAutoFulfillApiKey));
+      setRelayOnline(Boolean(data.relayOnline));
+      setLastRelayPollAt(data.lastRelayPollAt || null);
       setAutoFulfillApiKeyInput('');
       setInstantPortalsMsg(
         lang === 'kn'
@@ -1024,6 +1056,34 @@ export function AdminPortal({
       );
     } finally {
       setSavingInstantPortals(false);
+    }
+  };
+
+  const handleDownloadRelayScript = async () => {
+    if (!adminToken || downloadingRelayScript) return;
+    setInstantPortalsErr(null);
+    setDownloadingRelayScript(true);
+    try {
+      const res = await fetch('/api/admin/instant-relay/script', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (!res.ok) {
+        setInstantPortalsErr('Unable to download Shop-PC Relay script.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dhanya-ahara-relay.mjs';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch {
+      setInstantPortalsErr('Unable to download Shop-PC Relay script.');
+    } finally {
+      setDownloadingRelayScript(false);
     }
   };
 
@@ -1127,6 +1187,157 @@ export function AdminPortal({
       }));
     } finally {
       setDeliveringBatchId(null);
+    }
+  };
+
+  const handleRequestCitizenOtp = async (batch: AdminBatchItem) => {
+    if (!adminToken || requestingOtpBatchId) return;
+    setDeliverErrMap((prev) => {
+      const next = { ...prev };
+      delete next[batch.batchId];
+      return next;
+    });
+    setRequestingOtpBatchId(batch.batchId);
+    try {
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batch.batchId)}/request-otp`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({}),
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        portalOtp?: AdminBatchItem['portalOtp'];
+        error?: string;
+      };
+      if (!res.ok) {
+        setDeliverErrMap((prev) => ({
+          ...prev,
+          [batch.batchId]: data.error || 'Could not request OTP from citizen.',
+        }));
+        return;
+      }
+      setBatches((prev) =>
+        prev.map((b) =>
+          b.batchId === batch.batchId
+            ? { ...b, portalOtp: data.portalOtp || { required: true } }
+            : b
+        )
+      );
+    } catch {
+      setDeliverErrMap((prev) => ({
+        ...prev,
+        [batch.batchId]:
+          lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.',
+      }));
+    } finally {
+      setRequestingOtpBatchId(null);
+    }
+  };
+
+  const handleDeliverPreview = async (batch: AdminBatchItem) => {
+    if (!adminToken || deliveringPreviewBatchId) return;
+    const summaryText = (previewSummaryMap[batch.batchId] || '').trim();
+    const attachedFile = previewFileMap[batch.batchId] || null;
+    if (!summaryText && !attachedFile) {
+      setDeliverErrMap((prev) => ({
+        ...prev,
+        [batch.batchId]:
+          lang === 'kn'
+            ? 'ದಯವಿಟ್ಟು ಪ್ರಿವ್ಯೂ ಚಿತ್ರ/PDF ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಪ್ರಿವ್ಯೂ ವಿವರ ನಮೂದಿಸಿ.'
+            : 'Please attach a preview image/PDF or enter preview summary text.',
+      }));
+      return;
+    }
+
+    setDeliverErrMap((prev) => {
+      const next = { ...prev };
+      delete next[batch.batchId];
+      return next;
+    });
+    setDeliveringPreviewBatchId(batch.batchId);
+
+    try {
+      let encodedFile:
+        | { name: string; type: string; dataBase64: string }
+        | undefined;
+      if (attachedFile) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Read failed'));
+          reader.readAsDataURL(attachedFile);
+        });
+        const commaIdx = dataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          encodedFile = {
+            name: attachedFile.name,
+            type: attachedFile.type || 'application/octet-stream',
+            dataBase64: dataUrl.slice(commaIdx + 1),
+          };
+        }
+      }
+
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batch.batchId)}/deliver-preview`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            ...(summaryText ? { summaryText } : {}),
+            ...(encodedFile ? { file: encodedFile } : {}),
+          }),
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        previewResult?: AdminBatchItem['previewResult'];
+        files?: AdminFileItem[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setDeliverErrMap((prev) => ({
+          ...prev,
+          [batch.batchId]: data.error || 'Failed to upload watermarked preview.',
+        }));
+        return;
+      }
+
+      setBatches((prev) =>
+        prev.map((b) =>
+          b.batchId === batch.batchId
+            ? {
+                ...b,
+                previewResult: data.previewResult || b.previewResult,
+                files: data.files || b.files,
+              }
+            : b
+        )
+      );
+      setPreviewSummaryMap((prev) => ({ ...prev, [batch.batchId]: '' }));
+      setPreviewFileMap((prev) => ({ ...prev, [batch.batchId]: null }));
+    } catch {
+      setDeliverErrMap((prev) => ({
+        ...prev,
+        [batch.batchId]:
+          lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.',
+      }));
+    } finally {
+      setDeliveringPreviewBatchId(null);
     }
   };
 
@@ -3010,6 +3221,63 @@ export function AdminPortal({
                     </div>
                   </div>
 
+                  <div className="rounded-xl border-2 border-blue-200 bg-[#F3F8FF] p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0A1E3D] flex items-center gap-2">
+                          <span>
+                            {lang === 'kn'
+                              ? 'ಭಾರತೀಯ ಶಾಪ್-ಪಿಸಿ Ahara ಆಟೋ-ರಿಲೇ (Karnataka IP Connector)'
+                              : 'Indian Shop-PC Ahara Auto-Relay (Karnataka IP Connector)'}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                              relayOnline
+                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                                : 'bg-amber-100 text-amber-900 border border-amber-300'
+                            }`}
+                          >
+                            {relayOnline
+                              ? lang === 'kn'
+                                ? 'ONLINE (ಸಂಪರ್ಕಿತವಾಗಿದೆ)'
+                                : 'ONLINE'
+                              : lang === 'kn'
+                              ? 'OFFLINE'
+                              : 'OFFLINE'}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-700 mt-1 leading-relaxed">
+                          {lang === 'kn'
+                            ? 'ahara.karnataka.gov.in ವಿದೇಶಿ ಕ್ಲೌಡ್ ಸರ್ವರ್‌ಗಳನ್ನು ಬ್ಲಾಕ್ ಮಾಡುವ ಕಾರಣ, ನಿಮ್ಮ ಅಂಗಡಿಯ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಈ Node ಸ್ಕ್ರಿಪ್ಟ್ (node dhanya-ahara-relay.mjs) ರನ್ ಮಾಡಿದರೆ ಪಾವತಿ ಆದ ತಕ್ಷಣ Ahara ಪುಟ ತಾನಾಗಿಯೇ ತೆರೆಯುತ್ತದೆ & ಸೇವ್ ಮಾಡಿದ PDF ತಕ್ಷಣ ಗ್ರಾಹಕರಿಗೆ ಅಪ್‌ಲೋಡ್ ಆಗುತ್ತದೆ.'
+                            : 'Because ahara.karnataka.gov.in blocks non-Indian cloud servers and needs Captcha/OTP, run this script on your Karnataka shop PC (node dhanya-ahara-relay.mjs). It opens Ahara automatically for paid jobs and auto-uploads saved PDFs matching the RC No or Ref ID.'}
+                        </p>
+                        {lastRelayPollAt && (
+                          <p className="text-[10px] font-mono text-slate-500 mt-1">
+                            Last heartbeat: {new Date(lastRelayPollAt).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={downloadingRelayScript}
+                        onClick={() => void handleDownloadRelayScript()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer shrink-0"
+                      >
+                        {downloadingRelayScript ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {lang === 'kn'
+                            ? 'Shop-PC Relay ಸ್ಕ್ರಿಪ್ಟ್ ಡೌನ್‌ಲೋಡ್'
+                            : 'Download dhanya-ahara-relay.mjs'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
                   <button
                     type="submit"
                     disabled={savingInstantPortals}
@@ -3227,14 +3495,21 @@ export function AdminPortal({
                             <span className="font-mono font-bold text-slate-900 tabular-nums">
                               {batch.phone}
                             </span>
-                            {batch.payment && (
+                            {batch.payment ? (
                               <>
                                 <span className="text-slate-400">·</span>
                                 <span className="font-mono font-bold text-[#002970] bg-sky-100 border border-sky-300 px-2 py-0.5 rounded">
                                   Paytm ₹{batch.payment.amount} · UTR: {batch.payment.transactionId}
                                 </span>
                               </>
-                            )}
+                            ) : batch.instantDetails ? (
+                              <>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-mono font-bold text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+                                  {lang === 'kn' ? 'ಪ್ರಿವ್ಯೂ ಮಾತ್ರ (ಪಾವತಿ ಬಾಕಿ)' : 'Preview Only (Unpaid)'}
+                                </span>
+                              </>
+                            ) : null}
                             <span className="text-slate-400">·</span>
                             <span className="font-mono tabular-nums">
                               {new Date(batch.createdAt).toLocaleString()}
@@ -3490,31 +3765,161 @@ export function AdminPortal({
                             </div>
 
                             {batch.instantDetails && (
-                              <a
-                                href={
-                                  batch.serviceId === 'ration-print'
-                                    ? rationPortalUrl
-                                    : batch.serviceId === 'voter-print'
-                                    ? voterPortalUrl
-                                    : batch.serviceId === 'aadhaar-pan-find'
-                                    ? panFindPortalUrl
-                                    : batch.serviceId === 'birth-cert'
-                                    ? birthPortalUrl
-                                    : deathPortalUrl
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                                <span>
-                                  {lang === 'kn'
-                                    ? 'ಖಾಸಗಿ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ (Owner)'
-                                    : 'Open Private Print Portal'}
-                                </span>
-                              </a>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={requestingOtpBatchId === batch.batchId}
+                                  onClick={() => void handleRequestCitizenOtp(batch)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 border border-amber-400 rounded-lg cursor-pointer"
+                                >
+                                  {requestingOtpBatchId === batch.batchId ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {lang === 'kn'
+                                      ? 'ನಾಗರಿಕರಿಂದ OTP ಕೇಳಿ'
+                                      : 'Request OTP from Citizen'}
+                                  </span>
+                                </button>
+
+                                <a
+                                  href={
+                                    batch.serviceId === 'ration-print'
+                                      ? rationPortalUrl
+                                      : batch.serviceId === 'voter-print'
+                                      ? voterPortalUrl
+                                      : batch.serviceId === 'aadhaar-pan-find'
+                                      ? panFindPortalUrl
+                                      : batch.serviceId === 'birth-cert'
+                                      ? birthPortalUrl
+                                      : deathPortalUrl
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                                  <span>
+                                    {lang === 'kn'
+                                      ? 'ಖಾಸಗಿ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ (Owner)'
+                                      : 'Open Private Print Portal'}
+                                  </span>
+                                </a>
+                              </div>
                             )}
                           </div>
+
+                          {batch.autoFetchMessage && batch.status !== 'completed' && (
+                            <p className="text-[11px] font-medium text-amber-950 bg-amber-100/70 border border-amber-300 rounded-lg px-3 py-1.5">
+                              {batch.autoFetchMessage}
+                            </p>
+                          )}
+
+                          {batch.portalOtp && (
+                            <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-amber-950 flex items-center gap-1.5">
+                                <KeyRound className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                                <span>
+                                  {batch.portalOtp.citizenOtp
+                                    ? lang === 'kn'
+                                      ? 'ನಾಗರಿಕರು ಕಳುಹಿಸಿದ Portal OTP:'
+                                      : 'Citizen Submitted Portal OTP:'
+                                    : lang === 'kn'
+                                    ? 'ನಾಗರಿಕರಿಗೆ OTP ಪ್ರಾಂಪ್ಟ್ ಕಳುಹಿಸಲಾಗಿದೆ (ನಿರೀಕ್ಷಿಸಲಾಗುತ್ತಿದೆ...)'
+                                    : 'OTP Prompt Sent to Citizen (Waiting for Citizen...)'}
+                                </span>
+                              </span>
+                              {batch.portalOtp.citizenOtp && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(
+                                      batch.portalOtp?.citizenOtp || ''
+                                    );
+                                    const ck = `${batch.batchId}:otp`;
+                                    setCopiedKey(ck);
+                                    setTimeout(
+                                      () => setCopiedKey((p) => (p === ck ? null : p)),
+                                      1800
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border-2 border-emerald-500 rounded-md text-xs font-mono font-extrabold text-emerald-950 cursor-pointer"
+                                >
+                                  <span>{batch.portalOtp.citizenOtp}</span>
+                                  {copiedKey === `${batch.batchId}:otp` ? (
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5 text-blue-700" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {batch.instantDetails && !batch.payment && (
+                            <div className="rounded-lg bg-white/80 border border-amber-300 p-2.5 space-y-2">
+                              <p className="text-[11px] font-bold text-amber-950">
+                                {lang === 'kn'
+                                  ? 'ಪಾವತಿಗೂ ಮುನ್ನ ವಾಟರ್‌ಮಾರ್ಕ್ ಪ್ರಿವ್ಯೂ ಕಳುಹಿಸಿ (ಪಾವತಿ ನಂತರವೇ ಸ್ವಚ್ಛ ಡೌನ್‌ಲೋಡ್):'
+                                  : 'Send Watermarked Preview Before Payment (Clean Download Unlocks After Pay):'}
+                              </p>
+                              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={previewSummaryMap[batch.batchId] || ''}
+                                  onChange={(e) =>
+                                    setPreviewSummaryMap((prev) => ({
+                                      ...prev,
+                                      [batch.batchId]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder={
+                                    lang === 'kn'
+                                      ? 'ಪ್ರಿವ್ಯೂ ವಿವರ (ಉದಾ: ಕಾರ್ಡ್ ಸದಸ್ಯರ ಹೆಸರು)'
+                                      : 'Preview summary note (e.g. Cardholder Name)'
+                                  }
+                                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
+                                />
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg text-xs font-bold text-amber-950 cursor-pointer whitespace-nowrap">
+                                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span className="max-w-[140px] truncate">
+                                    {previewFileMap[batch.batchId]?.name ||
+                                      (lang === 'kn' ? 'ಪ್ರಿವ್ಯೂ ಚಿತ್ರ/PDF' : 'Preview Img/PDF')}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="application/pdf,image/*"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0] || null;
+                                      setPreviewFileMap((prev) => ({
+                                        ...prev,
+                                        [batch.batchId]: f,
+                                      }));
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  disabled={deliveringPreviewBatchId === batch.batchId}
+                                  onClick={() => void handleDeliverPreview(batch)}
+                                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap"
+                                >
+                                  {deliveringPreviewBatchId === batch.batchId ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {lang === 'kn' ? 'ವಾಟರ್‌ಮಾರ್ಕ್ ಪ್ರಿವ್ಯೂ ಕಳುಹಿಸಿ' : 'Send Watermarked Preview'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
                           {batch.deliveredResult && (
                             <div className="rounded-lg bg-white border border-emerald-400 px-3 py-2 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
@@ -3545,8 +3950,8 @@ export function AdminPortal({
                                     ? 'ಪತ್ತೆಯಾದ PAN ನಂಬರ್ ನಮೂದಿಸಿ (ಉದಾ: ABCDE1234F)'
                                     : 'Enter found PAN number (e.g. ABCDE1234F)'
                                   : lang === 'kn'
-                                  ? 'ಸಂದೇಶ / ಕಾರ್ಡ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ) ಅಥವಾ Print PDF ಆಯ್ಕೆಮಾಡಿ'
-                                  : 'Optional result note (or attach Print PDF/Image)'
+                                  ? 'ಸಂದೇಶ / ಕಾರ್ಡ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ) ಅಥವಾ Clean Print PDF ಆಯ್ಕೆಮಾಡಿ'
+                                  : 'Optional result note (or attach Clean Print PDF/Image)'
                               }
                               className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
                             />
@@ -3555,7 +3960,7 @@ export function AdminPortal({
                               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                               <span className="max-w-[140px] truncate">
                                 {deliverFileMap[batch.batchId]?.name ||
-                                  (lang === 'kn' ? 'Print PDF / ಚಿತ್ರ' : 'Attach Print PDF/Img')}
+                                  (lang === 'kn' ? 'Clean Print PDF / ಚಿತ್ರ' : 'Clean Print PDF/Img')}
                               </span>
                               <input
                                 type="file"
@@ -3585,8 +3990,8 @@ export function AdminPortal({
                               )}
                               <span>
                                 {lang === 'kn'
-                                  ? 'ನಾಗರಿಕರಿಗೆ ಕಳುಹಿಸಿ (Auto-Deliver)'
-                                  : 'Deliver to Citizen'}
+                                  ? 'ಸ್ವಚ್ಛ ಪ್ರಿಂಟ್ ಕಳುಹಿಸಿ (Deliver)'
+                                  : 'Deliver Clean Print'}
                               </span>
                             </button>
                           </div>

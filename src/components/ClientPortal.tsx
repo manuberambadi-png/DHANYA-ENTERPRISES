@@ -11,6 +11,7 @@ import {
   FileText,
   KeyRound,
   Loader2,
+  Lock,
   LogIn,
   LogOut,
   Mail,
@@ -54,6 +55,7 @@ interface ClientSubmissionFile {
   sizeBytes: number;
   slotIndex: number;
   isDeliveredResult?: boolean;
+  isPreviewOnly?: boolean;
 }
 
 interface ClientSubmissionItem {
@@ -74,6 +76,19 @@ interface ClientSubmissionItem {
     serviceKey: string;
     lookupNumber: string;
     extraInfo?: string;
+  };
+  portalOtp?: {
+    required: boolean;
+    promptMessage?: string;
+    maskedTarget?: string;
+    citizenOtp?: string;
+    requestedAt?: string;
+    submittedAt?: string;
+  };
+  previewResult?: {
+    summaryText?: string;
+    fileId?: string;
+    generatedAt: string;
   };
   deliveredResult?: {
     resultText?: string;
@@ -181,6 +196,8 @@ export function ClientPortal({
   const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionErr, setSubmissionErr] = useState<string | null>(null);
+  const [historyOtpInputMap, setHistoryOtpInputMap] = useState<Record<string, string>>({});
+  const [historyOtpBusyId, setHistoryOtpBusyId] = useState<string | null>(null);
 
   // Google Permanent Cloud Account (Firestore) onboarding / link state
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -1203,7 +1220,7 @@ export function ClientPortal({
   };
 
   const handleClientDownload = async (batchId: string, file: ClientSubmissionFile) => {
-    if (!clientToken) return;
+    if (!clientToken || file.isPreviewOnly) return;
     try {
       const res = await fetch(
         `/api/client/submissions/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
@@ -1231,7 +1248,7 @@ export function ClientPortal({
   };
 
   const handleClientPrint = async (batchId: string, file: ClientSubmissionFile) => {
-    if (!clientToken) return;
+    if (!clientToken || file.isPreviewOnly) return;
     try {
       const res = await fetch(
         `/api/client/submissions/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
@@ -1274,6 +1291,40 @@ export function ClientPortal({
       document.body.appendChild(iframe);
     } catch {
       // ignore print errors
+    }
+  };
+
+  const handleSubmitHistoryOtp = async (batchId: string) => {
+    if (!clientToken || historyOtpBusyId) return;
+    const otpCode = (historyOtpInputMap[batchId] || '').trim();
+    if (!/^[A-Za-z0-9]{3,12}$/.test(otpCode)) {
+      setSubmissionErr(
+        lang === 'kn' ? 'ದಯವಿಟ್ಟು ಸರಿಯಾದ 4–8 ಅಂಕಿಯ OTP ನಮೂದಿಸಿ.' : 'Please enter a valid 4–8 digit OTP.'
+      );
+      return;
+    }
+    setSubmissionErr(null);
+    setHistoryOtpBusyId(batchId);
+    try {
+      const res = await fetch('/api/client/instant-service/submit-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${clientToken}`,
+        },
+        body: JSON.stringify({ batchId, otpCode }),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setSubmissionErr(d.error || 'Could not submit OTP.');
+        return;
+      }
+      setHistoryOtpInputMap((prev) => ({ ...prev, [batchId]: '' }));
+      await fetchSubmissions(clientToken);
+    } catch {
+      setSubmissionErr(lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.');
+    } finally {
+      setHistoryOtpBusyId(null);
     }
   };
 
@@ -2571,6 +2622,57 @@ export function ClientPortal({
                           )}
                         </div>
 
+                        {sub.portalOtp?.required && sub.status !== 'completed' && (
+                          <div className="rounded-lg bg-amber-50 border border-amber-300 px-3.5 py-2.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                                <KeyRound className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                                <span>
+                                  {sub.portalOtp.promptMessage ||
+                                    (lang === 'kn'
+                                      ? 'ಮೊಬೈಲ್‌ಗೆ OTP ಬಂದಿದ್ದರೆ ನಮೂದಿಸಿ ಸಲ್ಲಿಸಿ:'
+                                      : 'Enter Portal OTP if received on mobile:')}
+                                </span>
+                              </span>
+                              {sub.portalOtp.citizenOtp && (
+                                <span className="text-[11px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded">
+                                  {lang === 'kn'
+                                    ? `ಸಲ್ಲಿಸಲಾಗಿದೆ: ${sub.portalOtp.citizenOtp}`
+                                    : `Submitted: ${sub.portalOtp.citizenOtp}`}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={10}
+                                value={historyOtpInputMap[sub.batchId] || ''}
+                                onChange={(e) =>
+                                  setHistoryOtpInputMap((prev) => ({
+                                    ...prev,
+                                    [sub.batchId]: e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 10),
+                                  }))
+                                }
+                                placeholder={lang === 'kn' ? 'OTP ನಮೂದಿಸಿ' : 'Enter 4–8 digit OTP'}
+                                className="flex-1 min-w-[140px] px-3 py-1.5 bg-white border border-amber-400 rounded-md text-xs font-mono font-bold text-slate-900"
+                              />
+                              <button
+                                type="button"
+                                disabled={
+                                  historyOtpBusyId === sub.batchId ||
+                                  (historyOtpInputMap[sub.batchId] || '').trim().length < 3
+                                }
+                                onClick={() => void handleSubmitHistoryOtp(sub.batchId)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-md cursor-pointer"
+                              >
+                                <Send className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                                <span>{lang === 'kn' ? 'OTP ಸಲ್ಲಿಸಿ' : 'Submit OTP'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {sub.deliveredResult?.resultText && (
                           <div className="rounded-lg bg-emerald-50 border border-emerald-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                             <div>
@@ -2591,26 +2693,40 @@ export function ClientPortal({
                               className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
                                 file.isDeliveredResult
                                   ? 'bg-emerald-50 border-emerald-400'
+                                  : file.isPreviewOnly
+                                  ? 'bg-amber-50 border-amber-300'
                                   : 'bg-white border-slate-200'
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <FileText
-                                  className={`w-4 h-4 shrink-0 ${
-                                    file.isDeliveredResult ? 'text-emerald-700' : 'text-blue-900'
-                                  }`}
-                                  aria-hidden="true"
-                                />
+                                {file.isPreviewOnly ? (
+                                  <Lock className="w-4 h-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                ) : (
+                                  <FileText
+                                    className={`w-4 h-4 shrink-0 ${
+                                      file.isDeliveredResult ? 'text-emerald-700' : 'text-blue-900'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 <div className="min-w-0">
                                   <p className="text-xs font-semibold text-slate-900 truncate">
-                                    {file.isDeliveredResult
+                                    {file.isPreviewOnly
+                                      ? lang === 'kn'
+                                        ? `ವಾಟರ್‌ಮಾರ್ಕ್ ಪ್ರಿವ್ಯೂ: ${file.originalName}`
+                                        : `Watermarked Preview: ${file.originalName}`
+                                      : file.isDeliveredResult
                                       ? lang === 'kn'
                                         ? `ಪ್ರಿಂಟ್ ಸಿದ್ಧ: ${file.originalName}`
                                         : `Ready Print: ${file.originalName}`
                                       : `${idx + 1}. ${file.originalName}`}
                                   </p>
                                   <p className="text-[10px] font-mono text-slate-500 tabular-nums">
-                                    {file.sizeBytes > 0
+                                    {file.isPreviewOnly
+                                      ? lang === 'kn'
+                                        ? 'ಪಾವತಿ ನಂತರ ಡೌನ್‌ಲೋಡ್'
+                                        : 'Pay to unlock clean file'
+                                      : file.sizeBytes > 0
                                       ? formatBytes(file.sizeBytes)
                                       : lang === 'kn'
                                       ? 'Cloud ದಾಖಲೆ'
@@ -2618,7 +2734,7 @@ export function ClientPortal({
                                   </p>
                                 </div>
                               </div>
-                              {!file.fileId.startsWith('cloud-') && (
+                              {!file.fileId.startsWith('cloud-') && !file.isPreviewOnly && (
                                 <div className="flex items-center gap-1 shrink-0">
                                   {file.isDeliveredResult && (
                                     <button

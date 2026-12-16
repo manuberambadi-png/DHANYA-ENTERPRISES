@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -106,12 +107,29 @@ interface StoredFileMeta {
   sizeBytes: number;
   slotIndex?: number;
   isDeliveredResult?: boolean;
+  isPreviewOnly?: boolean;
 }
 
 interface InstantServiceDetails {
   serviceKey: InstantServiceKey;
   lookupNumber: string;
   extraInfo?: string;
+}
+
+interface InstantPortalOtpState {
+  required: boolean;
+  promptMessage?: string;
+  maskedTarget?: string;
+  otpSessionId?: string;
+  citizenOtp?: string;
+  requestedAt?: string;
+  submittedAt?: string;
+}
+
+interface PreviewResultInfo {
+  summaryText?: string;
+  fileId?: string;
+  generatedAt: string;
 }
 
 interface DeliveredResultInfo {
@@ -159,8 +177,17 @@ interface StoredInstantPortalsConfig {
   deathPortalUrl: string;
   autoFulfillWebhookUrl: string;
   autoFulfillApiKey: string;
+  relayToken?: string;
+  lastRelayPollAt?: string;
   updatedAt?: string;
 }
+
+type AutoFetchStatus =
+  | 'completed'
+  | 'otp_required'
+  | 'relay_queued'
+  | 'portal_unreachable'
+  | 'operator_required';
 
 interface StoredBatchMeta {
   batchId: string;
@@ -175,6 +202,10 @@ interface StoredBatchMeta {
   notes: string;
   panDetails?: PanApplicationDetails;
   instantDetails?: InstantServiceDetails;
+  portalOtp?: InstantPortalOtpState;
+  autoFetchStatus?: AutoFetchStatus;
+  autoFetchMessage?: string;
+  previewResult?: PreviewResultInfo;
   deliveredResult?: DeliveredResultInfo;
   payment?: PaymentSubmissionInfo;
   status?: BatchStatus;
@@ -1179,11 +1210,22 @@ function isSafeExternalWebhookUrl(raw: unknown): string {
   }
 }
 
+function isRelayOnline(cfg: StoredInstantPortalsConfig): boolean {
+  if (!cfg.lastRelayPollAt) return false;
+  const ts = new Date(cfg.lastRelayPollAt).getTime();
+  return Number.isFinite(ts) && Date.now() - ts < 25_000;
+}
+
 async function readInstantPortalsConfig(): Promise<StoredInstantPortalsConfig> {
   try {
     const raw = await fs.readFile(INSTANT_PORTALS_CONFIG_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoredInstantPortalsConfig>;
-    return {
+    const existingRelayToken =
+      typeof parsed.relayToken === 'string' && parsed.relayToken.trim().length >= 16
+        ? parsed.relayToken.trim()
+        : '';
+    const relayToken = existingRelayToken || crypto.randomBytes(24).toString('base64url');
+    const cfg: StoredInstantPortalsConfig = {
       rationPortalUrl: sanitizePortalUrl(parsed.rationPortalUrl) || DEFAULT_INSTANT_PORTALS.rationPortalUrl,
       voterPortalUrl: sanitizePortalUrl(parsed.voterPortalUrl) || DEFAULT_INSTANT_PORTALS.voterPortalUrl,
       panFindPortalUrl: sanitizePortalUrl(parsed.panFindPortalUrl) || DEFAULT_INSTANT_PORTALS.panFindPortalUrl,
@@ -1194,10 +1236,21 @@ async function readInstantPortalsConfig(): Promise<StoredInstantPortalsConfig> {
         typeof parsed.autoFulfillApiKey === 'string'
           ? parsed.autoFulfillApiKey.trim().slice(0, 240)
           : '',
+      relayToken,
+      ...(typeof parsed.lastRelayPollAt === 'string' ? { lastRelayPollAt: parsed.lastRelayPollAt } : {}),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
     };
+    if (!existingRelayToken) {
+      await writeInstantPortalsConfig(cfg).catch(() => undefined);
+    }
+    return cfg;
   } catch {
-    return { ...DEFAULT_INSTANT_PORTALS };
+    const fresh: StoredInstantPortalsConfig = {
+      ...DEFAULT_INSTANT_PORTALS,
+      relayToken: crypto.randomBytes(24).toString('base64url'),
+    };
+    await writeInstantPortalsConfig(fresh).catch(() => undefined);
+    return fresh;
   }
 }
 
@@ -1214,76 +1267,191 @@ async function writeInstantPortalsConfig(config: StoredInstantPortalsConfig): Pr
 async function tryAutoFulfillInstantBatch(
   cfg: StoredInstantPortalsConfig,
   payload: {
+    action?: 'lookup' | 'verify_otp' | 'fulfill';
     serviceId: InstantServiceKey;
     lookupNumber: string;
     extraInfo?: string;
     applicantName: string;
     phone: string;
     referenceId: string;
+    otpCode?: string;
+    otpSessionId?: string;
   }
 ): Promise<{
+  status?: 'otp_required' | 'preview_ready' | 'completed';
+  autoFetchStatus: AutoFetchStatus;
+  autoFetchMessage?: string;
   completed: boolean;
+  otpRequired?: boolean;
+  otpSessionId?: string;
+  maskedTarget?: string;
+  promptMessage?: string;
+  previewSummary?: string;
   resultText?: string;
   file?: { originalName: string; mimeType: AllowedMime; buffer: Buffer };
-} | null> {
+}> {
+  const relayOnline = isRelayOnline(cfg);
   const webhookUrl = isSafeExternalWebhookUrl(cfg.autoFulfillWebhookUrl);
-  if (!webhookUrl) return null;
 
-  try {
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(cfg.autoFulfillApiKey ? { 'X-Api-Key': cfg.autoFulfillApiKey } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) return null;
+  if (webhookUrl) {
+    try {
+      const response = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(cfg.autoFulfillApiKey ? { 'X-Api-Key': cfg.autoFulfillApiKey } : {}),
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (response.ok) {
+        const data = (await response.json().catch(() => null)) as {
+          status?: unknown;
+          otpRequired?: unknown;
+          otpSessionId?: unknown;
+          maskedTarget?: unknown;
+          message?: unknown;
+          promptMessage?: unknown;
+          previewSummary?: unknown;
+          resultText?: unknown;
+          fileBase64?: unknown;
+          fileName?: unknown;
+          mimeType?: unknown;
+        } | null;
 
-    const data = (await response.json().catch(() => null)) as {
-      status?: unknown;
-      resultText?: unknown;
-      fileBase64?: unknown;
-      fileName?: unknown;
-      mimeType?: unknown;
-    } | null;
-    if (!data || data.status !== 'completed') return null;
+        if (data) {
+          const rawStatus = typeof data.status === 'string' ? data.status.trim() : '';
+          if (rawStatus === 'otp_required' || data.otpRequired === true) {
+            return {
+              status: 'otp_required',
+              autoFetchStatus: 'otp_required',
+              completed: false,
+              otpRequired: true,
+              ...(typeof data.otpSessionId === 'string'
+                ? { otpSessionId: data.otpSessionId.trim().slice(0, 120) }
+                : {}),
+              ...(typeof data.maskedTarget === 'string'
+                ? { maskedTarget: data.maskedTarget.trim().slice(0, 80) }
+                : {}),
+              ...(typeof data.promptMessage === 'string' || typeof data.message === 'string'
+                ? {
+                    promptMessage: String(data.promptMessage || data.message)
+                      .trim()
+                      .slice(0, 240),
+                  }
+                : {}),
+            };
+          }
 
-    const resultText =
-      typeof data.resultText === 'string' ? data.resultText.trim().slice(0, 600) : '';
-    let deliveredFile: { originalName: string; mimeType: AllowedMime; buffer: Buffer } | undefined;
+          const resultText =
+            typeof data.resultText === 'string' ? data.resultText.trim().slice(0, 600) : '';
+          const previewSummary =
+            typeof data.previewSummary === 'string'
+              ? data.previewSummary.trim().slice(0, 600)
+              : resultText;
+          let deliveredFile:
+            | { originalName: string; mimeType: AllowedMime; buffer: Buffer }
+            | undefined;
 
-    if (
-      typeof data.fileBase64 === 'string' &&
-      data.fileBase64.length > 0 &&
-      data.fileBase64.length <= Math.ceil(MAX_FILE_BYTES * 1.4)
-    ) {
-      const buf = Buffer.from(data.fileBase64, 'base64');
-      const declaredMime = typeof data.mimeType === 'string' ? data.mimeType.toLowerCase() : '';
-      const verifiedMime = verifyMagicBytes(buf, declaredMime) || verifyMagicBytes(buf, '');
-      if (buf.length > 0 && buf.length <= MAX_FILE_BYTES && verifiedMime) {
-        const ext = MIME_TO_EXT[verifiedMime];
-        deliveredFile = {
-          originalName: sanitizeDisplayFileName(
-            typeof data.fileName === 'string' ? data.fileName : `${payload.serviceId}-print${ext}`,
-            ext
-          ),
-          mimeType: verifiedMime,
-          buffer: buf,
-        };
+          if (
+            typeof data.fileBase64 === 'string' &&
+            data.fileBase64.length > 0 &&
+            data.fileBase64.length <= Math.ceil(MAX_FILE_BYTES * 1.4)
+          ) {
+            const buf = Buffer.from(data.fileBase64, 'base64');
+            const declaredMime =
+              typeof data.mimeType === 'string' ? data.mimeType.toLowerCase() : '';
+            const verifiedMime =
+              verifyMagicBytes(buf, declaredMime) || verifyMagicBytes(buf, '');
+            if (buf.length > 0 && buf.length <= MAX_FILE_BYTES && verifiedMime) {
+              const ext = MIME_TO_EXT[verifiedMime];
+              deliveredFile = {
+                originalName: sanitizeDisplayFileName(
+                  typeof data.fileName === 'string'
+                    ? data.fileName
+                    : `${payload.serviceId}-print${ext}`,
+                  ext
+                ),
+                mimeType: verifiedMime,
+                buffer: buf,
+              };
+            }
+          }
+
+          if (rawStatus === 'preview_ready') {
+            return {
+              status: 'preview_ready',
+              autoFetchStatus: relayOnline ? 'relay_queued' : 'operator_required',
+              completed: false,
+              ...(previewSummary ? { previewSummary } : {}),
+              ...(deliveredFile ? { file: deliveredFile } : {}),
+            };
+          }
+
+          if (rawStatus === 'completed' && (resultText || deliveredFile)) {
+            return {
+              status: 'completed',
+              autoFetchStatus: 'completed',
+              completed: true,
+              ...(resultText ? { resultText } : {}),
+              ...(previewSummary ? { previewSummary } : {}),
+              ...(deliveredFile ? { file: deliveredFile } : {}),
+            };
+          }
+        }
       }
+    } catch {
+      // fall through to direct portal probe / relay status
     }
-
-    if (!resultText && !deliveredFile) return null;
-    return {
-      completed: true,
-      ...(resultText ? { resultText } : {}),
-      ...(deliveredFile ? { file: deliveredFile } : {}),
-    };
-  } catch {
-    return null;
   }
+
+  // Probe Ahara directly when no external webhook answered for Ration Card Print
+  if (payload.serviceId === 'ration-print') {
+    try {
+      const probeRes = await fetch('https://ahara.karnataka.gov.in/WebForms/Show_RationCard.aspx', {
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; DhanyaEnterprisesPortal/1.0)',
+        },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (probeRes.ok) {
+        const html = await probeRes.text().catch(() => '');
+        if (/captcha|otp|__VIEWSTATE|ddldistrict/i.test(html)) {
+          return {
+            completed: false,
+            autoFetchStatus: relayOnline ? 'relay_queued' : 'operator_required',
+            autoFetchMessage: relayOnline
+              ? 'Ahara portal requires District/Captcha/OTP — queued for Dhanya Shop-PC Relay.'
+              : 'Ahara portal requires District/Captcha/OTP verification on operator portal before PDF unlocks.',
+          };
+        }
+      }
+      return {
+        completed: false,
+        autoFetchStatus: relayOnline ? 'relay_queued' : 'portal_unreachable',
+        autoFetchMessage: relayOnline
+          ? 'Queued for Indian Shop-PC Ahara Relay to download PDF.'
+          : 'Ahara portal returned an error from the cloud server. Assigned to Dhanya Enterprises operator desk.',
+      };
+    } catch {
+      return {
+        completed: false,
+        autoFetchStatus: relayOnline ? 'relay_queued' : 'portal_unreachable',
+        autoFetchMessage: relayOnline
+          ? 'Cloud server is outside India; queued for Indian Shop-PC Ahara Relay.'
+          : 'Karnataka Ahara (ahara.karnataka.gov.in) blocks non-Indian cloud servers and requires Captcha/OTP. Assigned to Dhanya Enterprises operator desk.',
+      };
+    }
+  }
+
+  return {
+    completed: false,
+    autoFetchStatus: relayOnline ? 'relay_queued' : 'operator_required',
+    autoFetchMessage: relayOnline
+      ? 'Queued for Indian Shop-PC Relay.'
+      : 'Assigned to Dhanya Enterprises operator desk for official portal verification & upload.',
+  };
 }
 
 async function readAdminBiometrics(): Promise<StoredAdminBiometricCredential[]> {
@@ -2304,6 +2472,8 @@ async function createApp() {
         deathPortalUrl: cfg.deathPortalUrl,
         autoFulfillWebhookUrl: cfg.autoFulfillWebhookUrl,
         hasAutoFulfillApiKey: Boolean(cfg.autoFulfillApiKey),
+        relayOnline: isRelayOnline(cfg),
+        lastRelayPollAt: cfg.lastRelayPollAt || null,
         updatedAt: cfg.updatedAt || null,
       });
     } catch {
@@ -2315,6 +2485,7 @@ async function createApp() {
     try {
       const current = await readInstantPortalsConfig();
       const clearApiKey = Boolean(req.body?.clearApiKey);
+      const regenerateRelayToken = Boolean(req.body?.regenerateRelayToken);
       const rawWebhook =
         typeof req.body?.autoFulfillWebhookUrl === 'string'
           ? req.body.autoFulfillWebhookUrl.trim()
@@ -2354,6 +2525,10 @@ async function createApp() {
             : current.deathPortalUrl,
         autoFulfillWebhookUrl: rawWebhook ? isSafeExternalWebhookUrl(rawWebhook) : '',
         autoFulfillApiKey: clearApiKey ? '' : incomingKey || current.autoFulfillApiKey,
+        relayToken: regenerateRelayToken
+          ? crypto.randomBytes(24).toString('base64url')
+          : current.relayToken || crypto.randomBytes(24).toString('base64url'),
+        ...(current.lastRelayPollAt ? { lastRelayPollAt: current.lastRelayPollAt } : {}),
         updatedAt: new Date().toISOString(),
       };
       await writeInstantPortalsConfig(nextCfg);
@@ -2366,10 +2541,388 @@ async function createApp() {
         deathPortalUrl: nextCfg.deathPortalUrl,
         autoFulfillWebhookUrl: nextCfg.autoFulfillWebhookUrl,
         hasAutoFulfillApiKey: Boolean(nextCfg.autoFulfillApiKey),
+        relayOnline: isRelayOnline(nextCfg),
+        lastRelayPollAt: nextCfg.lastRelayPollAt || null,
         updatedAt: nextCfg.updatedAt,
       });
     } catch {
       res.status(500).json({ error: 'Unable to save instant portal settings.' });
+    }
+  });
+
+  // Download pre-configured Indian Shop-PC Auto-Relay script (Admin only)
+  app.get('/api/admin/instant-relay/script', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const cfg = await readInstantPortalsConfig();
+      const baseOrigin =
+        resolveWebAuthnRp(req)?.expectedOrigin || 'https://www.dhanyaenterprises.co.in';
+      const relayToken = cfg.relayToken || '';
+      const scriptContent = `#!/usr/bin/env node
+/**
+ * Dhanya Enterprises - Indian Shop-PC Ahara & Print Auto-Relay
+ * Run on your Karnataka shop PC: node dhanya-ahara-relay.mjs
+ * Automatically opens official Ahara/portal pages when paid/preview jobs arrive
+ * and uploads any saved PDF/image matching the RC No / Reference ID back to your portal!
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { exec } from 'node:child_process';
+
+const PORTAL_ORIGIN = ${JSON.stringify(baseOrigin)};
+const RELAY_TOKEN = ${JSON.stringify(relayToken)};
+const WATCH_DIRS = [
+  path.join(process.cwd(), 'ahara-pdfs'),
+  path.join(os.homedir(), 'Downloads'),
+];
+const openedJobs = new Set();
+const uploadedSignatures = new Set();
+
+function openBrowserUrl(url) {
+  const cmd =
+    process.platform === 'win32'
+      ? \`cmd /c start "" "\${url}"\`
+      : process.platform === 'darwin'
+      ? \`open "\${url}"\`
+      : \`xdg-open "\${url}"\`;
+  exec(cmd, () => {});
+}
+
+async function detectMime(buf) {
+  if (buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === '%PDF') return 'application/pdf';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  return null;
+}
+
+async function findMatchingPdf(job) {
+  const tokens = [
+    String(job.lookupNumber || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
+    String(job.referenceId || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
+  ].filter((t) => t.length >= 4);
+
+  for (const dir of WATCH_DIRS) {
+    try {
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const lower = entry.name.toLowerCase();
+        if (!/\\.(pdf|png|jpe?g)$/.test(lower)) continue;
+        const compact = lower.replace(/[^a-z0-9]/g, '');
+        if (!tokens.some((t) => compact.includes(t))) continue;
+        const fullPath = path.join(dir, entry.name);
+        const stat = await fs.stat(fullPath);
+        if (stat.size <= 0 || stat.size > 8 * 1024 * 1024) continue;
+        const sig = \`\${job.batchId}:\${fullPath}:\${stat.mtimeMs}\`;
+        if (uploadedSignatures.has(sig)) continue;
+        const buf = await fs.readFile(fullPath);
+        const mimeType = await detectMime(buf);
+        if (!mimeType) continue;
+        return { fullPath, fileName: entry.name, mimeType, buf, sig };
+      }
+    } catch {
+      // ignore missing watch dir
+    }
+  }
+  return null;
+}
+
+async function pollLoop() {
+  try {
+    await fs.mkdir(WATCH_DIRS[0], { recursive: true }).catch(() => undefined);
+    const res = await fetch(\`\${PORTAL_ORIGIN}/api/relay/instant-jobs\`, {
+      headers: { 'X-Relay-Token': RELAY_TOKEN },
+    });
+    if (!res.ok) {
+      console.error('[Relay] Poll failed:', res.status);
+      return;
+    }
+    const { jobs = [] } = await res.json();
+    for (const job of jobs) {
+      const jobKey = \`\${job.batchId}:\${job.actionNeeded}\`;
+      if (!openedJobs.has(jobKey)) {
+        openedJobs.add(jobKey);
+        console.log(\`\\n[NEW JOB] \${job.referenceId} | \${job.serviceId} | No: \${job.lookupNumber} | Paid: \${job.isPaid ? 'YES' : 'NO'}\`);
+        if (job.citizenOtp) console.log(\`  -> Citizen Submitted OTP: \${job.citizenOtp}\`);
+        console.log(\`  -> Opening portal: \${job.portalUrl}\`);
+        console.log(\`  -> Save PDF as "\${job.lookupNumber}.pdf" or "\${job.referenceId}.pdf" inside Downloads or ./ahara-pdfs/\`);
+        openBrowserUrl(job.portalUrl);
+      }
+
+      const match = await findMatchingPdf(job);
+      if (match) {
+        const status = job.isPaid ? 'completed' : 'preview_ready';
+        const uploadRes = await fetch(\`\${PORTAL_ORIGIN}/api/relay/instant-jobs/\${encodeURIComponent(job.batchId)}\`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Relay-Token': RELAY_TOKEN,
+          },
+          body: JSON.stringify({
+            status,
+            fileName: match.fileName,
+            mimeType: match.mimeType,
+            fileBase64: match.buf.toString('base64'),
+            resultText: job.isPaid ? \`Official Print Ready (\${job.lookupNumber})\` : undefined,
+            previewSummary: !job.isPaid ? \`Watermarked Preview Ready (\${job.lookupNumber})\` : undefined,
+          }),
+        });
+        if (uploadRes.ok) {
+          uploadedSignatures.add(match.sig);
+          console.log(\`[UPLOADED -> \${status.toUpperCase()}] \${job.referenceId} (\${match.fileName})\`);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[Relay Error]', err?.message || err);
+  }
+}
+
+console.log('Dhanya Enterprises Shop-PC Relay started ->', PORTAL_ORIGIN);
+console.log('Watching folders for RC/Ref PDFs:', WATCH_DIRS.join(', '));
+setInterval(pollLoop, 2500);
+pollLoop();
+`;
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="dhanya-ahara-relay.mjs"');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(scriptContent);
+    } catch {
+      res.status(500).json({ error: 'Unable to generate Shop-PC relay script.' });
+    }
+  });
+
+  // Outbound Poll Endpoint for Owner's Shop-PC Indian Relay
+  app.get('/api/relay/instant-jobs', async (req: Request, res: Response) => {
+    try {
+      const cfg = await readInstantPortalsConfig();
+      const provided = String(req.headers['x-relay-token'] || '').trim();
+      const expected = cfg.relayToken || '';
+      if (
+        !provided ||
+        !expected ||
+        provided.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+      ) {
+        res.status(401).json({ error: 'Invalid relay token.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      await writeInstantPortalsConfig({ ...cfg, lastRelayPollAt: nowIso }).catch(() => undefined);
+
+      await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+      const entries = await fs.readdir(UPLOAD_ROOT, { withFileTypes: true });
+      const now = Date.now();
+      const jobs: Array<{
+        batchId: string;
+        referenceId: string;
+        serviceId: string;
+        lookupNumber: string;
+        extraInfo?: string;
+        applicantName: string;
+        phone: string;
+        isPaid: boolean;
+        actionNeeded: 'fulfill' | 'preview';
+        citizenOtp?: string;
+        portalUrl: string;
+      }> = [];
+
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !BATCH_ID_RE.test(entry.name)) continue;
+        const metaPath = resolveInsideUploadRoot(entry.name, 'meta.json');
+        if (!metaPath) continue;
+        try {
+          const raw = await fs.readFile(metaPath, 'utf8');
+          const meta = JSON.parse(raw) as StoredBatchMeta;
+          if (!meta.expiresAt || new Date(meta.expiresAt).getTime() <= now) continue;
+          if (!meta.instantDetails || meta.status === 'completed') continue;
+
+          const isPaid = Boolean(meta.payment?.transactionId);
+          const hasPreviewFile = Boolean(meta.previewResult?.fileId);
+          if (!isPaid && hasPreviewFile && !meta.portalOtp?.citizenOtp) continue;
+
+          const portalUrl =
+            meta.instantDetails.serviceKey === 'ration-print'
+              ? cfg.rationPortalUrl
+              : meta.instantDetails.serviceKey === 'voter-print'
+              ? cfg.voterPortalUrl
+              : meta.instantDetails.serviceKey === 'aadhaar-pan-find'
+              ? cfg.panFindPortalUrl
+              : meta.instantDetails.serviceKey === 'birth-cert'
+              ? cfg.birthPortalUrl
+              : cfg.deathPortalUrl;
+
+          jobs.push({
+            batchId: meta.batchId,
+            referenceId: meta.referenceId,
+            serviceId: meta.instantDetails.serviceKey,
+            lookupNumber: meta.instantDetails.lookupNumber,
+            ...(meta.instantDetails.extraInfo ? { extraInfo: meta.instantDetails.extraInfo } : {}),
+            applicantName: meta.name,
+            phone: meta.phone,
+            isPaid,
+            actionNeeded: isPaid ? 'fulfill' : 'preview',
+            ...(meta.portalOtp?.citizenOtp ? { citizenOtp: meta.portalOtp.citizenOtp } : {}),
+            portalUrl,
+          });
+        } catch {
+          // skip unreadable
+        }
+      }
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ jobs, polledAt: nowIso });
+    } catch {
+      res.status(500).json({ error: 'Unable to load relay jobs.' });
+    }
+  });
+
+  app.post('/api/relay/instant-jobs/:batchId', async (req: Request, res: Response) => {
+    try {
+      const cfg = await readInstantPortalsConfig();
+      const provided = String(req.headers['x-relay-token'] || '').trim();
+      const expected = cfg.relayToken || '';
+      if (
+        !provided ||
+        !expected ||
+        provided.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+      ) {
+        res.status(401).json({ error: 'Invalid relay token.' });
+        return;
+      }
+
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Job not found.' });
+        return;
+      }
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).json({ error: 'Job not found.' });
+        return;
+      }
+
+      const raw = await fs.readFile(metaPath, 'utf8');
+      const meta = JSON.parse(raw) as StoredBatchMeta;
+      const nowIso = new Date().toISOString();
+      const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
+
+      let uploadedFile:
+        | { originalName: string; mimeType: AllowedMime; buffer: Buffer }
+        | undefined;
+      if (
+        typeof req.body?.fileBase64 === 'string' &&
+        req.body.fileBase64.length > 0 &&
+        req.body.fileBase64.length <= Math.ceil(MAX_FILE_BYTES * 1.4)
+      ) {
+        const buf = Buffer.from(req.body.fileBase64, 'base64');
+        const declaredMime =
+          typeof req.body?.mimeType === 'string' ? req.body.mimeType.toLowerCase() : '';
+        const verifiedMime = verifyMagicBytes(buf, declaredMime) || verifyMagicBytes(buf, '');
+        if (buf.length > 0 && buf.length <= MAX_FILE_BYTES && verifiedMime) {
+          const ext = MIME_TO_EXT[verifiedMime];
+          uploadedFile = {
+            originalName: sanitizeDisplayFileName(
+              typeof req.body?.fileName === 'string' ? req.body.fileName : `${meta.serviceId}${ext}`,
+              ext
+            ),
+            mimeType: verifiedMime,
+            buffer: buf,
+          };
+        }
+      }
+
+      if (status === 'otp_required') {
+        meta.portalOtp = {
+          required: true,
+          promptMessage:
+            typeof req.body?.promptMessage === 'string' && req.body.promptMessage.trim()
+              ? req.body.promptMessage.trim().slice(0, 220)
+              : 'Enter the verification OTP received on your mobile & submit.',
+          requestedAt: nowIso,
+        };
+        meta.autoFetchStatus = 'otp_required';
+      } else if (status === 'preview_ready') {
+        let previewFileId: string | undefined;
+        if (uploadedFile) {
+          const fileId = crypto.randomBytes(10).toString('base64url');
+          const ext = MIME_TO_EXT[uploadedFile.mimeType];
+          const storedName = `${fileId}${ext}`;
+          const filePath = resolveInsideUploadRoot(batchId, storedName);
+          if (filePath) {
+            await fs.writeFile(filePath, uploadedFile.buffer);
+            previewFileId = fileId;
+            meta.files = [
+              ...(meta.files || []).filter((f) => !f.isPreviewOnly),
+              {
+                fileId,
+                originalName: uploadedFile.originalName,
+                storedName,
+                mimeType: uploadedFile.mimeType,
+                sizeBytes: uploadedFile.buffer.length,
+                slotIndex: 4,
+                isPreviewOnly: true,
+              },
+            ];
+          }
+        }
+        meta.previewResult = {
+          ...(typeof req.body?.previewSummary === 'string' && req.body.previewSummary.trim()
+            ? { summaryText: req.body.previewSummary.trim().slice(0, 600) }
+            : {}),
+          ...(previewFileId ? { fileId: previewFileId } : {}),
+          generatedAt: nowIso,
+        };
+        meta.autoFetchStatus = 'relay_queued';
+      } else if (status === 'completed') {
+        if (!meta.payment?.transactionId) {
+          res.status(400).json({ error: 'Cannot complete unpaid job cleanly.' });
+          return;
+        }
+        let deliveredFileId: string | undefined;
+        if (uploadedFile) {
+          const fileId = crypto.randomBytes(10).toString('base64url');
+          const ext = MIME_TO_EXT[uploadedFile.mimeType];
+          const storedName = `${fileId}${ext}`;
+          const filePath = resolveInsideUploadRoot(batchId, storedName);
+          if (filePath) {
+            await fs.writeFile(filePath, uploadedFile.buffer);
+            deliveredFileId = fileId;
+            meta.files = [
+              {
+                fileId,
+                originalName: uploadedFile.originalName,
+                storedName,
+                mimeType: uploadedFile.mimeType,
+                sizeBytes: uploadedFile.buffer.length,
+                slotIndex: 0,
+                isDeliveredResult: true,
+              },
+              ...(meta.files || []).filter((f) => !f.isDeliveredResult),
+            ];
+          }
+        }
+        meta.deliveredResult = {
+          ...(typeof req.body?.resultText === 'string' && req.body.resultText.trim()
+            ? { resultText: req.body.resultText.trim().slice(0, 600) }
+            : {}),
+          ...(deliveredFileId ? { fileId: deliveredFileId } : {}),
+          deliveredAt: nowIso,
+        };
+        meta.status = 'completed';
+        meta.autoFetchStatus = 'completed';
+        meta.autoFetchMessage = 'Delivered via Indian Shop-PC Relay.';
+      } else {
+        res.status(400).json({ error: 'Invalid relay job update status.' });
+        return;
+      }
+
+      await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+      res.json({ batchId, status: meta.status, autoFetchStatus: meta.autoFetchStatus });
+    } catch {
+      res.status(500).json({ error: 'Unable to update relay job.' });
     }
   });
 
@@ -3081,6 +3634,10 @@ async function createApp() {
         notes: string;
         panDetails?: PanApplicationDetails;
         instantDetails?: InstantServiceDetails;
+        portalOtp?: InstantPortalOtpState;
+        autoFetchStatus?: AutoFetchStatus;
+        autoFetchMessage?: string;
+        previewResult?: PreviewResultInfo;
         deliveredResult?: DeliveredResultInfo;
         payment?: PaymentSubmissionInfo;
         status: BatchStatus;
@@ -3093,6 +3650,7 @@ async function createApp() {
           sizeBytes: number;
           slotIndex: number;
           isDeliveredResult?: boolean;
+          isPreviewOnly?: boolean;
         }>;
       }> = [];
 
@@ -3120,6 +3678,10 @@ async function createApp() {
             notes: meta.notes,
             ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
             ...(meta.instantDetails ? { instantDetails: meta.instantDetails } : {}),
+            ...(meta.portalOtp ? { portalOtp: meta.portalOtp } : {}),
+            ...(meta.autoFetchStatus ? { autoFetchStatus: meta.autoFetchStatus } : {}),
+            ...(meta.autoFetchMessage ? { autoFetchMessage: meta.autoFetchMessage } : {}),
+            ...(meta.previewResult ? { previewResult: meta.previewResult } : {}),
             ...(meta.deliveredResult ? { deliveredResult: meta.deliveredResult } : {}),
             ...(meta.payment ? { payment: meta.payment } : {}),
             status: meta.status === 'completed' ? 'completed' : 'pending',
@@ -3132,6 +3694,7 @@ async function createApp() {
               sizeBytes: f.sizeBytes,
               slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
               ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+              ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
             })),
           });
         } catch {
@@ -3324,6 +3887,147 @@ async function createApp() {
             sizeBytes: f.sizeBytes,
             slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
             ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+            ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
+          })),
+        });
+      } catch {
+        res.status(404).json({ error: 'Submission not found.' });
+      }
+    }
+  );
+
+  // Owner triggers Portal OTP prompt on Citizen screen (e.g., Ration e-KYC / Voter e-EPIC OTP)
+  app.post(
+    '/api/admin/batches/:batchId/request-otp',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      const promptMessage =
+        typeof req.body?.promptMessage === 'string' && req.body.promptMessage.trim()
+          ? req.body.promptMessage.trim().slice(0, 220)
+          : 'Enter the verification OTP sent to your registered mobile number & submit.';
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        meta.portalOtp = {
+          required: true,
+          promptMessage,
+          requestedAt: new Date().toISOString(),
+        };
+        await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({ batchId, portalOtp: meta.portalOtp });
+      } catch {
+        res.status(404).json({ error: 'Submission not found.' });
+      }
+    }
+  );
+
+  // Owner uploads a Watermarked Preview image/PDF BEFORE citizen pays (locked from raw download)
+  app.post(
+    '/api/admin/batches/:batchId/deliver-preview',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      const batchDir = resolveInsideUploadRoot(batchId);
+      if (!metaPath || !batchDir) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+
+      const summaryText =
+        typeof req.body?.summaryText === 'string' ? req.body.summaryText.trim().slice(0, 600) : '';
+      const rawFile = req.body?.file as UploadFilePayload | undefined;
+      const hasFile =
+        rawFile &&
+        typeof rawFile === 'object' &&
+        typeof rawFile.dataBase64 === 'string' &&
+        rawFile.dataBase64.length > 0;
+
+      if (!summaryText && !hasFile) {
+        res.status(400).json({ error: 'Attach a preview image/PDF or enter preview summary details.' });
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        let previewFileMeta: StoredFileMeta | undefined;
+
+        if (hasFile && rawFile) {
+          const rawB64 = String(rawFile.dataBase64 || '');
+          if (rawB64.length > Math.ceil(MAX_FILE_BYTES * 1.4)) {
+            res.status(400).json({ error: 'Preview file must be 8 MB or smaller.' });
+            return;
+          }
+          const buf = Buffer.from(rawB64, 'base64');
+          const declaredType = typeof rawFile.type === 'string' ? rawFile.type.toLowerCase() : '';
+          const verifiedMime = verifyMagicBytes(buf, declaredType) || verifyMagicBytes(buf, '');
+          if (!buf.length || buf.length > MAX_FILE_BYTES || !verifiedMime) {
+            res.status(400).json({ error: 'Preview file must be PDF, JPG, PNG, or WEBP.' });
+            return;
+          }
+          const fileId = crypto.randomBytes(10).toString('base64url');
+          const ext = MIME_TO_EXT[verifiedMime];
+          const storedName = `${fileId}${ext}`;
+          const filePath = resolveInsideUploadRoot(batchId, storedName);
+          if (!filePath) {
+            res.status(500).json({ error: 'Unable to save preview file.' });
+            return;
+          }
+          await fs.writeFile(filePath, buf);
+          previewFileMeta = {
+            fileId,
+            originalName: sanitizeDisplayFileName(
+              typeof rawFile.name === 'string' ? rawFile.name : `preview${ext}`,
+              ext
+            ),
+            storedName,
+            mimeType: verifiedMime,
+            sizeBytes: buf.length,
+            slotIndex: 4,
+            isPreviewOnly: true,
+          };
+          meta.files = [
+            ...(meta.files || []).filter((f) => !f.isPreviewOnly),
+            previewFileMeta,
+          ];
+        }
+
+        meta.previewResult = {
+          ...(summaryText ? { summaryText } : meta.previewResult?.summaryText ? { summaryText: meta.previewResult.summaryText } : {}),
+          ...(previewFileMeta ? { fileId: previewFileMeta.fileId } : meta.previewResult?.fileId ? { fileId: meta.previewResult.fileId } : {}),
+          generatedAt: new Date().toISOString(),
+        };
+        await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          batchId,
+          previewResult: meta.previewResult,
+          files: meta.files.map((f, idx) => ({
+            fileId: f.fileId,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+            ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
           })),
         });
       } catch {
@@ -4231,6 +4935,10 @@ async function createApp() {
           notes: string;
           panDetails?: PanApplicationDetails;
           instantDetails?: InstantServiceDetails;
+          portalOtp?: InstantPortalOtpState;
+          autoFetchStatus?: AutoFetchStatus;
+          autoFetchMessage?: string;
+          previewResult?: PreviewResultInfo;
           deliveredResult?: DeliveredResultInfo;
           payment?: PaymentSubmissionInfo;
           status: BatchStatus;
@@ -4242,6 +4950,7 @@ async function createApp() {
             sizeBytes: number;
             slotIndex: number;
             isDeliveredResult?: boolean;
+            isPreviewOnly?: boolean;
           }>;
         }> = [];
 
@@ -4268,6 +4977,10 @@ async function createApp() {
               notes: meta.notes,
               ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
               ...(meta.instantDetails ? { instantDetails: meta.instantDetails } : {}),
+              ...(meta.portalOtp ? { portalOtp: meta.portalOtp } : {}),
+              ...(meta.autoFetchStatus ? { autoFetchStatus: meta.autoFetchStatus } : {}),
+              ...(meta.autoFetchMessage ? { autoFetchMessage: meta.autoFetchMessage } : {}),
+              ...(meta.previewResult ? { previewResult: meta.previewResult } : {}),
               ...(meta.deliveredResult ? { deliveredResult: meta.deliveredResult } : {}),
               ...(meta.payment ? { payment: meta.payment } : {}),
               status: meta.status === 'completed' ? 'completed' : 'pending',
@@ -4279,6 +4992,7 @@ async function createApp() {
                 sizeBytes: f.sizeBytes,
                 slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
                 ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+                ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
               })),
             });
           } catch {
@@ -4297,9 +5011,9 @@ async function createApp() {
     }
   );
 
-  // Instant Paid Citizen Print Request (Ration Print, Voter Print, Aadhaar->PAN Find, Birth/Death Cert)
+  // Step 1: Lookup & Generate Watermarked Preview (before payment, optional OTP challenge)
   app.post(
-    '/api/client/instant-service/submit',
+    '/api/client/instant-service/preview',
     requireClient,
     async (req: ClientAuthedRequest, res: Response) => {
       const verifiedClient = req.verifiedClient;
@@ -4320,6 +5034,397 @@ async function createApp() {
         phone?: unknown;
         lookupNumber?: unknown;
         extraInfo?: unknown;
+        existingBatchId?: unknown;
+      };
+
+      const rawSvc = typeof body.serviceId === 'string' ? body.serviceId.trim() : '';
+      if (!(rawSvc in INSTANT_SERVICE_DEFAULT_FEES)) {
+        res.status(400).json({ error: 'Invalid instant print service selected.' });
+        return;
+      }
+      const serviceId = rawSvc as InstantServiceKey;
+
+      const clientsList = await readClientsStore();
+      const clientAccount = clientsList.find(
+        (c) =>
+          c.clientId === verifiedClient.clientId ||
+          c.userIdNormalized === verifiedClient.userIdNormalized
+      );
+
+      const cleanName =
+        typeof body.applicantName === 'string' && body.applicantName.trim()
+          ? body.applicantName.trim().slice(0, 120)
+          : clientAccount?.name || verifiedClient.userId;
+      const rawPhone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : '';
+      const cleanPhone =
+        rawPhone.length === 12 && rawPhone.startsWith('91')
+          ? rawPhone.slice(2)
+          : rawPhone || clientAccount?.phone || '';
+      const lookupNumber =
+        typeof body.lookupNumber === 'string' ? body.lookupNumber.trim().slice(0, 100) : '';
+      const extraInfo =
+        typeof body.extraInfo === 'string' ? body.extraInfo.trim().slice(0, 240) : '';
+
+      if (cleanName.length < 2 || cleanPhone.length !== 10) {
+        res.status(400).json({ error: 'Valid applicant name and 10-digit mobile are required.' });
+        return;
+      }
+      if (serviceId === 'aadhaar-pan-find') {
+        if (lookupNumber.replace(/\D/g, '').length !== 12) {
+          res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+      } else if (lookupNumber.length < 3) {
+        res.status(400).json({ error: 'Please enter the required card or registration number.' });
+        return;
+      }
+
+      const panCfg = await readPanPortalConfig();
+      const configuredFee = panCfg.serviceFees?.[serviceId];
+      const serverFee =
+        typeof configuredFee === 'number' && configuredFee > 0
+          ? Math.round(configuredFee)
+          : INSTANT_SERVICE_DEFAULT_FEES[serviceId];
+
+      let batchId =
+        typeof body.existingBatchId === 'string' && BATCH_ID_RE.test(body.existingBatchId.trim())
+          ? body.existingBatchId.trim()
+          : '';
+      let existingMeta: StoredBatchMeta | null = null;
+      if (batchId) {
+        const existingMetaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+        if (existingMetaPath) {
+          try {
+            const raw = await fs.readFile(existingMetaPath, 'utf8');
+            const parsed = JSON.parse(raw) as StoredBatchMeta;
+            if ((parsed.clientUserId || '').toLowerCase() === verifiedClient.userIdNormalized && !parsed.payment) {
+              existingMeta = parsed;
+            } else {
+              batchId = '';
+            }
+          } catch {
+            batchId = '';
+          }
+        } else {
+          batchId = '';
+        }
+      }
+
+      if (!batchId) {
+        batchId = crypto.randomBytes(18).toString('base64url');
+      }
+      const referenceId = existingMeta?.referenceId || `DE-${crypto.randomInt(1000, 9999)}`;
+      const batchDir = resolveInsideUploadRoot(batchId);
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!batchDir || !metaPath) {
+        res.status(500).json({ error: 'Unable to prepare preview workspace.' });
+        return;
+      }
+
+      try {
+        await fs.mkdir(batchDir, { recursive: true });
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + BATCH_TTL_MS);
+        const normalizedLookup =
+          serviceId === 'aadhaar-pan-find' ? lookupNumber.replace(/\D/g, '') : lookupNumber;
+
+        const batchMeta: StoredBatchMeta = existingMeta || {
+          batchId,
+          referenceId,
+          clientUserId: verifiedClient.userId,
+          name: cleanName,
+          phone: cleanPhone,
+          email: clientAccount?.email || '',
+          serviceId,
+          serviceLabel: INSTANT_SERVICE_LABELS[serviceId],
+          village: '',
+          notes: `${normalizedLookup}${extraInfo ? ` · ${extraInfo}` : ''}`,
+          instantDetails: {
+            serviceKey: serviceId,
+            lookupNumber: normalizedLookup,
+            ...(extraInfo ? { extraInfo } : {}),
+          },
+          status: 'pending',
+          createdAt: now.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          files: [],
+        };
+
+        batchMeta.serviceId = serviceId;
+        batchMeta.serviceLabel = INSTANT_SERVICE_LABELS[serviceId];
+        batchMeta.name = cleanName;
+        batchMeta.phone = cleanPhone;
+        batchMeta.notes = `${normalizedLookup}${extraInfo ? ` · ${extraInfo}` : ''}`;
+        batchMeta.instantDetails = {
+          serviceKey: serviceId,
+          lookupNumber: normalizedLookup,
+          ...(extraInfo ? { extraInfo } : {}),
+        };
+
+        const instantPortals = await readInstantPortalsConfig();
+        const lookupOutcome = await tryAutoFulfillInstantBatch(instantPortals, {
+          action: 'lookup',
+          serviceId,
+          lookupNumber: normalizedLookup,
+          ...(extraInfo ? { extraInfo } : {}),
+          applicantName: cleanName,
+          phone: cleanPhone,
+          referenceId,
+        });
+
+        batchMeta.autoFetchStatus = lookupOutcome.autoFetchStatus;
+        if (lookupOutcome.autoFetchMessage) {
+          batchMeta.autoFetchMessage = lookupOutcome.autoFetchMessage;
+        }
+
+        if (lookupOutcome.otpRequired) {
+          batchMeta.portalOtp = {
+            required: true,
+            promptMessage:
+              lookupOutcome.promptMessage ||
+              'Enter the OTP sent to your registered mobile number & submit.',
+            ...(lookupOutcome.maskedTarget ? { maskedTarget: lookupOutcome.maskedTarget } : {}),
+            ...(lookupOutcome.otpSessionId ? { otpSessionId: lookupOutcome.otpSessionId } : {}),
+            requestedAt: now.toISOString(),
+          };
+        } else if (lookupOutcome.previewSummary || lookupOutcome.file) {
+          let previewFileId: string | undefined;
+          if (lookupOutcome.file) {
+            const fileId = crypto.randomBytes(10).toString('base64url');
+            const ext = MIME_TO_EXT[lookupOutcome.file.mimeType];
+            const storedName = `${fileId}${ext}`;
+            const filePath = resolveInsideUploadRoot(batchId, storedName);
+            if (filePath) {
+              await fs.writeFile(filePath, lookupOutcome.file.buffer);
+              previewFileId = fileId;
+              batchMeta.files = [
+                ...(batchMeta.files || []).filter((f) => !f.isPreviewOnly),
+                {
+                  fileId,
+                  originalName: lookupOutcome.file.originalName,
+                  storedName,
+                  mimeType: lookupOutcome.file.mimeType,
+                  sizeBytes: lookupOutcome.file.buffer.length,
+                  slotIndex: 4,
+                  isPreviewOnly: true,
+                },
+              ];
+            }
+          }
+          batchMeta.previewResult = {
+            ...(lookupOutcome.previewSummary ? { summaryText: lookupOutcome.previewSummary } : {}),
+            ...(previewFileId ? { fileId: previewFileId } : {}),
+            generatedAt: now.toISOString(),
+          };
+        } else if (!batchMeta.previewResult) {
+          batchMeta.previewResult = {
+            summaryText: `Request registered for ${INSTANT_SERVICE_LABELS[serviceId]} (${normalizedLookup})`,
+            generatedAt: now.toISOString(),
+          };
+        }
+
+        await fs.writeFile(metaPath, JSON.stringify(batchMeta, null, 2), 'utf8');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.status(200).json({
+          batchId: batchMeta.batchId,
+          referenceId: batchMeta.referenceId,
+          serviceId: batchMeta.serviceId,
+          serviceLabel: batchMeta.serviceLabel,
+          fee: serverFee,
+          instantDetails: batchMeta.instantDetails,
+          autoFetchStatus: batchMeta.autoFetchStatus,
+          ...(batchMeta.autoFetchMessage ? { autoFetchMessage: batchMeta.autoFetchMessage } : {}),
+          ...(batchMeta.portalOtp ? { portalOtp: batchMeta.portalOtp } : {}),
+          ...(batchMeta.previewResult ? { previewResult: batchMeta.previewResult } : {}),
+          files: (batchMeta.files || []).map((f, idx) => ({
+            fileId: f.fileId,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+            ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
+          })),
+        });
+      } catch {
+        res.status(500).json({ error: 'Unable to fetch watermarked preview right now.' });
+      }
+    }
+  );
+
+  // Step 1b: Citizen Submits Portal OTP (e.g. Ration / Voter e-EPIC OTP) when prompted
+  app.post(
+    '/api/client/instant-service/submit-otp',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const ownerNorm = req.verifiedClient?.userIdNormalized;
+      if (!ownerNorm) {
+        res.status(401).json({ error: 'Please sign in first.' });
+        return;
+      }
+
+      const batchId = typeof req.body?.batchId === 'string' ? req.body.batchId.trim() : '';
+      const otpCode = typeof req.body?.otpCode === 'string' ? req.body.otpCode.trim().slice(0, 16) : '';
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(400).json({ error: 'Invalid request session.' });
+        return;
+      }
+      if (!/^[A-Za-z0-9]{3,12}$/.test(otpCode)) {
+        res.status(400).json({ error: 'Please enter a valid OTP code (4 to 8 digits).' });
+        return;
+      }
+
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      if (!metaPath) {
+        res.status(404).json({ error: 'Request session not found.' });
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+        if ((meta.clientUserId || '').toLowerCase() !== ownerNorm) {
+          res.status(403).json({ error: 'Forbidden.' });
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        meta.portalOtp = {
+          ...(meta.portalOtp || { required: true }),
+          required: true,
+          citizenOtp: otpCode,
+          submittedAt: nowIso,
+        };
+
+        if (meta.instantDetails) {
+          const instantPortals = await readInstantPortalsConfig();
+          const otpOutcome = await tryAutoFulfillInstantBatch(instantPortals, {
+            action: 'verify_otp',
+            serviceId: meta.instantDetails.serviceKey,
+            lookupNumber: meta.instantDetails.lookupNumber,
+            ...(meta.instantDetails.extraInfo ? { extraInfo: meta.instantDetails.extraInfo } : {}),
+            applicantName: meta.name,
+            phone: meta.phone,
+            referenceId: meta.referenceId,
+            otpCode,
+            ...(meta.portalOtp.otpSessionId ? { otpSessionId: meta.portalOtp.otpSessionId } : {}),
+          });
+
+          meta.autoFetchStatus = otpOutcome.autoFetchStatus;
+          if (otpOutcome.autoFetchMessage) {
+            meta.autoFetchMessage = otpOutcome.autoFetchMessage;
+          }
+
+          if (otpOutcome.completed && meta.payment?.transactionId) {
+            let deliveredFileId: string | undefined;
+            if (otpOutcome.file) {
+              const fileId = crypto.randomBytes(10).toString('base64url');
+              const ext = MIME_TO_EXT[otpOutcome.file.mimeType];
+              const storedName = `${fileId}${ext}`;
+              const filePath = resolveInsideUploadRoot(batchId, storedName);
+              if (filePath) {
+                await fs.writeFile(filePath, otpOutcome.file.buffer);
+                deliveredFileId = fileId;
+                meta.files.unshift({
+                  fileId,
+                  originalName: otpOutcome.file.originalName,
+                  storedName,
+                  mimeType: otpOutcome.file.mimeType,
+                  sizeBytes: otpOutcome.file.buffer.length,
+                  slotIndex: 0,
+                  isDeliveredResult: true,
+                });
+              }
+            }
+            meta.deliveredResult = {
+              ...(otpOutcome.resultText ? { resultText: otpOutcome.resultText } : {}),
+              ...(deliveredFileId ? { fileId: deliveredFileId } : {}),
+              deliveredAt: nowIso,
+            };
+            meta.status = 'completed';
+          } else if (otpOutcome.previewSummary || otpOutcome.file) {
+            let previewFileId: string | undefined;
+            if (otpOutcome.file) {
+              const fileId = crypto.randomBytes(10).toString('base64url');
+              const ext = MIME_TO_EXT[otpOutcome.file.mimeType];
+              const storedName = `${fileId}${ext}`;
+              const filePath = resolveInsideUploadRoot(batchId, storedName);
+              if (filePath) {
+                await fs.writeFile(filePath, otpOutcome.file.buffer);
+                previewFileId = fileId;
+                meta.files = [
+                  ...(meta.files || []).filter((f) => !f.isPreviewOnly),
+                  {
+                    fileId,
+                    originalName: otpOutcome.file.originalName,
+                    storedName,
+                    mimeType: otpOutcome.file.mimeType,
+                    sizeBytes: otpOutcome.file.buffer.length,
+                    slotIndex: 4,
+                    isPreviewOnly: true,
+                  },
+                ];
+              }
+            }
+            meta.previewResult = {
+              ...(otpOutcome.previewSummary ? { summaryText: otpOutcome.previewSummary } : {}),
+              ...(previewFileId ? { fileId: previewFileId } : {}),
+              generatedAt: nowIso,
+            };
+          }
+        }
+
+        await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          batchId: meta.batchId,
+          status: meta.status === 'completed' ? 'completed' : 'pending',
+          portalOtp: meta.portalOtp,
+          ...(meta.autoFetchStatus ? { autoFetchStatus: meta.autoFetchStatus } : {}),
+          ...(meta.autoFetchMessage ? { autoFetchMessage: meta.autoFetchMessage } : {}),
+          ...(meta.previewResult ? { previewResult: meta.previewResult } : {}),
+          ...(meta.deliveredResult ? { deliveredResult: meta.deliveredResult } : {}),
+          files: (meta.files || []).map((f, idx) => ({
+            fileId: f.fileId,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+            ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
+          })),
+        });
+      } catch {
+        res.status(500).json({ error: 'Unable to submit OTP right now.' });
+      }
+    }
+  );
+
+  // Step 2: Instant Paid Citizen Print Request (Ration Print, Voter Print, Aadhaar->PAN Find, Birth/Death Cert)
+  app.post(
+    '/api/client/instant-service/submit',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const verifiedClient = req.verifiedClient;
+      if (!verifiedClient) {
+        res.status(401).json({ error: 'Please sign in first.' });
+        return;
+      }
+
+      const clientIp = req.ip || 'unknown';
+      if (!checkUploadRateLimit(clientIp)) {
+        res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+        return;
+      }
+
+      const body = (req.body ?? {}) as {
+        previewBatchId?: unknown;
+        serviceId?: unknown;
+        applicantName?: unknown;
+        phone?: unknown;
+        lookupNumber?: unknown;
+        extraInfo?: unknown;
+        otpCode?: unknown;
         payment?: {
           transactionId?: unknown;
           screenshot?: UploadFilePayload;
@@ -4355,6 +5460,8 @@ async function createApp() {
           : '';
       const extraInfo =
         typeof body.extraInfo === 'string' ? body.extraInfo.trim().slice(0, 240) : '';
+      const inlineOtp =
+        typeof body.otpCode === 'string' ? body.otpCode.trim().slice(0, 16) : '';
 
       if (cleanName.length < 2 || cleanPhone.length !== 10) {
         res.status(400).json({ error: 'Valid applicant name and 10-digit mobile are required.' });
@@ -4419,8 +5526,39 @@ async function createApp() {
           ? Math.round(configuredFee)
           : INSTANT_SERVICE_DEFAULT_FEES[serviceId];
 
-      const batchId = crypto.randomBytes(18).toString('base64url');
-      const referenceId = `DE-${crypto.randomInt(1000, 9999)}`;
+      let batchId =
+        typeof body.previewBatchId === 'string' && BATCH_ID_RE.test(body.previewBatchId.trim())
+          ? body.previewBatchId.trim()
+          : '';
+      let existingPreviewMeta: StoredBatchMeta | null = null;
+      if (batchId) {
+        const prevMetaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+        if (prevMetaPath) {
+          try {
+            const rawPrev = await fs.readFile(prevMetaPath, 'utf8');
+            const parsedPrev = JSON.parse(rawPrev) as StoredBatchMeta;
+            if (
+              (parsedPrev.clientUserId || '').toLowerCase() === verifiedClient.userIdNormalized &&
+              !parsedPrev.payment
+            ) {
+              existingPreviewMeta = parsedPrev;
+            } else {
+              batchId = '';
+            }
+          } catch {
+            batchId = '';
+          }
+        } else {
+          batchId = '';
+        }
+      }
+
+      const isReusingPreview = Boolean(existingPreviewMeta && batchId);
+      if (!batchId) {
+        batchId = crypto.randomBytes(18).toString('base64url');
+      }
+      const referenceId =
+        existingPreviewMeta?.referenceId || `DE-${crypto.randomInt(1000, 9999)}`;
       const batchDir = resolveInsideUploadRoot(batchId);
       if (!batchDir) {
         res.status(500).json({ error: 'Unable to prepare request directory.' });
@@ -4429,7 +5567,9 @@ async function createApp() {
 
       try {
         await fs.mkdir(batchDir, { recursive: true });
-        const storedFiles: StoredFileMeta[] = [];
+        const storedFiles: StoredFileMeta[] = existingPreviewMeta?.files
+          ? [...existingPreviewMeta.files]
+          : [];
 
         if (receiptFile) {
           const fileId = crypto.randomBytes(10).toString('base64url');
@@ -4460,17 +5600,30 @@ async function createApp() {
         };
 
         const batchMeta: StoredBatchMeta = {
+          ...(existingPreviewMeta || {}),
           batchId,
           referenceId,
           clientUserId: verifiedClient.userId,
           name: cleanName,
           phone: cleanPhone,
-          email: clientAccount?.email || '',
+          email: clientAccount?.email || existingPreviewMeta?.email || '',
           serviceId,
           serviceLabel: INSTANT_SERVICE_LABELS[serviceId],
           village: '',
           notes: `${instantDetails.lookupNumber}${extraInfo ? ` · ${extraInfo}` : ''}`,
           instantDetails,
+          ...(inlineOtp
+            ? {
+                portalOtp: {
+                  ...(existingPreviewMeta?.portalOtp || { required: true }),
+                  required: true,
+                  citizenOtp: inlineOtp,
+                  submittedAt: now.toISOString(),
+                },
+              }
+            : existingPreviewMeta?.portalOtp
+            ? { portalOtp: existingPreviewMeta.portalOtp }
+            : {}),
           payment: {
             method: 'paytm_qr',
             amount: serverFee,
@@ -4479,7 +5632,7 @@ async function createApp() {
             paidAt: now.toISOString(),
           },
           status: 'pending',
-          createdAt: now.toISOString(),
+          createdAt: existingPreviewMeta?.createdAt || now.toISOString(),
           expiresAt: expiresAt.toISOString(),
           files: storedFiles,
         };
@@ -4487,15 +5640,35 @@ async function createApp() {
         // Optional server-side private automatic fulfillment API (never exposed to clients)
         const instantPortals = await readInstantPortalsConfig();
         const autoResult = await tryAutoFulfillInstantBatch(instantPortals, {
+          action: 'fulfill',
           serviceId,
           lookupNumber: instantDetails.lookupNumber,
           ...(extraInfo ? { extraInfo } : {}),
           applicantName: cleanName,
           phone: cleanPhone,
           referenceId,
+          ...(batchMeta.portalOtp?.citizenOtp ? { otpCode: batchMeta.portalOtp.citizenOtp } : {}),
+          ...(batchMeta.portalOtp?.otpSessionId
+            ? { otpSessionId: batchMeta.portalOtp.otpSessionId }
+            : {}),
         });
 
-        if (autoResult?.completed) {
+        batchMeta.autoFetchStatus = autoResult.autoFetchStatus;
+        if (autoResult.autoFetchMessage) {
+          batchMeta.autoFetchMessage = autoResult.autoFetchMessage;
+        }
+
+        if (autoResult.otpRequired) {
+          batchMeta.portalOtp = {
+            required: true,
+            promptMessage:
+              autoResult.promptMessage ||
+              'Portal asked for OTP. Enter OTP sent to your mobile & submit.',
+            ...(autoResult.maskedTarget ? { maskedTarget: autoResult.maskedTarget } : {}),
+            ...(autoResult.otpSessionId ? { otpSessionId: autoResult.otpSessionId } : {}),
+            requestedAt: now.toISOString(),
+          };
+        } else if (autoResult.completed) {
           let deliveredFileId: string | undefined;
           if (autoResult.file) {
             const fileId = crypto.randomBytes(10).toString('base64url');
@@ -4536,6 +5709,10 @@ async function createApp() {
           amount: serverFee,
           status: batchMeta.status,
           instantDetails: batchMeta.instantDetails,
+          autoFetchStatus: batchMeta.autoFetchStatus,
+          ...(batchMeta.autoFetchMessage ? { autoFetchMessage: batchMeta.autoFetchMessage } : {}),
+          ...(batchMeta.portalOtp ? { portalOtp: batchMeta.portalOtp } : {}),
+          ...(batchMeta.previewResult ? { previewResult: batchMeta.previewResult } : {}),
           ...(batchMeta.deliveredResult ? { deliveredResult: batchMeta.deliveredResult } : {}),
           payment: batchMeta.payment,
           createdAt: batchMeta.createdAt,
@@ -4547,10 +5724,13 @@ async function createApp() {
             sizeBytes: f.sizeBytes,
             slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
             ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+            ...(f.isPreviewOnly ? { isPreviewOnly: true } : {}),
           })),
         });
       } catch {
-        await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+        if (!isReusingPreview) {
+          await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+        }
         res.status(500).json({ error: 'Unable to submit print request. Please try again.' });
       }
     }
@@ -4587,6 +5767,16 @@ async function createApp() {
           res.status(404).send('File not found');
           return;
         }
+        // Preview-only files may ONLY be viewed inline inside watermark frame, never downloaded clean
+        if (fileMeta.isPreviewOnly && req.query.preview !== '1') {
+          res.status(403).send('Preview is watermarked. Complete payment to download.');
+          return;
+        }
+        // Delivered clean results require completed payment + completed status
+        if (fileMeta.isDeliveredResult && meta.status !== 'completed') {
+          res.status(403).send('Complete payment to unlock download.');
+          return;
+        }
         const filePath = resolveInsideUploadRoot(batchId, fileMeta.storedName);
         if (!filePath) {
           res.status(404).send('Not found');
@@ -4595,14 +5785,13 @@ async function createApp() {
 
         const ext = MIME_TO_EXT[fileMeta.mimeType];
         const safeName = sanitizeAsciiDownloadName(fileMeta.originalName, ext);
+        const disposition =
+          fileMeta.isPreviewOnly || req.query.inline === '1' ? 'inline' : 'attachment';
         res.setHeader('Content-Type', fileMeta.mimeType);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
         res.setHeader('Cache-Control', 'private, no-store');
-        res.setHeader(
-          'Content-Disposition',
-          `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename="${safeName}"`
-        );
+        res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
         res.sendFile(filePath);
       } catch {
         res.status(404).send('File not found');
@@ -4757,10 +5946,91 @@ async function createApp() {
     res.json(payload);
   });
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
+    process.env.DISABLE_HMR = 'true';
+    app.get('/@vite/client', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(`
+const sheetsMap = new Map();
+const linkSheetsMap = new Map();
+const cspNonce = typeof document !== "undefined" ? document.querySelector("meta[property=csp-nonce]")?.nonce : undefined;
+if (typeof document !== "undefined") {
+  document.querySelectorAll("style[data-vite-dev-id]").forEach((el) => {
+    sheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+  document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id]').forEach((el) => {
+    linkSheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+}
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  if (linkSheetsMap.has(id)) return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    style.textContent = content;
+    if (cspNonce) style.setAttribute("nonce", cspNonce);
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => { lastInsertedStyle = undefined; }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement("afterend", style);
+    }
+    lastInsertedStyle = style;
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+export function removeStyle(id) {
+  if (linkSheetsMap.has(id)) {
+    document.querySelectorAll(\`link[rel="stylesheet"][data-vite-dev-id="\${CSS.escape(id)}"]\`).forEach((el) => el.remove());
+    linkSheetsMap.delete(id);
+  }
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== "." && url[0] !== "/") return url;
+  const pathname = url.replace(/[?#].*$/, "");
+  const { search, hash } = new URL(url, "http://vite.dev");
+  return \`\${pathname}?\${queryToInject}\${search ? "&" + search.slice(1) : ""}\${hash || ""}\`;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay {
+  constructor() {}
+  close() {}
+}
+`);
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -4771,7 +6041,7 @@ async function createApp() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Dhanya Enterprises server running on port ${PORT}`);
   });
 }

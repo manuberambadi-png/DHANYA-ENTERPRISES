@@ -16,7 +16,11 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { ReviewsSection } from './components/ReviewsSection';
 import { ServicePostersGallery } from './components/ServicePostersGallery';
 import { ServicesDirectory } from './components/ServicesDirectory';
-import { CategoryId, Language, SERVICES } from './data/servicesData';
+import {
+  CategoryId,
+  Language,
+  SERVICES,
+} from './data/servicesData';
 
 const CHECKLIST_STORAGE_KEY = 'dhanya_csc_checklist_v1';
 const LANG_STORAGE_KEY = 'dhanya_csc_lang_v1';
@@ -158,6 +162,16 @@ export default function App() {
     scrollToSection('checklist');
   };
 
+  const handleOpenClientPortal = (tab: 'login' | 'register' = 'register') => {
+    window.history.pushState({}, '', tab === 'login' ? '/login' : '/client');
+    setViewerBatchId(null);
+    setIsAdminRoute(false);
+    setLegalPage(null);
+    setClientAuthTab(tab);
+    setIsClientRoute(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleRequestService = (serviceId: string) => {
     setFormServiceId(serviceId);
     scrollToSection('contact');
@@ -183,16 +197,6 @@ export default function App() {
     setIsClientRoute(false);
     setLegalPage(null);
     setIsAdminRoute(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleOpenClientPortal = (tab: 'login' | 'register' = 'register') => {
-    window.history.pushState({}, '', tab === 'login' ? '/login' : '/client');
-    setViewerBatchId(null);
-    setIsAdminRoute(false);
-    setLegalPage(null);
-    setClientAuthTab(tab);
-    setIsClientRoute(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

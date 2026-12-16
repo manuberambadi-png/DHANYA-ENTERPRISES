@@ -1,5 +1,6 @@
 import {
   Award,
+  Baby,
   BadgePercent,
   Banknote,
   BookOpenCheck,
@@ -9,6 +10,7 @@ import {
   Car,
   Coins,
   CreditCard,
+  FileBadge2,
   FileCheck2,
   Files,
   FileSpreadsheet,
@@ -21,6 +23,7 @@ import {
   HeartHandshake,
   HeartPulse,
   Home,
+  IdCard,
   Landmark,
   Laptop,
   LayoutGrid,
@@ -29,6 +32,7 @@ import {
   Plane,
   Route,
   Scissors,
+  Search,
   ShieldCheck,
   ShieldPlus,
   ShoppingBag,
@@ -52,6 +56,16 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
   const props = { className, 'aria-hidden': true as const };
 
   switch (serviceId) {
+    case 'ration-print':
+      return <FileBadge2 {...props} />;
+    case 'voter-print':
+      return <IdCard {...props} />;
+    case 'aadhaar-pan-find':
+      return <Search {...props} />;
+    case 'birth-cert':
+      return <Baby {...props} />;
+    case 'death-cert':
+      return <FileText {...props} />;
     case 'msme':
       return <Building2 {...props} />;
     case 'eshram':
