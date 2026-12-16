@@ -54,6 +54,7 @@ const SMS_WALLET_RECHECK_MS = 2 * 60 * 1000; // 2 minutes
 const CLIENTS_DB_FILE = path.resolve(UPLOAD_ROOT, '.clients.json');
 const SMS_GATEWAY_STATE_FILE = path.resolve(UPLOAD_ROOT, '.sms-gateway-state.json');
 const PAN_PORTAL_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.pan-portal-config.json');
+const INSTANT_PORTALS_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.instant-portals.json');
 const ADMIN_BIOMETRIC_FILE = path.resolve(UPLOAD_ROOT, '.admin-biometric.json');
 const REVIEWS_FILE = path.resolve(UPLOAD_ROOT, '.reviews.json');
 
@@ -74,6 +75,29 @@ type OtpPurpose =
   | 'owner_login'
   | 'owner_setup';
 
+type InstantServiceKey =
+  | 'ration-print'
+  | 'voter-print'
+  | 'aadhaar-pan-find'
+  | 'birth-cert'
+  | 'death-cert';
+
+const INSTANT_SERVICE_DEFAULT_FEES: Record<InstantServiceKey, number> = {
+  'ration-print': 30,
+  'voter-print': 30,
+  'aadhaar-pan-find': 50,
+  'birth-cert': 40,
+  'death-cert': 40,
+};
+
+const INSTANT_SERVICE_LABELS: Record<InstantServiceKey, string> = {
+  'ration-print': 'Ration Card Print (ರೇಷನ್ ಕಾರ್ಡ್ ಪ್ರಿಂಟ್)',
+  'voter-print': 'Voter ID Print (ವೋಟರ್ ಐಡಿ ಪ್ರಿಂಟ್)',
+  'aadhaar-pan-find': 'Aadhaar to PAN Find (ಆಧಾರ್‌ನಿಂದ ಪ್ಯಾನ್ ಪತ್ತೆ)',
+  'birth-cert': 'Birth Certificate (ಜನನ ಪ್ರಮಾಣ ಪತ್ರ)',
+  'death-cert': 'Death Certificate (ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ)',
+};
+
 interface StoredFileMeta {
   fileId: string;
   originalName: string;
@@ -81,6 +105,19 @@ interface StoredFileMeta {
   mimeType: AllowedMime;
   sizeBytes: number;
   slotIndex?: number;
+  isDeliveredResult?: boolean;
+}
+
+interface InstantServiceDetails {
+  serviceKey: InstantServiceKey;
+  lookupNumber: string;
+  extraInfo?: string;
+}
+
+interface DeliveredResultInfo {
+  resultText?: string;
+  fileId?: string;
+  deliveredAt: string;
 }
 
 interface PanApplicationDetails {
@@ -114,6 +151,17 @@ interface StoredPanPortalConfig {
   updatedAt?: string;
 }
 
+interface StoredInstantPortalsConfig {
+  rationPortalUrl: string;
+  voterPortalUrl: string;
+  panFindPortalUrl: string;
+  birthPortalUrl: string;
+  deathPortalUrl: string;
+  autoFulfillWebhookUrl: string;
+  autoFulfillApiKey: string;
+  updatedAt?: string;
+}
+
 interface StoredBatchMeta {
   batchId: string;
   referenceId: string;
@@ -126,6 +174,8 @@ interface StoredBatchMeta {
   village: string;
   notes: string;
   panDetails?: PanApplicationDetails;
+  instantDetails?: InstantServiceDetails;
+  deliveredResult?: DeliveredResultInfo;
   payment?: PaymentSubmissionInfo;
   status?: BatchStatus;
   createdAt: string;
@@ -1093,6 +1143,149 @@ async function writePanPortalConfig(config: StoredPanPortalConfig): Promise<void
   await fs.rename(tempPath, PAN_PORTAL_CONFIG_FILE);
 }
 
+const DEFAULT_INSTANT_PORTALS: StoredInstantPortalsConfig = {
+  rationPortalUrl: 'https://ahara.karnataka.gov.in/Home/EServices',
+  voterPortalUrl: 'https://voters.eci.gov.in/',
+  panFindPortalUrl: 'https://eportal.incometax.gov.in/iec/foservices/#/pre-login/verifyYourPAN',
+  birthPortalUrl: 'https://ejanma.karnataka.gov.in/',
+  deathPortalUrl: 'https://ejanma.karnataka.gov.in/',
+  autoFulfillWebhookUrl: '',
+  autoFulfillApiKey: '',
+};
+
+function isSafeExternalWebhookUrl(raw: unknown): string {
+  const cleaned = sanitizePortalUrl(raw);
+  if (!cleaned) return '';
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return '';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+async function readInstantPortalsConfig(): Promise<StoredInstantPortalsConfig> {
+  try {
+    const raw = await fs.readFile(INSTANT_PORTALS_CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredInstantPortalsConfig>;
+    return {
+      rationPortalUrl: sanitizePortalUrl(parsed.rationPortalUrl) || DEFAULT_INSTANT_PORTALS.rationPortalUrl,
+      voterPortalUrl: sanitizePortalUrl(parsed.voterPortalUrl) || DEFAULT_INSTANT_PORTALS.voterPortalUrl,
+      panFindPortalUrl: sanitizePortalUrl(parsed.panFindPortalUrl) || DEFAULT_INSTANT_PORTALS.panFindPortalUrl,
+      birthPortalUrl: sanitizePortalUrl(parsed.birthPortalUrl) || DEFAULT_INSTANT_PORTALS.birthPortalUrl,
+      deathPortalUrl: sanitizePortalUrl(parsed.deathPortalUrl) || DEFAULT_INSTANT_PORTALS.deathPortalUrl,
+      autoFulfillWebhookUrl: isSafeExternalWebhookUrl(parsed.autoFulfillWebhookUrl),
+      autoFulfillApiKey:
+        typeof parsed.autoFulfillApiKey === 'string'
+          ? parsed.autoFulfillApiKey.trim().slice(0, 240)
+          : '',
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+    };
+  } catch {
+    return { ...DEFAULT_INSTANT_PORTALS };
+  }
+}
+
+async function writeInstantPortalsConfig(config: StoredInstantPortalsConfig): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tempPath = `${INSTANT_PORTALS_CONFIG_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  await fs.writeFile(tempPath, JSON.stringify(config, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  await fs.rename(tempPath, INSTANT_PORTALS_CONFIG_FILE);
+}
+
+async function tryAutoFulfillInstantBatch(
+  cfg: StoredInstantPortalsConfig,
+  payload: {
+    serviceId: InstantServiceKey;
+    lookupNumber: string;
+    extraInfo?: string;
+    applicantName: string;
+    phone: string;
+    referenceId: string;
+  }
+): Promise<{
+  completed: boolean;
+  resultText?: string;
+  file?: { originalName: string; mimeType: AllowedMime; buffer: Buffer };
+} | null> {
+  const webhookUrl = isSafeExternalWebhookUrl(cfg.autoFulfillWebhookUrl);
+  if (!webhookUrl) return null;
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(cfg.autoFulfillApiKey ? { 'X-Api-Key': cfg.autoFulfillApiKey } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json().catch(() => null)) as {
+      status?: unknown;
+      resultText?: unknown;
+      fileBase64?: unknown;
+      fileName?: unknown;
+      mimeType?: unknown;
+    } | null;
+    if (!data || data.status !== 'completed') return null;
+
+    const resultText =
+      typeof data.resultText === 'string' ? data.resultText.trim().slice(0, 600) : '';
+    let deliveredFile: { originalName: string; mimeType: AllowedMime; buffer: Buffer } | undefined;
+
+    if (
+      typeof data.fileBase64 === 'string' &&
+      data.fileBase64.length > 0 &&
+      data.fileBase64.length <= Math.ceil(MAX_FILE_BYTES * 1.4)
+    ) {
+      const buf = Buffer.from(data.fileBase64, 'base64');
+      const declaredMime = typeof data.mimeType === 'string' ? data.mimeType.toLowerCase() : '';
+      const verifiedMime = verifyMagicBytes(buf, declaredMime) || verifyMagicBytes(buf, '');
+      if (buf.length > 0 && buf.length <= MAX_FILE_BYTES && verifiedMime) {
+        const ext = MIME_TO_EXT[verifiedMime];
+        deliveredFile = {
+          originalName: sanitizeDisplayFileName(
+            typeof data.fileName === 'string' ? data.fileName : `${payload.serviceId}-print${ext}`,
+            ext
+          ),
+          mimeType: verifiedMime,
+          buffer: buf,
+        };
+      }
+    }
+
+    if (!resultText && !deliveredFile) return null;
+    return {
+      completed: true,
+      ...(resultText ? { resultText } : {}),
+      ...(deliveredFile ? { file: deliveredFile } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function readAdminBiometrics(): Promise<StoredAdminBiometricCredential[]> {
   try {
     const raw = await fs.readFile(ADMIN_BIOMETRIC_FILE, 'utf8');
@@ -1692,6 +1885,11 @@ async function createApp() {
           return;
         }
         const panCfg = await readPanPortalConfig();
+        const instantDefaultFee =
+          serviceId in INSTANT_SERVICE_DEFAULT_FEES
+            ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
+            : undefined;
+        const customFee = panCfg.serviceFees?.[serviceId];
         const serverFee =
           serviceId === 'pan-correction'
             ? panCfg.correctionPanFee
@@ -1701,6 +1899,10 @@ async function createApp() {
             ? panCfg.photoDigitalFee
             : serviceId === 'photo-studio-print'
             ? panCfg.photoPrintFee
+            : typeof customFee === 'number' && customFee > 0
+            ? customFee
+            : instantDefaultFee !== undefined
+            ? instantDefaultFee
             : typeof body.payment.amount === 'number' &&
               Number.isFinite(body.payment.amount) &&
               body.payment.amount > 0
@@ -2086,6 +2288,88 @@ async function createApp() {
       res.json({ removed: true });
     } catch {
       res.status(500).json({ error: 'Unable to remove Paytm QR image.' });
+    }
+  });
+
+  // Admin-only Private Print Portals & Automatic Print Webhook Config (NEVER exposed to citizens)
+  app.get('/api/admin/instant-portals', requireAdmin, async (_req: Request, res: Response) => {
+    try {
+      const cfg = await readInstantPortalsConfig();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        rationPortalUrl: cfg.rationPortalUrl,
+        voterPortalUrl: cfg.voterPortalUrl,
+        panFindPortalUrl: cfg.panFindPortalUrl,
+        birthPortalUrl: cfg.birthPortalUrl,
+        deathPortalUrl: cfg.deathPortalUrl,
+        autoFulfillWebhookUrl: cfg.autoFulfillWebhookUrl,
+        hasAutoFulfillApiKey: Boolean(cfg.autoFulfillApiKey),
+        updatedAt: cfg.updatedAt || null,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load instant portal settings.' });
+    }
+  });
+
+  app.post('/api/admin/instant-portals', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const current = await readInstantPortalsConfig();
+      const clearApiKey = Boolean(req.body?.clearApiKey);
+      const rawWebhook =
+        typeof req.body?.autoFulfillWebhookUrl === 'string'
+          ? req.body.autoFulfillWebhookUrl.trim()
+          : current.autoFulfillWebhookUrl;
+      if (rawWebhook && !isSafeExternalWebhookUrl(rawWebhook)) {
+        res.status(400).json({
+          error: 'Webhook URL must be a valid public https:// or http:// endpoint.',
+        });
+        return;
+      }
+
+      const incomingKey =
+        typeof req.body?.autoFulfillApiKey === 'string'
+          ? req.body.autoFulfillApiKey.trim().slice(0, 240)
+          : '';
+
+      const nextCfg: StoredInstantPortalsConfig = {
+        rationPortalUrl:
+          req.body?.rationPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.rationPortalUrl) || DEFAULT_INSTANT_PORTALS.rationPortalUrl
+            : current.rationPortalUrl,
+        voterPortalUrl:
+          req.body?.voterPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.voterPortalUrl) || DEFAULT_INSTANT_PORTALS.voterPortalUrl
+            : current.voterPortalUrl,
+        panFindPortalUrl:
+          req.body?.panFindPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.panFindPortalUrl) || DEFAULT_INSTANT_PORTALS.panFindPortalUrl
+            : current.panFindPortalUrl,
+        birthPortalUrl:
+          req.body?.birthPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.birthPortalUrl) || DEFAULT_INSTANT_PORTALS.birthPortalUrl
+            : current.birthPortalUrl,
+        deathPortalUrl:
+          req.body?.deathPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.deathPortalUrl) || DEFAULT_INSTANT_PORTALS.deathPortalUrl
+            : current.deathPortalUrl,
+        autoFulfillWebhookUrl: rawWebhook ? isSafeExternalWebhookUrl(rawWebhook) : '',
+        autoFulfillApiKey: clearApiKey ? '' : incomingKey || current.autoFulfillApiKey,
+        updatedAt: new Date().toISOString(),
+      };
+      await writeInstantPortalsConfig(nextCfg);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        rationPortalUrl: nextCfg.rationPortalUrl,
+        voterPortalUrl: nextCfg.voterPortalUrl,
+        panFindPortalUrl: nextCfg.panFindPortalUrl,
+        birthPortalUrl: nextCfg.birthPortalUrl,
+        deathPortalUrl: nextCfg.deathPortalUrl,
+        autoFulfillWebhookUrl: nextCfg.autoFulfillWebhookUrl,
+        hasAutoFulfillApiKey: Boolean(nextCfg.autoFulfillApiKey),
+        updatedAt: nextCfg.updatedAt,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to save instant portal settings.' });
     }
   });
 
@@ -2796,6 +3080,8 @@ async function createApp() {
         village: string;
         notes: string;
         panDetails?: PanApplicationDetails;
+        instantDetails?: InstantServiceDetails;
+        deliveredResult?: DeliveredResultInfo;
         payment?: PaymentSubmissionInfo;
         status: BatchStatus;
         createdAt: string;
@@ -2806,6 +3092,7 @@ async function createApp() {
           mimeType: AllowedMime;
           sizeBytes: number;
           slotIndex: number;
+          isDeliveredResult?: boolean;
         }>;
       }> = [];
 
@@ -2832,6 +3119,8 @@ async function createApp() {
             village: meta.village,
             notes: meta.notes,
             ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
+            ...(meta.instantDetails ? { instantDetails: meta.instantDetails } : {}),
+            ...(meta.deliveredResult ? { deliveredResult: meta.deliveredResult } : {}),
             ...(meta.payment ? { payment: meta.payment } : {}),
             status: meta.status === 'completed' ? 'completed' : 'pending',
             createdAt: meta.createdAt,
@@ -2842,6 +3131,7 @@ async function createApp() {
               mimeType: f.mimeType,
               sizeBytes: f.sizeBytes,
               slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+              ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
             })),
           });
         } catch {
@@ -2907,6 +3197,135 @@ async function createApp() {
         meta.status = nextStatus;
         await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
         res.json({ batchId, status: nextStatus });
+      } catch {
+        res.status(404).json({ error: 'Submission not found.' });
+      }
+    }
+  );
+
+  // Owner 1-Click Deliver Print PDF / Found PAN Result to Citizen Portal
+  app.post(
+    '/api/admin/batches/:batchId/deliver',
+    requireAdmin,
+    async (req: Request, res: Response) => {
+      const batchId = String(req.params.batchId || '');
+      if (!BATCH_ID_RE.test(batchId)) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+
+      const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+      const batchDir = resolveInsideUploadRoot(batchId);
+      if (!metaPath || !batchDir) {
+        res.status(404).json({ error: 'Submission not found.' });
+        return;
+      }
+
+      const resultText =
+        typeof req.body?.resultText === 'string'
+          ? req.body.resultText.trim().slice(0, 600)
+          : '';
+      const rawFile = req.body?.file as UploadFilePayload | undefined;
+      const hasFile =
+        rawFile &&
+        typeof rawFile === 'object' &&
+        typeof rawFile.dataBase64 === 'string' &&
+        rawFile.dataBase64.length > 0;
+
+      if (!resultText && !hasFile) {
+        res.status(400).json({
+          error: 'Please attach a Print PDF/Image or enter a result (e.g. found PAN number).',
+        });
+        return;
+      }
+
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        const meta = JSON.parse(raw) as StoredBatchMeta;
+
+        let deliveredFileMeta: StoredFileMeta | undefined;
+        if (hasFile && rawFile) {
+          const rawB64 = String(rawFile.dataBase64 || '');
+          if (rawB64.length > Math.ceil(MAX_FILE_BYTES * 1.4)) {
+            res.status(400).json({ error: 'Ready print file must be 8 MB or smaller.' });
+            return;
+          }
+          const buf = Buffer.from(rawB64, 'base64');
+          if (buf.length === 0 || buf.length > MAX_FILE_BYTES) {
+            res.status(400).json({ error: 'Ready print file must be non-empty and under 8 MB.' });
+            return;
+          }
+          const declaredType =
+            typeof rawFile.type === 'string' ? rawFile.type.toLowerCase() : '';
+          const verifiedMime = verifyMagicBytes(buf, declaredType) || verifyMagicBytes(buf, '');
+          if (!verifiedMime) {
+            res.status(400).json({
+              error: 'Ready print file must be a genuine PDF, JPG, PNG, or WEBP file.',
+            });
+            return;
+          }
+
+          const fileId = crypto.randomBytes(10).toString('base64url');
+          const ext = MIME_TO_EXT[verifiedMime];
+          const storedName = `${fileId}${ext}`;
+          const filePath = resolveInsideUploadRoot(batchId, storedName);
+          if (!filePath) {
+            res.status(500).json({ error: 'Unable to store delivered print file.' });
+            return;
+          }
+          await fs.writeFile(filePath, buf);
+          const origName = sanitizeDisplayFileName(
+            typeof rawFile.name === 'string' ? rawFile.name : `print-ready${ext}`,
+            ext
+          );
+          deliveredFileMeta = {
+            fileId,
+            originalName: origName,
+            storedName,
+            mimeType: verifiedMime,
+            sizeBytes: buf.length,
+            slotIndex: 0,
+            isDeliveredResult: true,
+          };
+          meta.files = [
+            deliveredFileMeta,
+            ...(meta.files || []).filter((f) => !f.isDeliveredResult),
+          ];
+        }
+
+        const deliveredAt = new Date().toISOString();
+        const nextDeliveredResult: DeliveredResultInfo = {
+          ...(resultText
+            ? { resultText }
+            : meta.deliveredResult?.resultText
+            ? { resultText: meta.deliveredResult.resultText }
+            : {}),
+          ...(deliveredFileMeta
+            ? { fileId: deliveredFileMeta.fileId }
+            : meta.deliveredResult?.fileId
+            ? { fileId: meta.deliveredResult.fileId }
+            : {}),
+          deliveredAt,
+        };
+
+        meta.deliveredResult = nextDeliveredResult;
+        meta.status = 'completed';
+        await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
+
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          batchId,
+          status: meta.status,
+          deliveredResult: meta.deliveredResult,
+          files: meta.files.map((f, idx) => ({
+            fileId: f.fileId,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+          })),
+        });
       } catch {
         res.status(404).json({ error: 'Submission not found.' });
       }
@@ -3811,6 +4230,8 @@ async function createApp() {
           village: string;
           notes: string;
           panDetails?: PanApplicationDetails;
+          instantDetails?: InstantServiceDetails;
+          deliveredResult?: DeliveredResultInfo;
           payment?: PaymentSubmissionInfo;
           status: BatchStatus;
           createdAt: string;
@@ -3820,6 +4241,7 @@ async function createApp() {
             mimeType: AllowedMime;
             sizeBytes: number;
             slotIndex: number;
+            isDeliveredResult?: boolean;
           }>;
         }> = [];
 
@@ -3845,6 +4267,8 @@ async function createApp() {
               village: meta.village,
               notes: meta.notes,
               ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
+              ...(meta.instantDetails ? { instantDetails: meta.instantDetails } : {}),
+              ...(meta.deliveredResult ? { deliveredResult: meta.deliveredResult } : {}),
               ...(meta.payment ? { payment: meta.payment } : {}),
               status: meta.status === 'completed' ? 'completed' : 'pending',
               createdAt: meta.createdAt,
@@ -3854,6 +4278,7 @@ async function createApp() {
                 mimeType: f.mimeType,
                 sizeBytes: f.sizeBytes,
                 slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+                ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
               })),
             });
           } catch {
@@ -3868,6 +4293,265 @@ async function createApp() {
         res.json({ submissions });
       } catch {
         res.status(500).json({ error: 'Unable to load your submissions.' });
+      }
+    }
+  );
+
+  // Instant Paid Citizen Print Request (Ration Print, Voter Print, Aadhaar->PAN Find, Birth/Death Cert)
+  app.post(
+    '/api/client/instant-service/submit',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const verifiedClient = req.verifiedClient;
+      if (!verifiedClient) {
+        res.status(401).json({ error: 'Please sign in first.' });
+        return;
+      }
+
+      const clientIp = req.ip || 'unknown';
+      if (!checkUploadRateLimit(clientIp)) {
+        res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+        return;
+      }
+
+      const body = (req.body ?? {}) as {
+        serviceId?: unknown;
+        applicantName?: unknown;
+        phone?: unknown;
+        lookupNumber?: unknown;
+        extraInfo?: unknown;
+        payment?: {
+          transactionId?: unknown;
+          screenshot?: UploadFilePayload;
+        };
+      };
+
+      const rawSvc = typeof body.serviceId === 'string' ? body.serviceId.trim() : '';
+      if (!(rawSvc in INSTANT_SERVICE_DEFAULT_FEES)) {
+        res.status(400).json({ error: 'Invalid instant print service selected.' });
+        return;
+      }
+      const serviceId = rawSvc as InstantServiceKey;
+
+      const clientsList = await readClientsStore();
+      const clientAccount = clientsList.find(
+        (c) =>
+          c.clientId === verifiedClient.clientId ||
+          c.userIdNormalized === verifiedClient.userIdNormalized
+      );
+
+      const cleanName =
+        typeof body.applicantName === 'string' && body.applicantName.trim()
+          ? body.applicantName.trim().slice(0, 120)
+          : clientAccount?.name || verifiedClient.userId;
+      const rawPhone = typeof body.phone === 'string' ? body.phone.replace(/\D/g, '') : '';
+      const cleanPhone =
+        rawPhone.length === 12 && rawPhone.startsWith('91')
+          ? rawPhone.slice(2)
+          : rawPhone || clientAccount?.phone || '';
+      const lookupNumber =
+        typeof body.lookupNumber === 'string'
+          ? body.lookupNumber.trim().slice(0, 100)
+          : '';
+      const extraInfo =
+        typeof body.extraInfo === 'string' ? body.extraInfo.trim().slice(0, 240) : '';
+
+      if (cleanName.length < 2 || cleanPhone.length !== 10) {
+        res.status(400).json({ error: 'Valid applicant name and 10-digit mobile are required.' });
+        return;
+      }
+
+      if (serviceId === 'aadhaar-pan-find') {
+        const digitsOnly = lookupNumber.replace(/\D/g, '');
+        if (digitsOnly.length !== 12) {
+          res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+      } else if (lookupNumber.length < 3) {
+        res.status(400).json({
+          error: 'Please enter the required card / registration number or name.',
+        });
+        return;
+      }
+
+      const txnId =
+        typeof body.payment?.transactionId === 'string'
+          ? body.payment.transactionId.trim().slice(0, 64)
+          : '';
+      if (txnId.length < 6) {
+        res.status(400).json({
+          error: 'Please enter a valid Paytm / UPI Transaction ID (UTR number).',
+        });
+        return;
+      }
+
+      let receiptFile:
+        | { originalName: string; mimeType: AllowedMime; buffer: Buffer }
+        | undefined;
+      const ss = body.payment?.screenshot;
+      if (ss && typeof ss === 'object' && typeof ss.dataBase64 === 'string' && ss.dataBase64) {
+        if (ss.dataBase64.length > Math.ceil(MAX_FILE_BYTES * 1.4)) {
+          res.status(400).json({ error: 'Payment receipt image must be 8 MB or smaller.' });
+          return;
+        }
+        const buf = Buffer.from(ss.dataBase64, 'base64');
+        const declaredType = typeof ss.type === 'string' ? ss.type.toLowerCase() : '';
+        const verifiedMime = verifyMagicBytes(buf, declaredType) || verifyMagicBytes(buf, '');
+        if (!buf.length || buf.length > MAX_FILE_BYTES || !verifiedMime) {
+          res.status(400).json({ error: 'Payment receipt must be PDF, JPG, PNG, or WEBP.' });
+          return;
+        }
+        const ext = MIME_TO_EXT[verifiedMime];
+        receiptFile = {
+          originalName: sanitizeDisplayFileName(
+            typeof ss.name === 'string' ? ss.name : `payment-receipt${ext}`,
+            ext
+          ),
+          mimeType: verifiedMime,
+          buffer: buf,
+        };
+      }
+
+      const panCfg = await readPanPortalConfig();
+      const configuredFee = panCfg.serviceFees?.[serviceId];
+      const serverFee =
+        typeof configuredFee === 'number' && configuredFee > 0
+          ? Math.round(configuredFee)
+          : INSTANT_SERVICE_DEFAULT_FEES[serviceId];
+
+      const batchId = crypto.randomBytes(18).toString('base64url');
+      const referenceId = `DE-${crypto.randomInt(1000, 9999)}`;
+      const batchDir = resolveInsideUploadRoot(batchId);
+      if (!batchDir) {
+        res.status(500).json({ error: 'Unable to prepare request directory.' });
+        return;
+      }
+
+      try {
+        await fs.mkdir(batchDir, { recursive: true });
+        const storedFiles: StoredFileMeta[] = [];
+
+        if (receiptFile) {
+          const fileId = crypto.randomBytes(10).toString('base64url');
+          const ext = MIME_TO_EXT[receiptFile.mimeType];
+          const storedName = `${fileId}${ext}`;
+          const filePath = resolveInsideUploadRoot(batchId, storedName);
+          if (!filePath) throw new Error('Invalid file path');
+          await fs.writeFile(filePath, receiptFile.buffer);
+          storedFiles.push({
+            fileId,
+            originalName: receiptFile.originalName,
+            storedName,
+            mimeType: receiptFile.mimeType,
+            sizeBytes: receiptFile.buffer.length,
+            slotIndex: 5,
+          });
+        }
+
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + BATCH_TTL_MS);
+        const instantDetails: InstantServiceDetails = {
+          serviceKey: serviceId,
+          lookupNumber:
+            serviceId === 'aadhaar-pan-find'
+              ? lookupNumber.replace(/\D/g, '')
+              : lookupNumber,
+          ...(extraInfo ? { extraInfo } : {}),
+        };
+
+        const batchMeta: StoredBatchMeta = {
+          batchId,
+          referenceId,
+          clientUserId: verifiedClient.userId,
+          name: cleanName,
+          phone: cleanPhone,
+          email: clientAccount?.email || '',
+          serviceId,
+          serviceLabel: INSTANT_SERVICE_LABELS[serviceId],
+          village: '',
+          notes: `${instantDetails.lookupNumber}${extraInfo ? ` · ${extraInfo}` : ''}`,
+          instantDetails,
+          payment: {
+            method: 'paytm_qr',
+            amount: serverFee,
+            transactionId: txnId,
+            status: 'submitted',
+            paidAt: now.toISOString(),
+          },
+          status: 'pending',
+          createdAt: now.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          files: storedFiles,
+        };
+
+        // Optional server-side private automatic fulfillment API (never exposed to clients)
+        const instantPortals = await readInstantPortalsConfig();
+        const autoResult = await tryAutoFulfillInstantBatch(instantPortals, {
+          serviceId,
+          lookupNumber: instantDetails.lookupNumber,
+          ...(extraInfo ? { extraInfo } : {}),
+          applicantName: cleanName,
+          phone: cleanPhone,
+          referenceId,
+        });
+
+        if (autoResult?.completed) {
+          let deliveredFileId: string | undefined;
+          if (autoResult.file) {
+            const fileId = crypto.randomBytes(10).toString('base64url');
+            const ext = MIME_TO_EXT[autoResult.file.mimeType];
+            const storedName = `${fileId}${ext}`;
+            const filePath = resolveInsideUploadRoot(batchId, storedName);
+            if (filePath) {
+              await fs.writeFile(filePath, autoResult.file.buffer);
+              deliveredFileId = fileId;
+              batchMeta.files.unshift({
+                fileId,
+                originalName: autoResult.file.originalName,
+                storedName,
+                mimeType: autoResult.file.mimeType,
+                sizeBytes: autoResult.file.buffer.length,
+                slotIndex: 0,
+                isDeliveredResult: true,
+              });
+            }
+          }
+          batchMeta.deliveredResult = {
+            ...(autoResult.resultText ? { resultText: autoResult.resultText } : {}),
+            ...(deliveredFileId ? { fileId: deliveredFileId } : {}),
+            deliveredAt: new Date().toISOString(),
+          };
+          batchMeta.status = 'completed';
+        }
+
+        const metaPath = resolveInsideUploadRoot(batchId, 'meta.json');
+        if (!metaPath) throw new Error('Invalid meta path');
+        await fs.writeFile(metaPath, JSON.stringify(batchMeta, null, 2), 'utf8');
+
+        res.status(201).json({
+          batchId: batchMeta.batchId,
+          referenceId: batchMeta.referenceId,
+          serviceId: batchMeta.serviceId,
+          serviceLabel: batchMeta.serviceLabel,
+          amount: serverFee,
+          status: batchMeta.status,
+          instantDetails: batchMeta.instantDetails,
+          ...(batchMeta.deliveredResult ? { deliveredResult: batchMeta.deliveredResult } : {}),
+          payment: batchMeta.payment,
+          createdAt: batchMeta.createdAt,
+          expiresAt: batchMeta.expiresAt,
+          files: batchMeta.files.map((f, idx) => ({
+            fileId: f.fileId,
+            originalName: f.originalName,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            slotIndex: typeof f.slotIndex === 'number' ? f.slotIndex : idx,
+            ...(f.isDeliveredResult ? { isDeliveredResult: true } : {}),
+          })),
+        });
+      } catch {
+        await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+        res.status(500).json({ error: 'Unable to submit print request. Please try again.' });
       }
     }
   );

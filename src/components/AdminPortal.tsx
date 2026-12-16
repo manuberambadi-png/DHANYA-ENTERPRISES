@@ -18,6 +18,7 @@ import {
   LogOut,
   Mail,
   Phone,
+  Printer,
   QrCode,
   RefreshCw,
   Search,
@@ -30,7 +31,13 @@ import {
   X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { Language, SERVICES } from '../data/servicesData';
+import {
+  INSTANT_PRINT_DEFAULTS,
+  INSTANT_PRINT_SERVICES,
+  InstantServiceKey,
+  Language,
+  SERVICES,
+} from '../data/servicesData';
 import { auth, googleProvider } from '../firebase';
 import {
   deleteApplicationInCloud,
@@ -55,6 +62,7 @@ interface AdminFileItem {
   mimeType: string;
   sizeBytes: number;
   slotIndex: number;
+  isDeliveredResult?: boolean;
 }
 
 interface AdminBatchItem {
@@ -74,6 +82,16 @@ interface AdminBatchItem {
     fatherName?: string;
     existingPan?: string;
     correctionDetails?: string;
+  };
+  instantDetails?: {
+    serviceKey: InstantServiceKey;
+    lookupNumber: string;
+    extraInfo?: string;
+  };
+  deliveredResult?: {
+    resultText?: string;
+    fileId?: string;
+    deliveredAt: string;
   };
   payment?: {
     method: 'paytm_qr';
@@ -397,6 +415,27 @@ export function AdminPortal({
   const [panConfigErr, setPanConfigErr] = useState<string | null>(null);
   const [qrAutoExtractMissing, setQrAutoExtractMissing] = useState(false);
 
+  // Admin-only Private Print Portals & Auto-API Webhook state (NEVER exposed to citizens)
+  const [rationPortalUrl, setRationPortalUrl] = useState('https://ahara.karnataka.gov.in/Home/EServices');
+  const [voterPortalUrl, setVoterPortalUrl] = useState('https://voters.eci.gov.in/');
+  const [panFindPortalUrl, setPanFindPortalUrl] = useState(
+    'https://eportal.incometax.gov.in/iec/foservices/#/pre-login/verifyYourPAN'
+  );
+  const [birthPortalUrl, setBirthPortalUrl] = useState('https://ejanma.karnataka.gov.in/');
+  const [deathPortalUrl, setDeathPortalUrl] = useState('https://ejanma.karnataka.gov.in/');
+  const [autoFulfillWebhookUrl, setAutoFulfillWebhookUrl] = useState('');
+  const [autoFulfillApiKeyInput, setAutoFulfillApiKeyInput] = useState('');
+  const [hasAutoFulfillApiKey, setHasAutoFulfillApiKey] = useState(false);
+  const [savingInstantPortals, setSavingInstantPortals] = useState(false);
+  const [instantPortalsMsg, setInstantPortalsMsg] = useState<string | null>(null);
+  const [instantPortalsErr, setInstantPortalsErr] = useState<string | null>(null);
+
+  // Per-batch 1-click citizen delivery state
+  const [deliverResultTextMap, setDeliverResultTextMap] = useState<Record<string, string>>({});
+  const [deliverFileMap, setDeliverFileMap] = useState<Record<string, File | null>>({});
+  const [deliveringBatchId, setDeliveringBatchId] = useState<string | null>(null);
+  const [deliverErrMap, setDeliverErrMap] = useState<Record<string, string>>({});
+
   const [previewModal, setPreviewModal] = useState<{
     batchId: string;
     file: AdminFileItem;
@@ -516,7 +555,7 @@ export function AdminPortal({
     try {
       const isCloudAdmin = Boolean(cloudAdminEmail);
       let cloudWarning: string | null = null;
-      const [batchRes, clientsRes, panRes, cloudApps, cloudProfiles, cloudConfig] =
+      const [batchRes, clientsRes, panRes, instantPortalsRes, cloudApps, cloudProfiles, cloudConfig] =
         await Promise.all([
           fetch('/api/admin/batches', {
             headers: { Authorization: `Bearer ${token}` },
@@ -525,6 +564,9 @@ export function AdminPortal({
             headers: { Authorization: `Bearer ${token}` },
           }),
           fetch('/api/pan-portal/config'),
+          fetch('/api/admin/instant-portals', {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
           isCloudAdmin
             ? listAllApplicationsForAdmin().catch(() => {
                 cloudWarning =
@@ -713,6 +755,25 @@ export function AdminPortal({
         }
         setHasQrImage(Boolean(panData.hasQrImage));
         setQrUpdatedAt(panData.updatedAt || null);
+      }
+
+      if (instantPortalsRes.ok) {
+        const ipData = (await instantPortalsRes.json()) as {
+          rationPortalUrl?: string;
+          voterPortalUrl?: string;
+          panFindPortalUrl?: string;
+          birthPortalUrl?: string;
+          deathPortalUrl?: string;
+          autoFulfillWebhookUrl?: string;
+          hasAutoFulfillApiKey?: boolean;
+        };
+        if (ipData.rationPortalUrl) setRationPortalUrl(ipData.rationPortalUrl);
+        if (ipData.voterPortalUrl) setVoterPortalUrl(ipData.voterPortalUrl);
+        if (ipData.panFindPortalUrl) setPanFindPortalUrl(ipData.panFindPortalUrl);
+        if (ipData.birthPortalUrl) setBirthPortalUrl(ipData.birthPortalUrl);
+        if (ipData.deathPortalUrl) setDeathPortalUrl(ipData.deathPortalUrl);
+        setAutoFulfillWebhookUrl(ipData.autoFulfillWebhookUrl || '');
+        setHasAutoFulfillApiKey(Boolean(ipData.hasAutoFulfillApiKey));
       }
     } catch {
       setBatchError(
@@ -910,6 +971,162 @@ export function AdminPortal({
       }
     } catch {
       // ignore
+    }
+  };
+
+  const handleSaveInstantPortals = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || savingInstantPortals) return;
+    setInstantPortalsErr(null);
+    setInstantPortalsMsg(null);
+    setSavingInstantPortals(true);
+    try {
+      const res = await fetch('/api/admin/instant-portals', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          rationPortalUrl: rationPortalUrl.trim(),
+          voterPortalUrl: voterPortalUrl.trim(),
+          panFindPortalUrl: panFindPortalUrl.trim(),
+          birthPortalUrl: birthPortalUrl.trim(),
+          deathPortalUrl: deathPortalUrl.trim(),
+          autoFulfillWebhookUrl: autoFulfillWebhookUrl.trim(),
+          ...(autoFulfillApiKeyInput.trim()
+            ? { autoFulfillApiKey: autoFulfillApiKeyInput.trim() }
+            : {}),
+        }),
+      });
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        hasAutoFulfillApiKey?: boolean;
+        error?: string;
+      };
+      if (!res.ok) {
+        setInstantPortalsErr(data.error || 'Could not save private portal settings.');
+        return;
+      }
+      setHasAutoFulfillApiKey(Boolean(data.hasAutoFulfillApiKey));
+      setAutoFulfillApiKeyInput('');
+      setInstantPortalsMsg(
+        lang === 'kn'
+          ? 'ಮಾಲೀಕರ ಖಾಸಗಿ ಪೋರ್ಟಲ್ ಲಿಂಕ್‌ಗಳು & Auto-API ಸುರಕ್ಷಿತವಾಗಿ ಉಳಿಸಲಾಗಿದೆ (ನಾಗರಿಕರಿಗೆ ಕಾಣಿಸುವುದಿಲ್ಲ).'
+          : 'Owner private portals & Auto-API saved securely (completely hidden from citizens).'
+      );
+    } catch {
+      setInstantPortalsErr(
+        lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to save private portals.'
+      );
+    } finally {
+      setSavingInstantPortals(false);
+    }
+  };
+
+  const handleDeliverBatchResult = async (batch: AdminBatchItem) => {
+    if (!adminToken || deliveringBatchId) return;
+    const resultText = (deliverResultTextMap[batch.batchId] || '').trim();
+    const attachedFile = deliverFileMap[batch.batchId] || null;
+    if (!resultText && !attachedFile) {
+      setDeliverErrMap((prev) => ({
+        ...prev,
+        [batch.batchId]:
+          lang === 'kn'
+            ? 'ದಯವಿಟ್ಟು ಪ್ರಿಂಟ್ PDF/ಚಿತ್ರ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಫಲಿತಾಂಶ (ಉದಾ: PAN ನಂಬರ್) ನಮೂದಿಸಿ.'
+            : 'Please attach a ready Print PDF/Image or enter a result text.',
+      }));
+      return;
+    }
+
+    setDeliverErrMap((prev) => {
+      const next = { ...prev };
+      delete next[batch.batchId];
+      return next;
+    });
+    setDeliveringBatchId(batch.batchId);
+
+    try {
+      let encodedFile:
+        | { name: string; type: string; dataBase64: string }
+        | undefined;
+      if (attachedFile) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Read failed'));
+          reader.readAsDataURL(attachedFile);
+        });
+        const commaIdx = dataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          encodedFile = {
+            name: attachedFile.name,
+            type: attachedFile.type || 'application/octet-stream',
+            dataBase64: dataUrl.slice(commaIdx + 1),
+          };
+        }
+      }
+
+      const res = await fetch(
+        `/api/admin/batches/${encodeURIComponent(batch.batchId)}/deliver`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            ...(resultText ? { resultText } : {}),
+            ...(encodedFile ? { file: encodedFile } : {}),
+          }),
+        }
+      );
+      if (res.status === 401) {
+        setAdminToken(null);
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: BatchStatus;
+        deliveredResult?: { resultText?: string; fileId?: string; deliveredAt: string };
+        files?: AdminFileItem[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setDeliverErrMap((prev) => ({
+          ...prev,
+          [batch.batchId]: data.error || 'Failed to deliver print to citizen.',
+        }));
+        return;
+      }
+      if (cloudAdminEmail) {
+        await updateApplicationStatusInCloud(batch.batchId, 'completed').catch(() => undefined);
+      }
+
+      setBatches((prev) =>
+        prev.map((b) =>
+          b.batchId === batch.batchId
+            ? {
+                ...b,
+                status: 'completed',
+                deliveredResult: data.deliveredResult || b.deliveredResult,
+                files: data.files || b.files,
+              }
+            : b
+        )
+      );
+      setDeliverResultTextMap((prev) => ({ ...prev, [batch.batchId]: '' }));
+      setDeliverFileMap((prev) => ({ ...prev, [batch.batchId]: null }));
+    } catch {
+      setDeliverErrMap((prev) => ({
+        ...prev,
+        [batch.batchId]:
+          lang === 'kn' ? 'ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.' : 'Unable to reach server.',
+      }));
+    } finally {
+      setDeliveringBatchId(null);
     }
   };
 
@@ -2488,6 +2705,59 @@ export function AdminPortal({
                       </div>
                     </div>
 
+                    {/* 5 Instant Citizen Print Services Pricing */}
+                    <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50/60 p-4 space-y-3">
+                      <div>
+                        <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                          <Printer className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                          <span>
+                            {lang === 'kn'
+                              ? '5 ತ್ವರಿತ ನಾಗರಿಕ ಪ್ರಿಂಟ್ ಸೇವೆಗಳ ಶುಲ್ಕ (Ration / Voter / PAN Find / Birth / Death)'
+                              : '5 Instant Citizen Print Service Fees (₹)'}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {lang === 'kn'
+                            ? 'ಇಲ್ಲಿ ಬದಲಾಯಿಸಿದ ಶುಲ್ಕ ತಕ್ಷಣ ನಾಗರಿಕ ಲಾಗಿನ್ ಪೋರ್ಟಲ್ ಹಾಗೂ Paytm QR ನಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.'
+                            : 'Fees set here update live inside Citizen Login and auto-fill the Paytm QR amount.'}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {INSTANT_PRINT_SERVICES.map((svc) => {
+                          const currentVal =
+                            serviceFeesMap[svc.id] ?? INSTANT_PRINT_DEFAULTS[svc.id];
+                          return (
+                            <div
+                              key={svc.id}
+                              className="bg-white border border-emerald-200 rounded-lg p-2.5 space-y-1"
+                            >
+                              <label className="block text-[11px] font-bold text-slate-800 truncate">
+                                {lang === 'kn' ? svc.titleKn : svc.titleEn}
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold text-slate-500">₹</span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={50000}
+                                  value={currentVal}
+                                  onChange={(e) => {
+                                    const num = Math.max(1, Math.min(50000, Math.round(Number(e.target.value) || svc.defaultFee)));
+                                    setServiceFeesMap((prev) => ({
+                                      ...prev,
+                                      [svc.id]: num,
+                                    }));
+                                  }}
+                                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded text-xs font-mono font-bold text-slate-900"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {/* Other 40+ Services Fee Configuration */}
                     <div className="rounded-xl border border-slate-200 bg-[#F3F6FA] p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2619,6 +2889,143 @@ export function AdminPortal({
                       </span>
                     </button>
                   </div>
+                </form>
+
+                {/* Admin-Only Private Print Portals & Auto-API (NEVER shown to Citizens) */}
+                <form
+                  onSubmit={handleSaveInstantPortals}
+                  className="mt-6 pt-6 border-t border-slate-200 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-[#0A1E3D] flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-amber-600" aria-hidden="true" />
+                        <span>
+                          {lang === 'kn'
+                            ? 'ಮಾಲೀಕರ ಖಾಸಗಿ ಪೋರ್ಟಲ್ ಲಿಂಕ್‌ಗಳು & Auto-API (ನಾಗರಿಕರಿಗೆ ಕಾಣಿಸುವುದಿಲ್ಲ)'
+                            : 'Owner-Only Private Print Portals & Auto-Fulfill API (Hidden from Citizens)'}
+                        </span>
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {lang === 'kn'
+                          ? 'ರೇಷನ್/ವೋಟರ್/ಪ್ಯಾನ್/ಜನನ-ಮರಣ ವೆಬ್‌ಸೈಟ್ ಲಿಂಕ್‌ಗಳು ಕೇವಲ ನಿಮಗೆ ಮಾತ್ರ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ — ಗ್ರಾಹಕರಿಗೆ ಯಾವುದೇ ಬಾಹ್ಯ ವೆಬ್‌ಸೈಟ್ ಕಾಣಿಸುವುದಿಲ್ಲ.'
+                          : 'External portal URLs stay 100% private to Owner Admin here and are never exposed to citizens.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {instantPortalsErr && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                      {instantPortalsErr}
+                    </div>
+                  )}
+                  {instantPortalsMsg && (
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+                      {instantPortalsMsg}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'Ration Card Print ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Ration Print Portal URL'}
+                      </label>
+                      <input
+                        type="url"
+                        value={rationPortalUrl}
+                        onChange={(e) => setRationPortalUrl(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'Voter ID Print ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Voter ID Portal URL'}
+                      </label>
+                      <input
+                        type="url"
+                        value={voterPortalUrl}
+                        onChange={(e) => setVoterPortalUrl(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'Aadhaar to PAN Find ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Aadhaar-to-PAN Find Portal URL'}
+                      </label>
+                      <input
+                        type="url"
+                        value={panFindPortalUrl}
+                        onChange={(e) => setPanFindPortalUrl(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'Birth / Death Certificate ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Birth / Death Portal URL'}
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="url"
+                          value={birthPortalUrl}
+                          onChange={(e) => setBirthPortalUrl(e.target.value)}
+                          placeholder="Birth URL"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                        />
+                        <input
+                          type="url"
+                          value={deathPortalUrl}
+                          onChange={(e) => setDeathPortalUrl(e.target.value)}
+                          placeholder="Death URL"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn'
+                          ? 'ಸ್ವಯಂಚಾಲಿತ Print API Webhook URL (ಐಚ್ಛಿಕ — ಸರ್ವರ್ ಮಾತ್ರ)'
+                          : 'Automatic Print Fulfillment Webhook URL (Optional — Server-Side)'}
+                      </label>
+                      <input
+                        type="url"
+                        value={autoFulfillWebhookUrl}
+                        onChange={(e) => setAutoFulfillWebhookUrl(e.target.value)}
+                        placeholder="https://your-print-api.example.com/fulfill"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn'
+                          ? `Webhook API Key (${hasAutoFulfillApiKey ? 'ಸೇವ್ ಆಗಿದೆ' : 'ಐಚ್ಛಿಕ'})`
+                          : `Webhook X-Api-Key (${hasAutoFulfillApiKey ? 'Saved' : 'Optional'})`}
+                      </label>
+                      <input
+                        type="password"
+                        value={autoFulfillApiKeyInput}
+                        onChange={(e) => setAutoFulfillApiKeyInput(e.target.value)}
+                        placeholder={hasAutoFulfillApiKey ? '•••••••• (Leave blank to keep)' : 'Optional API Secret'}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingInstantPortals}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 disabled:opacity-60 rounded-xl cursor-pointer"
+                  >
+                    {savingInstantPortals ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                    )}
+                    <span>
+                      {lang === 'kn'
+                        ? 'ಖಾಸಗಿ ಪೋರ್ಟಲ್ ಲಿಂಕ್‌ಗಳು ಉಳಿಸಿ'
+                        : 'Save Private Portals & Auto-API'}
+                    </span>
+                  </button>
                 </form>
               </div>
             ) : activeTab === 'clients' ? (
@@ -3031,6 +3438,164 @@ export function AdminPortal({
                               );
                             })}
                           </div>
+                        </div>
+                      )}
+
+                      {/* Instant Print Operator & 1-Click Delivery Desk (Private Portal Links NEVER visible to Citizens) */}
+                      {(batch.instantDetails ||
+                        batch.serviceId === 'ration-print' ||
+                        batch.serviceId === 'voter-print' ||
+                        batch.serviceId === 'aadhaar-pan-find' ||
+                        batch.serviceId === 'birth-cert' ||
+                        batch.serviceId === 'death-cert' ||
+                        batch.serviceId === 'pan-new' ||
+                        batch.serviceId === 'pan-correction') && (
+                        <div className="px-5 py-3.5 bg-emerald-50/70 border-b border-emerald-200 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {batch.instantDetails && (
+                                <>
+                                  <span className="text-xs font-bold text-emerald-950">
+                                    {lang === 'kn' ? 'ನಾಗರಿಕರು ನಮೂದಿಸಿದ ಸಂಖ್ಯೆ:' : 'Entered Number:'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(
+                                        batch.instantDetails?.lookupNumber || ''
+                                      );
+                                      const ck = `${batch.batchId}:lookup`;
+                                      setCopiedKey(ck);
+                                      setTimeout(
+                                        () => setCopiedKey((p) => (p === ck ? null : p)),
+                                        1800
+                                      );
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-400 rounded-md text-xs font-mono font-extrabold text-slate-950 cursor-pointer"
+                                  >
+                                    <span>{batch.instantDetails.lookupNumber}</span>
+                                    {copiedKey === `${batch.batchId}:lookup` ? (
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5 text-blue-700" />
+                                    )}
+                                  </button>
+                                  {batch.instantDetails.extraInfo && (
+                                    <span className="text-xs text-slate-700 font-medium">
+                                      ({batch.instantDetails.extraInfo})
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            {batch.instantDetails && (
+                              <a
+                                href={
+                                  batch.serviceId === 'ration-print'
+                                    ? rationPortalUrl
+                                    : batch.serviceId === 'voter-print'
+                                    ? voterPortalUrl
+                                    : batch.serviceId === 'aadhaar-pan-find'
+                                    ? panFindPortalUrl
+                                    : batch.serviceId === 'birth-cert'
+                                    ? birthPortalUrl
+                                    : deathPortalUrl
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                                <span>
+                                  {lang === 'kn'
+                                    ? 'ಖಾಸಗಿ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ (Owner)'
+                                    : 'Open Private Print Portal'}
+                                </span>
+                              </a>
+                            )}
+                          </div>
+
+                          {batch.deliveredResult && (
+                            <div className="rounded-lg bg-white border border-emerald-400 px-3 py-2 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold">
+                                {lang === 'kn' ? 'ನಾಗರಿಕರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ:' : 'Delivered to Citizen:'}{' '}
+                                {batch.deliveredResult.resultText ||
+                                  (lang === 'kn' ? 'ಪ್ರಿಂಟ್ PDF ಅಪ್‌ಲೋಡ್ ಆಗಿದೆ' : 'Print File Uploaded')}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {new Date(batch.deliveredResult.deliveredAt).toLocaleString()}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <input
+                              type="text"
+                              value={deliverResultTextMap[batch.batchId] || ''}
+                              onChange={(e) =>
+                                setDeliverResultTextMap((prev) => ({
+                                  ...prev,
+                                  [batch.batchId]: e.target.value,
+                                }))
+                              }
+                              placeholder={
+                                batch.serviceId === 'aadhaar-pan-find'
+                                  ? lang === 'kn'
+                                    ? 'ಪತ್ತೆಯಾದ PAN ನಂಬರ್ ನಮೂದಿಸಿ (ಉದಾ: ABCDE1234F)'
+                                    : 'Enter found PAN number (e.g. ABCDE1234F)'
+                                  : lang === 'kn'
+                                  ? 'ಸಂದೇಶ / ಕಾರ್ಡ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ) ಅಥವಾ Print PDF ಆಯ್ಕೆಮಾಡಿ'
+                                  : 'Optional result note (or attach Print PDF/Image)'
+                              }
+                              className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900"
+                            />
+
+                            <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-blue-50 border border-blue-300 rounded-lg text-xs font-bold text-[#0A1E3D] cursor-pointer whitespace-nowrap">
+                              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="max-w-[140px] truncate">
+                                {deliverFileMap[batch.batchId]?.name ||
+                                  (lang === 'kn' ? 'Print PDF / ಚಿತ್ರ' : 'Attach Print PDF/Img')}
+                              </span>
+                              <input
+                                type="file"
+                                accept="application/pdf,image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  setDeliverFileMap((prev) => ({
+                                    ...prev,
+                                    [batch.batchId]: f,
+                                  }));
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+
+                            <button
+                              type="button"
+                              disabled={deliveringBatchId === batch.batchId}
+                              onClick={() => void handleDeliverBatchResult(batch)}
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer whitespace-nowrap"
+                            >
+                              {deliveringBatchId === batch.batchId ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
+                              <span>
+                                {lang === 'kn'
+                                  ? 'ನಾಗರಿಕರಿಗೆ ಕಳುಹಿಸಿ (Auto-Deliver)'
+                                  : 'Deliver to Citizen'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {deliverErrMap[batch.batchId] && (
+                            <p className="text-xs font-bold text-red-700">
+                              {deliverErrMap[batch.batchId]}
+                            </p>
+                          )}
                         </div>
                       )}
 

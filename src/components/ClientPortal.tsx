@@ -15,6 +15,7 @@ import {
   LogOut,
   Mail,
   Phone,
+  Printer,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -32,6 +33,7 @@ import {
   saveApplicationToCloud,
   saveCitizenProfileToCloud,
 } from '../utils/cloudPortalStore';
+import { CitizenInstantPrintDesk } from './CitizenInstantPrintDesk';
 import { CitizenPanDesk } from './CitizenPanDesk';
 import { CitizenServicesDesk } from './CitizenServicesDesk';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
@@ -51,6 +53,7 @@ interface ClientSubmissionFile {
   mimeType: string;
   sizeBytes: number;
   slotIndex: number;
+  isDeliveredResult?: boolean;
 }
 
 interface ClientSubmissionItem {
@@ -66,6 +69,16 @@ interface ClientSubmissionItem {
     fatherName?: string;
     existingPan?: string;
     correctionDetails?: string;
+  };
+  instantDetails?: {
+    serviceKey: string;
+    lookupNumber: string;
+    extraInfo?: string;
+  };
+  deliveredResult?: {
+    resultText?: string;
+    fileId?: string;
+    deliveredAt: string;
   };
   payment?: {
     method: 'paytm_qr';
@@ -164,7 +177,7 @@ export function ClientPortal({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   // Logged-in dashboard state & submissions
-  const [dashboardTab, setDashboardTab] = useState<'pan' | 'services' | 'photo'>('pan');
+  const [dashboardTab, setDashboardTab] = useState<'instant' | 'pan' | 'services' | 'photo'>('instant');
   const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionErr, setSubmissionErr] = useState<string | null>(null);
@@ -324,6 +337,18 @@ export function ClientPortal({
       void fetchSubmissions(clientToken);
     }
   }, [clientToken, fetchSubmissions]);
+
+  useEffect(() => {
+    if (!clientToken) return;
+    const hasPendingInstant = submissions.some(
+      (s) => s.status === 'pending' && Boolean(s.instantDetails)
+    );
+    if (!hasPendingInstant) return;
+    const timer = window.setInterval(() => {
+      void fetchSubmissions(clientToken);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [clientToken, submissions, fetchSubmissions]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -1202,6 +1227,53 @@ export function ClientPortal({
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch {
       // ignore download errors
+    }
+  };
+
+  const handleClientPrint = async (batchId: string, file: ClientSubmissionFile) => {
+    if (!clientToken) return;
+    try {
+      const res = await fetch(
+        `/api/client/submissions/${encodeURIComponent(batchId)}/file/${encodeURIComponent(
+          file.fileId
+        )}?inline=1`,
+        { headers: { Authorization: `Bearer ${clientToken}` } }
+      );
+      if (res.status === 401) {
+        onLogout();
+        return;
+      }
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.src = blobUrl;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = file.originalName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        setTimeout(() => {
+          iframe.remove();
+          URL.revokeObjectURL(blobUrl);
+        }, 60000);
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      // ignore print errors
     }
   };
 
@@ -2253,7 +2325,23 @@ export function ClientPortal({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('instant')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                    dashboardTab === 'instant'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                  }`}
+                >
+                  <Printer className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn'
+                      ? 'ತ್ವರಿತ ಪ್ರಿಂಟ್ (Ration/Voter/PAN/Birth/Death)'
+                      : 'Instant Print (Ration/Voter/PAN/Birth/Death)'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDashboardTab('pan')}
@@ -2292,8 +2380,8 @@ export function ClientPortal({
                   <Camera className="w-4 h-4" aria-hidden="true" />
                   <span>
                     {lang === 'kn'
-                      ? 'ಫೋಟೋ ಸ್ಟುಡಿಯೋ (Passport / BG / Clear)'
-                      : 'Photo Studio (Passport / BG / Clear)'}
+                      ? 'ಫೋಟೋ ಸ್ಟುಡಿಯೋ'
+                      : 'Photo Studio'}
                   </span>
                 </button>
               </div>
@@ -2336,7 +2424,14 @@ export function ClientPortal({
               </div>
             )}
 
-            {dashboardTab === 'pan' ? (
+            {dashboardTab === 'instant' ? (
+              <CitizenInstantPrintDesk
+                lang={lang}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
+            ) : dashboardTab === 'pan' ? (
               <CitizenPanDesk
                 lang={lang}
                 clientToken={clientToken}
@@ -2464,6 +2559,11 @@ export function ClientPortal({
                         <div className="text-xs text-slate-500 font-mono tabular-nums flex flex-wrap items-center gap-2">
                           <span>{new Date(sub.createdAt).toLocaleString()}</span>
                           {sub.village ? <span>· {sub.village}</span> : null}
+                          {sub.instantDetails?.lookupNumber ? (
+                            <span className="bg-white border border-slate-300 px-2 py-0.5 rounded font-bold text-slate-800">
+                              No: {sub.instantDetails.lookupNumber}
+                            </span>
+                          ) : null}
                           {sub.payment && (
                             <span className="bg-sky-50 text-sky-900 border border-sky-200 px-2 py-0.5 rounded font-bold">
                               Paytm ₹{sub.payment.amount} · UTR: {sub.payment.transactionId}
@@ -2471,17 +2571,43 @@ export function ClientPortal({
                           )}
                         </div>
 
+                        {sub.deliveredResult?.resultText && (
+                          <div className="rounded-lg bg-emerald-50 border border-emerald-300 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="text-[11px] font-bold text-emerald-900 block">
+                                {lang === 'kn' ? 'ಸಿದ್ಧ ಫಲಿತಾಂಶ / ಪತ್ತೆ ವಿವರ:' : 'Ready Output / Result:'}
+                              </span>
+                              <span className="text-base font-mono font-extrabold text-slate-950">
+                                {sub.deliveredResult.resultText}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                           {sub.files.map((file, idx) => (
                             <div
                               key={file.fileId}
-                              className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200"
+                              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                                file.isDeliveredResult
+                                  ? 'bg-emerald-50 border-emerald-400'
+                                  : 'bg-white border-slate-200'
+                              }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <FileText className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                                <FileText
+                                  className={`w-4 h-4 shrink-0 ${
+                                    file.isDeliveredResult ? 'text-emerald-700' : 'text-blue-900'
+                                  }`}
+                                  aria-hidden="true"
+                                />
                                 <div className="min-w-0">
                                   <p className="text-xs font-semibold text-slate-900 truncate">
-                                    {idx + 1}. {file.originalName}
+                                    {file.isDeliveredResult
+                                      ? lang === 'kn'
+                                        ? `ಪ್ರಿಂಟ್ ಸಿದ್ಧ: ${file.originalName}`
+                                        : `Ready Print: ${file.originalName}`
+                                      : `${idx + 1}. ${file.originalName}`}
                                   </p>
                                   <p className="text-[10px] font-mono text-slate-500 tabular-nums">
                                     {file.sizeBytes > 0
@@ -2493,14 +2619,26 @@ export function ClientPortal({
                                 </div>
                               </div>
                               {!file.fileId.startsWith('cloud-') && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleClientDownload(sub.batchId, file)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md shrink-0 cursor-pointer"
-                                >
-                                  <Download className="w-3 h-3" aria-hidden="true" />
-                                  <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {file.isDeliveredResult && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleClientPrint(sub.batchId, file)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-md cursor-pointer"
+                                    >
+                                      <Printer className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                                      <span>{lang === 'kn' ? 'ಪ್ರಿಂಟ್' : 'Print'}</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleClientDownload(sub.batchId, file)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" aria-hidden="true" />
+                                    <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
+                                  </button>
+                                </div>
                               )}
                             </div>
                           ))}

@@ -41,6 +41,139 @@ export interface BankingFacility {
   itemsEn: string[];
 }
 
+export type InstantServiceKey =
+  | 'ration-print'
+  | 'voter-print'
+  | 'aadhaar-pan-find'
+  | 'birth-cert'
+  | 'death-cert';
+
+export const INSTANT_PRINT_DEFAULTS: Record<InstantServiceKey, number> = {
+  'ration-print': 30,
+  'voter-print': 30,
+  'aadhaar-pan-find': 50,
+  'birth-cert': 40,
+  'death-cert': 40,
+};
+
+export interface InstantPrintServiceMeta {
+  id: InstantServiceKey;
+  code: string;
+  defaultFee: number;
+  titleKn: string;
+  titleEn: string;
+  subtitleKn: string;
+  subtitleEn: string;
+  numberLabelKn: string;
+  numberLabelEn: string;
+  numberPlaceholderKn: string;
+  numberPlaceholderEn: string;
+  extraLabelKn: string;
+  extraLabelEn: string;
+  extraPlaceholderKn: string;
+  extraPlaceholderEn: string;
+  resultHeadingKn: string;
+  resultHeadingEn: string;
+}
+
+export const INSTANT_PRINT_SERVICES: InstantPrintServiceMeta[] = [
+  {
+    id: 'ration-print',
+    code: 'DE-43',
+    defaultFee: 30,
+    titleKn: 'ರೇಷನ್ ಕಾರ್ಡ್ ಪ್ರಿಂಟ್ (Ration Card Print)',
+    titleEn: 'Ration Card Print (RC Printout)',
+    subtitleKn: 'ರೇಷನ್ ಕಾರ್ಡ್ ನಂಬರ್ ನಮೂದಿಸಿ ಪಾವತಿ ಮಾಡಿದ ತಕ್ಷಣ ಪ್ರಿಂಟ್ ಪಡೆಯಿರಿ.',
+    subtitleEn: 'Enter your Ration Card Number and pay to receive your Ration Card Print.',
+    numberLabelKn: 'ರೇಷನ್ ಕಾರ್ಡ್ ನಂಬರ್ (RC No) *',
+    numberLabelEn: 'Ration Card Number (RC No) *',
+    numberPlaceholderKn: 'ಉದಾ: 290123456789 ಅಥವಾ BPL/APL RC ನಂಬರ್',
+    numberPlaceholderEn: 'e.g. 290123456789 or RC Number',
+    extraLabelKn: 'ಕುಟುಂಬದ ಮುಖ್ಯಸ್ಥರ ಹೆಸರು / ಕಾರ್ಡ್ ವಿಧ (ಐಚ್ಛಿಕ)',
+    extraLabelEn: 'Head of Family / Card Type (Optional)',
+    extraPlaceholderKn: 'ಉದಾ: BPL / APL / ಅಂತ್ಯೋದಯ',
+    extraPlaceholderEn: 'e.g. BPL / APL / Antyodaya',
+    resultHeadingKn: 'ರೇಷನ್ ಕಾರ್ಡ್ ಪ್ರಿಂಟ್ ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Ration Card Print Ready',
+  },
+  {
+    id: 'voter-print',
+    code: 'DE-44',
+    defaultFee: 30,
+    titleKn: 'ವೋಟರ್ ಐಡಿ ಪ್ರಿಂಟ್ (Voter ID / e-EPIC Print)',
+    titleEn: 'Voter ID Print (EPIC Printout)',
+    subtitleKn: 'ವೋಟರ್ ಐಡಿ (EPIC) ನಂಬರ್ ನಮೂದಿಸಿ ಪಾವತಿಸಿ ಪ್ರಿಂಟ್ ಪಡೆಯಿರಿ.',
+    subtitleEn: 'Enter your Voter ID (EPIC) Number and pay to receive your Voter ID Print.',
+    numberLabelKn: 'ವೋಟರ್ ಐಡಿ / EPIC ನಂಬರ್ *',
+    numberLabelEn: 'Voter ID / EPIC Number *',
+    numberPlaceholderKn: 'ಉದಾ: ABC1234567',
+    numberPlaceholderEn: 'e.g. ABC1234567',
+    extraLabelKn: 'ರಾಜ್ಯ / ವಿಧಾನಸಭಾ ಕ್ಷೇತ್ರ (ಐಚ್ಛಿಕ)',
+    extraLabelEn: 'State / Constituency (Optional)',
+    extraPlaceholderKn: 'ಉದಾ: ಕರ್ನಾಟಕ — ಗುಂಡ್ಲುಪೇಟೆ',
+    extraPlaceholderEn: 'e.g. Karnataka — Gundlupet',
+    resultHeadingKn: 'ವೋಟರ್ ಐಡಿ ಪ್ರಿಂಟ್ ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Voter ID Print Ready',
+  },
+  {
+    id: 'aadhaar-pan-find',
+    code: 'DE-45',
+    defaultFee: 50,
+    titleKn: 'ಆಧಾರ್ ನಂಬರ್‌ನಿಂದ ಪ್ಯಾನ್ ನಂಬರ್ ಪತ್ತೆ (Aadhaar to PAN Find)',
+    titleEn: 'Aadhaar Number to PAN Find Out',
+    subtitleKn: 'ಕಳೆದುಹೋದ ಪ್ಯಾನ್ ನಂಬರ್ ಪತ್ತೆಹಚ್ಚಲು 12 ಅಂಕಿಯ ಆಧಾರ್ ನಂಬರ್ ನಮೂದಿಸಿ.',
+    subtitleEn: 'Enter your 12-digit Aadhaar Number to find your lost / forgotten PAN number.',
+    numberLabelKn: '12 ಅಂಕಿಯ ಆಧಾರ್ ನಂಬರ್ *',
+    numberLabelEn: '12-Digit Aadhaar Number *',
+    numberPlaceholderKn: 'ಉದಾ: 123456789012',
+    numberPlaceholderEn: 'e.g. 123456789012',
+    extraLabelKn: 'ಜನ್ಮ ದಿನಾಂಕ / ಪ್ಯಾನ್ ಮೇಲಿರುವ ಹೆಸರು (ಐಚ್ಛಿಕ)',
+    extraLabelEn: 'Date of Birth / Name as per Aadhaar (Optional)',
+    extraPlaceholderKn: 'ಉದಾ: 15-06-1992 · ತಂದೆಯ ಹೆಸರು',
+    extraPlaceholderEn: 'e.g. 15-06-1992 · Father Name',
+    resultHeadingKn: 'ಪತ್ತೆಯಾದ PAN ನಂಬರ್ ವಿವರ',
+    resultHeadingEn: 'Found PAN Number Result',
+  },
+  {
+    id: 'birth-cert',
+    code: 'DE-46',
+    defaultFee: 40,
+    titleKn: 'ಜನನ ಪ್ರಮಾಣ ಪತ್ರ (Birth Certificate Print)',
+    titleEn: 'Birth Certificate Print & Retrieval',
+    subtitleKn: 'ನೋಂದಣಿ ಸಂಖ್ಯೆ ಅಥವಾ ಮಗುವಿನ ಹೆಸರು, ಜನ್ಮ ದಿನಾಂಕ & ಸ್ಥಳ ನಮೂದಿಸಿ.',
+    subtitleEn: 'Enter Birth Registration Number or Child Name, DOB & Birth Place.',
+    numberLabelKn: 'ಜನನ ನೋಂದಣಿ ಸಂಖ್ಯೆ / ಮಗುವಿನ ಪೂರ್ಣ ಹೆಸರು *',
+    numberLabelEn: 'Birth Registration No / Child Full Name *',
+    numberPlaceholderKn: 'ಉದಾ: ನೋಂದಣಿ ಸಂಖ್ಯೆ ಅಥವಾ ಮಗುವಿನ ಹೆಸರು',
+    numberPlaceholderEn: 'e.g. Registration No or Child Name',
+    extraLabelKn: 'ಜನ್ಮ ದಿನಾಂಕ, ತಂದೆ/ತಾಯಿ ಹೆಸರು & ಆಸ್ಪತ್ರೆ / ಊರು *',
+    extraLabelEn: 'Date of Birth, Parents Name & Hospital / Place',
+    extraPlaceholderKn: 'ಉದಾ: 12-05-2020 · ಗುಂಡ್ಲುಪೇಟೆ ತಾಲ್ಲೂಕು ಆಸ್ಪತ್ರೆ',
+    extraPlaceholderEn: 'e.g. 12-05-2020 · Gundlupet Govt Hospital',
+    resultHeadingKn: 'ಜನನ ಪ್ರಮಾಣ ಪತ್ರ ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Birth Certificate Ready',
+  },
+  {
+    id: 'death-cert',
+    code: 'DE-47',
+    defaultFee: 40,
+    titleKn: 'ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ (Death Certificate Print)',
+    titleEn: 'Death Certificate Print & Retrieval',
+    subtitleKn: 'ಮರಣ ನೋಂದಣಿ ಸಂಖ್ಯೆ ಅಥವಾ ಮೃತರ ಹೆಸರು, ದಿನಾಂಕ & ಸ್ಥಳ ನಮೂದಿಸಿ.',
+    subtitleEn: 'Enter Death Registration Number or Deceased Name, Date & Place.',
+    numberLabelKn: 'ಮರಣ ನೋಂದಣಿ ಸಂಖ್ಯೆ / ಮೃತರ ಪೂರ್ಣ ಹೆಸರು *',
+    numberLabelEn: 'Death Registration No / Deceased Full Name *',
+    numberPlaceholderKn: 'ಉದಾ: ನೋಂದಣಿ ಸಂಖ್ಯೆ ಅಥವಾ ಮೃತರ ಹೆಸರು',
+    numberPlaceholderEn: 'e.g. Registration No or Deceased Name',
+    extraLabelKn: 'ಮರಣ ದಿನಾಂಕ, ತಂದೆ/ಪತಿ ಹೆಸರು & ಸ್ಥಳ',
+    extraLabelEn: 'Date of Death, Relative Name & Place',
+    extraPlaceholderKn: 'ಉದಾ: 04-08-2024 · ಗುಂಡ್ಲುಪೇಟೆ',
+    extraPlaceholderEn: 'e.g. 04-08-2024 · Gundlupet',
+    resultHeadingKn: 'ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Death Certificate Ready',
+  },
+];
+
 export const WHATSAPP_NUMBER = '918971691220';
 export const MOBILE_DISPLAY = '8971691220';
 export const MOBILE_TEL = '8971691220';
@@ -1489,6 +1622,86 @@ export const SERVICES: ServiceItem[] = [
     docsEn: ['District, Taluk, Hobli, Village', 'Survey Number', 'MR Number & Year (if known)'],
     keywords: 'mr mutation register khata pauthi bhoomi land extract',
   },
+  {
+    id: 'ration-print',
+    code: 'DE-43',
+    cat: 'certificates',
+    catKn: 'ಪ್ರಮಾಣ ಪತ್ರ & ದಾಖಲೆ',
+    catEn: 'Certificates & Documents',
+    portalKn: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಪ್ರಿಂಟ್ ಡೆಸ್ಕ್',
+    portalEn: 'Citizen Print Desk',
+    nameKn: 'ರೇಷನ್ ಕಾರ್ಡ್ ಪ್ರಿಂಟ್ (Ration Card Print)',
+    nameEn: 'Ration Card Print (RC Printout)',
+    timeKn: 'ತಕ್ಷಣದ ಪ್ರಿಂಟ್ ಸೇವೆ',
+    timeEn: 'Instant Print Service',
+    docsKn: ['ರೇಷನ್ ಕಾರ್ಡ್ ನಂಬರ್ (RC No)', 'ಕುಟುಂಬದ ಮುಖ್ಯಸ್ಥರ ಹೆಸರು'],
+    docsEn: ['Ration Card Number (RC No)', 'Head of Family Name'],
+    keywords: 'ration card print bpl apl rc number printout',
+  },
+  {
+    id: 'voter-print',
+    code: 'DE-44',
+    cat: 'gov',
+    catKn: 'ಸರ್ಕಾರಿ & ಆನ್‌ಲೈನ್',
+    catEn: 'Government & Online',
+    portalKn: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಪ್ರಿಂಟ್ ಡೆಸ್ಕ್',
+    portalEn: 'Citizen Print Desk',
+    nameKn: 'ವೋಟರ್ ಐಡಿ ಪ್ರಿಂಟ್ (Voter ID / e-EPIC Print)',
+    nameEn: 'Voter ID Print (EPIC Printout)',
+    timeKn: 'ತಕ್ಷಣದ ಪ್ರಿಂಟ್ ಸೇವೆ',
+    timeEn: 'Instant Print Service',
+    docsKn: ['ವೋಟರ್ ಐಡಿ / EPIC ಸಂಖ್ಯೆ', 'ಮೊಬೈಲ್ ನಂಬರ್'],
+    docsEn: ['Voter ID / EPIC Number', 'Mobile Number'],
+    keywords: 'voter id print epic card printout election',
+  },
+  {
+    id: 'aadhaar-pan-find',
+    code: 'DE-45',
+    cat: 'gov',
+    catKn: 'ಸರ್ಕಾರಿ & ಆನ್‌ಲೈನ್',
+    catEn: 'Government & Online',
+    portalKn: 'ನಾಗರಿಕ ಸೇವಾ ಕೇಂದ್ರ',
+    portalEn: 'Citizen Desk',
+    nameKn: 'ಆಧಾರ್ ನಂಬರ್‌ನಿಂದ ಪ್ಯಾನ್ ನಂಬರ್ ಪತ್ತೆ (Aadhaar to PAN Find)',
+    nameEn: 'Aadhaar Number to PAN Find Out',
+    timeKn: 'ತ್ವರಿತ ಪತ್ತೆ ಸೇವೆ',
+    timeEn: 'Fast Lookup Service',
+    docsKn: ['12 ಅಂಕಿಯ ಆಧಾರ್ ನಂಬರ್', 'ಪೂರ್ಣ ಹೆಸರು & ಜನ್ಮ ದಿನಾಂಕ'],
+    docsEn: ['12-Digit Aadhaar Number', 'Full Name & Date of Birth'],
+    keywords: 'aadhaar to pan find lost pan number lookup',
+  },
+  {
+    id: 'birth-cert',
+    code: 'DE-46',
+    cat: 'certificates',
+    catKn: 'ಪ್ರಮಾಣ ಪತ್ರ & ದಾಖಲೆ',
+    catEn: 'Certificates & Documents',
+    portalKn: 'ನಾಗರಿಕ ನೋಂದಣಿ ಸೇವೆ',
+    portalEn: 'Civil Registration Desk',
+    nameKn: 'ಜನನ ಪ್ರಮಾಣ ಪತ್ರ (Birth Certificate)',
+    nameEn: 'Birth Certificate Registration & Print',
+    timeKn: 'ತಕ್ಷಣದ ಪ್ರಿಂಟ್ / ಅರ್ಜಿ',
+    timeEn: 'Fast Print & Retrieval',
+    docsKn: ['ಜನನ ನೋಂದಣಿ ಸಂಖ್ಯೆ / ಮಗುವಿನ ಹೆಸರು', 'ಜನ್ಮ ದಿನಾಂಕ & ಆಸ್ಪತ್ರೆ / ಊರು', 'ತಂದೆ–ತಾಯಿ ಆಧಾರ್ ವಿವರ'],
+    docsEn: ['Birth Registration No / Child Name', 'Date of Birth & Hospital / Place', 'Parents Aadhaar Details'],
+    keywords: 'birth certificate print child registration',
+  },
+  {
+    id: 'death-cert',
+    code: 'DE-47',
+    cat: 'certificates',
+    catKn: 'ಪ್ರಮಾಣ ಪತ್ರ & ದಾಖಲೆ',
+    catEn: 'Certificates & Documents',
+    portalKn: 'ನಾಗರಿಕ ನೋಂದಣಿ ಸೇವೆ',
+    portalEn: 'Civil Registration Desk',
+    nameKn: 'ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ (Death Certificate)',
+    nameEn: 'Death Certificate Registration & Print',
+    timeKn: 'ತಕ್ಷಣದ ಪ್ರಿಂಟ್ / ಅರ್ಜಿ',
+    timeEn: 'Fast Print & Retrieval',
+    docsKn: ['ಮರಣ ನೋಂದಣಿ ಸಂಖ್ಯೆ / ಮೃತರ ಹೆಸರು', 'ಮರಣ ದಿನಾಂಕ & ಸ್ಥಳ', 'ಕುಟುಂಬದವರ ಆಧಾರ್ & ಮೊಬೈಲ್'],
+    docsEn: ['Death Registration No / Deceased Name', 'Date of Death & Place', 'Family Aadhaar & Mobile'],
+    keywords: 'death certificate print registration',
+  },
 ];
 
 export const BANKING_FACILITIES: BankingFacility[] = [
@@ -1557,7 +1770,7 @@ export const COPY: Record<Language, Record<string, string>> = {
     deskTitle: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ ಕಚೇರಿ · ಗುಂಡ್ಲುಪೇಟೆ',
     deskLocation: 'ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ – 571111',
     deskHoursLabel: 'ಕಚೇರಿ ಸಮಯ',
-    deskHoursVal: 'ಸೋಮ–ಶನಿ: 8:30 AM – 8:30 PM | ಭಾನು: 9:00 AM – 2:00 PM',
+    deskHoursVal: 'ಸೋಮ–ಶನಿ: 9:00 AM – 8:30 PM | ಭಾನು: 9:00 AM – 2:00 PM',
     deskWhatsAppNote: 'ದಾಖಲೆಗಳನ್ನು ವಾಟ್ಸಾಪ್ ಮೂಲಕ ಕಳುಹಿಸಬಹುದು · ಎಲ್ಲಾ ಅರ್ಜಿಗಳನ್ನು ನಿಖರವಾಗಿ ಸಲ್ಲಿಸಲಾಗುತ್ತದೆ',
     deskWebsiteLabel: 'ಅಧಿಕೃತ ಜಾಲತಾಣ',
     kpi1: '45,000+ ನಾಗರಿಕರು',
@@ -1638,7 +1851,7 @@ export const COPY: Record<Language, Record<string, string>> = {
     emailLabel: 'ಇಮೇಲ್ & ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್',
     timingsLabel: 'ಕೇಂದ್ರ ತೆರೆಯುವ ಸಮಯ',
     centerTimings:
-      'ಸೋಮವಾರ – ಶನಿವಾರ: ಬೆಳಗ್ಗೆ 8:30 ರಿಂದ ರಾತ್ರಿ 8:30 | ಭಾನುವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00',
+      'ಸೋಮವಾರ – ಶನಿವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ರಾತ್ರಿ 8:30 | ಭಾನುವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00',
     socialLabel: 'ಅಧಿಕೃತ ಸಾಮಾಜಿಕ ಮಾಧ್ಯಮ ಪುಟಗಳು',
     formTitle: 'ಆನ್‌ಲೈನ್ ಸೇವಾ ವಿನಂತಿ & ದಾಖಲೆ ಅಪ್‌ಲೋಡ್',
     formSub: 'ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ, ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಮತ್ತು ನೇರವಾಗಿ ವಾಟ್ಸಾಪ್‌ಗೆ ಕಳುಹಿಸಿ.',
@@ -1712,7 +1925,7 @@ export const COPY: Record<Language, Record<string, string>> = {
     deskTitle: 'Dhanya Enterprises Desk · Gundlupet',
     deskLocation: 'Ooty–Mysore Main Road, Opp. KSRTC Bus Stand, Near Ramaswamy Clinic, Gundlupet – 571111',
     deskHoursLabel: 'Working Hours',
-    deskHoursVal: 'Mon–Sat: 8:30 AM – 8:30 PM | Sun: 9:00 AM – 2:00 PM',
+    deskHoursVal: 'Mon–Sat: 9:00 AM – 8:30 PM | Sun: 9:00 AM – 2:00 PM',
     deskWhatsAppNote: 'Documents can be sent via WhatsApp · All applications are done accurately',
     deskWebsiteLabel: 'Official Website',
     kpi1: '45,000+ Citizens',
@@ -1793,7 +2006,7 @@ export const COPY: Record<Language, Record<string, string>> = {
     emailLabel: 'Email & Official Website',
     timingsLabel: 'Center Working Hours',
     centerTimings:
-      'Monday – Saturday: 8:30 AM – 8:30 PM | Sunday: 9:00 AM – 2:00 PM',
+      'Monday – Saturday: 9:00 AM – 8:30 PM | Sunday: 9:00 AM – 2:00 PM',
     socialLabel: 'Official Social Media Channels',
     formTitle: 'Online Citizen Service Request & Document Upload',
     formSub: 'Enter your details, attach your documents, and send directly to our WhatsApp desk.',
