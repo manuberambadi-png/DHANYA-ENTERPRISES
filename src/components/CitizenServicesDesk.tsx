@@ -21,7 +21,11 @@ import {
   SERVICES,
 } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
-import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import {
+  getPortalConfigFromCloud,
+  saveApplicationToCloud,
+  subscribeToPortalConfigInCloud,
+} from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
 import { buildUpiUri } from '../utils/upiQr';
 
@@ -223,8 +227,23 @@ export function CitizenServicesDesk({
         });
       }
     });
+    const unsubCloud = subscribeToPortalConfigInCloud((cloudData) => {
+      if (!active || !cloudData) return;
+      setPanConfig((prev) => ({
+        newPanFee: cloudData.newPanFee ?? prev?.newPanFee ?? 0,
+        correctionPanFee: cloudData.correctionPanFee ?? prev?.correctionPanFee ?? 0,
+        otherServiceDefaultFee:
+          cloudData.otherServiceDefaultFee ?? prev?.otherServiceDefaultFee ?? 0,
+        serviceFees: { ...(prev?.serviceFees || {}), ...(cloudData.serviceFees || {}) },
+        upiId: cloudData.upiId || prev?.upiId || '',
+        merchantName: cloudData.merchantName || prev?.merchantName || '',
+        hasQrImage: prev?.hasQrImage ?? false,
+        updatedAt: prev?.updatedAt ?? null,
+      }));
+    });
     return () => {
       active = false;
+      unsubCloud();
     };
   }, []);
 

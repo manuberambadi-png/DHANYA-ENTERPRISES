@@ -14,7 +14,11 @@ import {
 } from 'lucide-react';
 import { Language, MOBILE_DISPLAY } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
-import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import {
+  getPortalConfigFromCloud,
+  saveApplicationToCloud,
+  subscribeToPortalConfigInCloud,
+} from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
 
 interface PanPortalConfig {
@@ -219,8 +223,19 @@ export function CitizenPanDesk({
         }));
       }
     });
+    const unsubCloud = subscribeToPortalConfigInCloud((cloudData) => {
+      if (!active || !cloudData) return;
+      setConfig((prev) => ({
+        ...prev,
+        newPanFee: cloudData.newPanFee ?? prev.newPanFee,
+        correctionPanFee: cloudData.correctionPanFee ?? prev.correctionPanFee,
+        upiId: cloudData.upiId || prev.upiId,
+        merchantName: cloudData.merchantName || prev.merchantName,
+      }));
+    });
     return () => {
       active = false;
+      unsubCloud();
     };
   }, []);
 

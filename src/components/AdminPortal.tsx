@@ -45,6 +45,8 @@ import {
   listAllApplicationsForAdmin,
   listAllCitizenProfilesForAdmin,
   savePortalConfigToCloud,
+  subscribeToAdminApplicationsInCloud,
+  subscribeToAdminCitizenProfilesInCloud,
   updateApplicationStatusInCloud,
 } from '../utils/cloudPortalStore';
 import { WhatsAppIcon } from './SocialLinks';
@@ -406,6 +408,7 @@ export function AdminPortal({
   const [cloudAdminEmail, setCloudAdminEmail] = useState<string | null>(null);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
 
   // PAN Fees, Photo Studio Fees, Agent Portal URL & Paytm QR Scanner Config
   const [newPanFee, setNewPanFee] = useState('200');
@@ -559,9 +562,13 @@ export function AdminPortal({
           ? lang === 'kn'
             ? 'ಈ ವೆಬ್‌ಸೈಟ್ ಡೊಮೇನ್ ಅನ್ನು Firebase Console -> Authentication -> Authorized domains ನಲ್ಲಿ ಸೇರಿಸಬೇಕು.'
             : 'Please add this domain to Firebase Console -> Authentication -> Authorized domains.'
+          : msg.includes('popup-blocked') || msg.includes('cancelled-popup-request')
+          ? lang === 'kn'
+            ? 'ಬ್ರೌಸರ್ Google ಪಾಪ್-ಅಪ್ ಅನ್ನು ತಡೆದಿದೆ. ದಯವಿಟ್ಟು Pop-ups ಅನುಮತಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+            : 'Browser blocked the Google sign-in popup. Allow popups and try again.'
           : lang === 'kn'
-          ? 'Google ಕ್ಲೌಡ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
-          : 'Could not connect Google Cloud Sync. Please try again.'
+          ? `Google ಕ್ಲೌಡ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ${msg ? ` (${msg})` : ''}. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.`
+          : `Could not connect Google Cloud Sync${msg ? ` (${msg})` : ''}. Please try again.`
       );
     } finally {
       setCloudSyncBusy(false);
@@ -592,20 +599,22 @@ export function AdminPortal({
             headers: { Authorization: `Bearer ${token}` },
           }),
           isCloudAdmin
-            ? listAllApplicationsForAdmin().catch(() => {
+            ? listAllApplicationsForAdmin().catch((err: unknown) => {
+                const reason = err instanceof Error ? err.message : '';
                 cloudWarning =
                   lang === 'kn'
-                    ? 'Cloud ಅರ್ಜಿಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'
-                    : 'Could not read Cloud applications — please reconnect Google Cloud Sync.';
+                    ? `Cloud ಅರ್ಜಿಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ${reason ? `: ${reason}` : ' — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'}`
+                    : `Could not read Cloud applications${reason ? `: ${reason}` : ' — please reconnect Google Cloud Sync.'}`;
                 return [];
               })
             : Promise.resolve([]),
           isCloudAdmin
-            ? listAllCitizenProfilesForAdmin().catch(() => {
+            ? listAllCitizenProfilesForAdmin().catch((err: unknown) => {
+                const reason = err instanceof Error ? err.message : '';
                 cloudWarning =
                   lang === 'kn'
-                    ? 'Cloud ನಾಗರಿಕ ಖಾತೆಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'
-                    : 'Could not read Cloud citizen profiles — please reconnect Google Cloud Sync.';
+                    ? `Cloud ನಾಗರಿಕ ಖಾತೆಗಳನ್ನು ತರಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ${reason ? `: ${reason}` : ' — Google Cloud ಮರು-ಸಂಪರ್ಕಿಸಿ.'}`
+                    : `Could not read Cloud citizen profiles${reason ? `: ${reason}` : ' — please reconnect Google Cloud Sync.'}`;
                 return [];
               })
             : Promise.resolve([]),
@@ -630,6 +639,12 @@ export function AdminPortal({
         if (existing) {
           if (ca.status === 'completed' && existing.status !== 'completed') {
             mergedBatchMap.set(ca.batchId, { ...existing, status: 'completed' });
+          } else if (
+            isCloudAdmin &&
+            existing.status === 'completed' &&
+            ca.status !== 'completed'
+          ) {
+            void updateApplicationStatusInCloud(ca.batchId, 'completed').catch(() => undefined);
           }
           continue;
         }
@@ -779,6 +794,48 @@ export function AdminPortal({
         }
         setHasQrImage(Boolean(panData.hasQrImage));
         setQrUpdatedAt(panData.updatedAt || null);
+
+        // Bidirectional Cloud <-> Server portalConfig sync
+        if (preferCloud && cloudConfig) {
+          void fetch('/api/admin/pan-config', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              newPanFee: cloudConfig.newPanFee,
+              correctionPanFee: cloudConfig.correctionPanFee,
+              photoDigitalFee: cloudConfig.photoDigitalFee,
+              photoPrintFee: cloudConfig.photoPrintFee,
+              otherServiceDefaultFee: cloudConfig.otherServiceDefaultFee ?? 0,
+              serviceFees: cloudConfig.serviceFees || {},
+              upiId: cloudConfig.upiId,
+              merchantName: cloudConfig.merchantName,
+              agentPanPortalUrl: cloudConfig.agentPanPortalUrl,
+            }),
+          }).catch(() => undefined);
+        } else if (
+          isCloudAdmin &&
+          panData.updatedAt &&
+          (!cloudConfig ||
+            (!cloudConfig.upiId && Boolean(panData.upiId)) ||
+            (Object.keys(panData.serviceFees || {}).length >
+              Object.keys(cloudConfig.serviceFees || {}).length))
+        ) {
+          void savePortalConfigToCloud({
+            newPanFee: panData.newPanFee ?? 200,
+            correctionPanFee: panData.correctionPanFee ?? 200,
+            photoDigitalFee: panData.photoDigitalFee ?? 20,
+            photoPrintFee: panData.photoPrintFee ?? 50,
+            otherServiceDefaultFee: panData.otherServiceDefaultFee ?? 0,
+            serviceFees: panData.serviceFees || {},
+            upiId: panData.upiId || '',
+            merchantName: panData.merchantName || 'Dhanya Enterprises',
+            agentPanPortalUrl:
+              panData.agentPanPortalUrl || 'https://ruraleservices.com/agent/register_pan',
+          }).catch(() => undefined);
+        }
       }
 
       if (instantPortalsRes.ok) {
@@ -803,6 +860,11 @@ export function AdminPortal({
         setRelayOnline(Boolean(ipData.relayOnline));
         setLastRelayPollAt(ipData.lastRelayPollAt || null);
       }
+      if (isCloudAdmin && !cloudWarning) {
+        setLastCloudSyncAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      }
     } catch {
       setBatchError(
         lang === 'kn'
@@ -819,6 +881,130 @@ export function AdminPortal({
       void fetchBatches(adminToken);
     }
   }, [adminToken, cloudAdminEmail, fetchBatches]);
+
+  // Real-time Firestore sync + periodic background refresh while Admin Portal is open
+  useEffect(() => {
+    if (!adminToken) return;
+    const intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (deliveringBatchId || savingPanConfig) return;
+      void fetchBatches(adminToken);
+    }, 15000);
+
+    if (!cloudAdminEmail || !auth.currentUser?.emailVerified) {
+      return () => window.clearInterval(intervalId);
+    }
+
+    const unsubApps = subscribeToAdminApplicationsInCloud(
+      (cloudApps) => {
+        setBatches((prev) => {
+          const map = new Map<string, AdminBatchItem>();
+          for (const b of prev) map.set(b.batchId, b);
+          for (const ca of cloudApps) {
+            const existing = map.get(ca.batchId);
+            if (existing) {
+              const mergedStatus =
+                ca.status === 'completed' || existing.status === 'completed'
+                  ? 'completed'
+                  : 'pending';
+              map.set(ca.batchId, { ...existing, status: mergedStatus });
+            } else {
+              map.set(ca.batchId, {
+                batchId: ca.batchId,
+                referenceId: ca.referenceId,
+                clientUserId: ca.clientUserId || undefined,
+                name: ca.name,
+                phone: ca.phone,
+                email: ca.email || undefined,
+                serviceId: ca.serviceId,
+                serviceLabel: ca.serviceLabel,
+                village: ca.village,
+                notes: ca.notes,
+                ...(ca.applicationType === 'new' || ca.applicationType === 'correction'
+                  ? {
+                      panDetails: {
+                        applicationType: ca.applicationType,
+                        dob: ca.dob || undefined,
+                        fatherName: ca.fatherName || undefined,
+                        existingPan: ca.existingPan || undefined,
+                        correctionDetails: ca.correctionDetails || undefined,
+                      },
+                    }
+                  : {}),
+                ...(ca.paymentMethod === 'paytm_qr'
+                  ? {
+                      payment: {
+                        method: 'paytm_qr',
+                        amount: ca.paymentAmount,
+                        transactionId: ca.paymentUtr,
+                        status: 'submitted',
+                        paidAt: ca.createdAt,
+                      },
+                    }
+                  : {}),
+                status: ca.status,
+                createdAt: ca.createdAt,
+                expiresAt: ca.createdAt,
+                files: ca.fileNames.map((fname, idx) => ({
+                  fileId: `cloud-meta-${idx}`,
+                  originalName: fname,
+                  mimeType: fname.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+                  sizeBytes: 0,
+                  slotIndex: idx,
+                })),
+              });
+            }
+          }
+          return Array.from(map.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        });
+        setLastCloudSyncAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      },
+      (err) => {
+        const reason = err instanceof Error ? err.message : '';
+        setCloudSyncError(
+          lang === 'kn'
+            ? `ಲೈವ್ Cloud Sync ದೋಷ${reason ? `: ${reason}` : ''}`
+            : `Live Cloud Sync error${reason ? `: ${reason}` : ''}`
+        );
+      }
+    );
+
+    const unsubProfiles = subscribeToAdminCitizenProfilesInCloud(
+      (cloudProfiles) => {
+        setClientsList((prev) => {
+          const map = new Map<string, AdminClientAccount>();
+          for (const sc of prev) map.set(sc.userId.toLowerCase(), sc);
+          for (const cp of cloudProfiles) {
+            const key = cp.userId.toLowerCase();
+            const existing = map.get(key);
+            map.set(key, {
+              clientId: cp.uid,
+              userId: cp.userId,
+              name: cp.name,
+              phone: cp.phone,
+              email: cp.email,
+              createdAt: existing?.createdAt || cp.createdAt,
+              isCloudSynced: true,
+            });
+          }
+          return Array.from(map.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        });
+      },
+      () => undefined
+    );
+
+    return () => {
+      window.clearInterval(intervalId);
+      unsubApps();
+      unsubProfiles();
+    };
+  }, [adminToken, cloudAdminEmail, deliveringBatchId, savingPanConfig, fetchBatches, lang]);
 
   const persistPanConfig = async (overrides?: {
     qrBase64?: string;
@@ -2502,11 +2688,20 @@ export function AdminPortal({
                   )}
 
                   {cloudAdminEmail ? (
-                    <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-md">
+                    <div className="inline-flex flex-wrap items-center gap-2 bg-emerald-50 border border-emerald-300 text-emerald-900 px-2.5 py-1 rounded-md">
                       <Cloud className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                       <span className="font-mono text-[11px] font-bold">
                         {lang === 'kn' ? 'Cloud Sync ಸಕ್ರಿಯ' : 'Cloud Sync Active'} ({cloudAdminEmail})
+                        {lastCloudSyncAt ? ` · ${lastCloudSyncAt}` : ''}
                       </span>
+                      <button
+                        type="button"
+                        disabled={loadingBatches}
+                        onClick={() => adminToken && void fetchBatches(adminToken)}
+                        className="text-[10px] font-bold text-emerald-900 bg-emerald-200/80 hover:bg-emerald-300 px-1.5 py-0.5 rounded cursor-pointer disabled:opacity-60"
+                      >
+                        {lang === 'kn' ? 'ಈಗಲೇ ಸಿಂಕ್' : 'Sync Now'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleDisconnectCloudAdmin()}

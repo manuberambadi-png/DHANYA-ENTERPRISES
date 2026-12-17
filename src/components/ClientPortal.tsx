@@ -33,6 +33,7 @@ import {
   listMyApplicationsFromCloud,
   saveApplicationToCloud,
   saveCitizenProfileToCloud,
+  subscribeToMyApplicationsInCloud,
 } from '../utils/cloudPortalStore';
 import { CitizenInstantPrintDesk } from './CitizenInstantPrintDesk';
 import { CitizenPanDesk } from './CitizenPanDesk';
@@ -330,7 +331,9 @@ export function ClientPortal({
         }
         for (const s of serverItems) {
           const prev = mergedMap.get(s.batchId);
-          mergedMap.set(s.batchId, prev ? { ...s, status: prev.status } : s);
+          const mergedStatus =
+            s.status === 'completed' || prev?.status === 'completed' ? 'completed' : 'pending';
+          mergedMap.set(s.batchId, prev ? { ...s, status: mergedStatus } : s);
         }
         const merged = Array.from(mergedMap.values()).sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -398,6 +401,80 @@ export function ClientPortal({
     });
     return unsub;
   }, [clientToken, onAuthSuccess]);
+
+  useEffect(() => {
+    if (!clientToken || !cloudUid || !auth.currentUser?.emailVerified) return;
+    const unsub = subscribeToMyApplicationsInCloud(
+      cloudUid,
+      (cloudRecords) => {
+        setSubmissions((prev) => {
+          const mergedMap = new Map<string, ClientSubmissionItem>();
+          for (const item of prev) {
+            mergedMap.set(item.batchId, item);
+          }
+          for (const rec of cloudRecords) {
+            const existing = mergedMap.get(rec.batchId);
+            if (existing) {
+              const nextStatus =
+                existing.status === 'completed' || rec.status === 'completed'
+                  ? 'completed'
+                  : 'pending';
+              mergedMap.set(rec.batchId, { ...existing, status: nextStatus });
+            } else {
+              mergedMap.set(rec.batchId, {
+                batchId: rec.batchId,
+                referenceId: rec.referenceId,
+                serviceId: rec.serviceId,
+                serviceLabel: rec.serviceLabel,
+                village: rec.village,
+                notes: rec.notes,
+                ...(rec.applicationType === 'new' || rec.applicationType === 'correction'
+                  ? {
+                      panDetails: {
+                        applicationType: rec.applicationType,
+                        ...(rec.dob ? { dob: rec.dob } : {}),
+                        ...(rec.fatherName ? { fatherName: rec.fatherName } : {}),
+                        ...(rec.existingPan ? { existingPan: rec.existingPan } : {}),
+                        ...(rec.correctionDetails
+                          ? { correctionDetails: rec.correctionDetails }
+                          : {}),
+                      },
+                    }
+                  : {}),
+                ...(rec.paymentMethod === 'paytm_qr'
+                  ? {
+                      payment: {
+                        method: 'paytm_qr' as const,
+                        amount: rec.paymentAmount,
+                        transactionId: rec.paymentUtr,
+                        status: 'submitted' as const,
+                        paidAt: rec.createdAt,
+                      },
+                    }
+                  : {}),
+                status: rec.status,
+                createdAt: rec.createdAt,
+                files: rec.fileNames.map((fname, idx) => ({
+                  fileId: `cloud-${idx}`,
+                  originalName: fname,
+                  mimeType: 'application/octet-stream',
+                  sizeBytes: 0,
+                  slotIndex: idx,
+                })),
+              });
+            }
+          }
+          return Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        });
+      },
+      () => {
+        // fallback polling handles transient listener issues
+      }
+    );
+    return unsub;
+  }, [clientToken, cloudUid]);
 
   const suggestUserId = () => {
     const cleanWord =
@@ -1019,7 +1096,7 @@ export function ClientPortal({
       let existingCloud = await getCitizenProfileFromCloud(user.uid).catch(() => null);
 
       // If logged-in password user is linking Google for permanent backup, prefill from existing profile
-      if (!existingCloud && clientProfile && clientProfile.email.toLowerCase() === user.email.toLowerCase()) {
+      if (!existingCloud && clientProfile && (clientToken || clientProfile.email.toLowerCase() === user.email.toLowerCase())) {
         existingCloud = await saveCitizenProfileToCloud({
           name: clientProfile.name,
           phone: clientProfile.phone,
@@ -2437,6 +2514,19 @@ export function ClientPortal({
                 </button>
               </div>
             </div>
+
+            {errorMsg && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+            {infoMsg && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{infoMsg}</span>
+              </div>
+            )}
 
             {!cloudUid && (
               <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

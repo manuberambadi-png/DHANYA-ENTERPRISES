@@ -31,7 +31,11 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
-import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import {
+  getPortalConfigFromCloud,
+  saveApplicationToCloud,
+  subscribeToPortalConfigInCloud,
+} from '../utils/cloudPortalStore';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { SmartPaytmQr } from './SmartPaytmQr';
 import { buildUpiUri } from '../utils/upiQr';
@@ -241,14 +245,21 @@ export function CitizenInstantPrintDesk({
     ])
       .then(([serverCfg, cloudCfg]) => {
         if (!active) return;
-        const mergedFees: Record<string, number> = {
-          ...(cloudCfg?.serviceFees || {}),
-          ...(serverCfg?.serviceFees || {}),
-        };
+        const preferCloud = Boolean(cloudCfg && !serverCfg?.updatedAt);
+        const mergedFees: Record<string, number> = preferCloud
+          ? { ...(serverCfg?.serviceFees || {}), ...(cloudCfg?.serviceFees || {}) }
+          : { ...(cloudCfg?.serviceFees || {}), ...(serverCfg?.serviceFees || {}) };
         setConfig({
           serviceFees: mergedFees,
-          upiId: serverCfg?.upiId || cloudCfg?.upiId || '',
-          merchantName: serverCfg?.merchantName || cloudCfg?.merchantName || 'Dhanya Enterprises',
+          upiId:
+            (preferCloud ? cloudCfg?.upiId : serverCfg?.upiId || cloudCfg?.upiId) ||
+            cloudCfg?.upiId ||
+            '',
+          merchantName:
+            (preferCloud
+              ? cloudCfg?.merchantName
+              : serverCfg?.merchantName || cloudCfg?.merchantName) ||
+            'Dhanya Enterprises',
           hasQrImage: Boolean(serverCfg?.hasQrImage),
           updatedAt: serverCfg?.updatedAt || null,
         });
@@ -256,8 +267,20 @@ export function CitizenInstantPrintDesk({
       .finally(() => {
         if (active) setLoadingConfig(false);
       });
+
+    const unsubCloud = subscribeToPortalConfigInCloud((cloudCfg) => {
+      if (!active || !cloudCfg) return;
+      setConfig((prev) => ({
+        ...prev,
+        serviceFees: { ...(prev.serviceFees || {}), ...(cloudCfg.serviceFees || {}) },
+        upiId: cloudCfg.upiId || prev.upiId,
+        merchantName: cloudCfg.merchantName || prev.merchantName,
+      }));
+    });
+
     return () => {
       active = false;
+      unsubCloud();
     };
   }, []);
 

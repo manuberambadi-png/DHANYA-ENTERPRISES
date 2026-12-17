@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -489,3 +490,162 @@ export async function savePortalConfigToCloud(cfg: CloudPortalConfig): Promise<v
     handleFirestoreError(err, OperationType.WRITE, 'portalConfig/main');
   }
 }
+
+function mapDocToCloudApplication(
+  id: string,
+  data: Record<string, unknown>,
+  fallbackOwnerUid = ''
+): CloudApplicationRecord {
+  return {
+    batchId: String(data.batchId || id),
+    referenceId: String(data.referenceId || ''),
+    ownerUid: String(data.ownerUid || fallbackOwnerUid),
+    clientUserId: String(data.clientUserId || ''),
+    name: String(data.name || ''),
+    phone: String(data.phone || ''),
+    email: String(data.email || ''),
+    serviceId: String(data.serviceId || ''),
+    serviceLabel: String(data.serviceLabel || ''),
+    village: String(data.village || ''),
+    notes: String(data.notes || ''),
+    applicationType:
+      data.applicationType === 'new' ||
+      data.applicationType === 'correction' ||
+      data.applicationType === 'photo'
+        ? data.applicationType
+        : 'standard',
+    dob: String(data.dob || ''),
+    fatherName: String(data.fatherName || ''),
+    existingPan: String(data.existingPan || ''),
+    correctionDetails: String(data.correctionDetails || ''),
+    paymentAmount: Number(data.paymentAmount || 0),
+    paymentUtr: String(data.paymentUtr || ''),
+    paymentMethod: data.paymentMethod === 'paytm_qr' ? 'paytm_qr' : 'none',
+    fileNames: Array.isArray(data.fileNames)
+      ? data.fileNames.map((n) => String(n))
+      : [],
+    status: data.status === 'completed' ? 'completed' : 'pending',
+    createdAt: toIsoDate(data.createdAt),
+  };
+}
+
+export function subscribeToMyApplicationsInCloud(
+  uid: string,
+  onData: (records: CloudApplicationRecord[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!UID_RE.test(uid)) return () => {};
+  const q = query(
+    collection(db, 'applications'),
+    where('ownerUid', '==', uid),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => mapDocToCloudApplication(d.id, d.data() as Record<string, unknown>, uid))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      onData(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, 'applications');
+    }
+  );
+}
+
+export function subscribeToAdminApplicationsInCloud(
+  onData: (records: CloudApplicationRecord[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(collection(db, 'applications'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => mapDocToCloudApplication(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      onData(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, 'applications');
+    }
+  );
+}
+
+export function subscribeToAdminCitizenProfilesInCloud(
+  onData: (profiles: CloudCitizenProfile[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(collection(db, 'citizenProfiles'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            uid: String(data.uid || d.id),
+            userId: String(data.userId || ''),
+            name: String(data.name || ''),
+            phone: String(data.phone || ''),
+            email: String(data.email || ''),
+            role: 'citizen' as const,
+            createdAt: toIsoDate(data.createdAt),
+          };
+        })
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      onData(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, 'citizenProfiles');
+    }
+  );
+}
+
+export function subscribeToPortalConfigInCloud(
+  onData: (config: CloudPortalConfig | null) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'portalConfig', 'main'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const d = snap.data();
+      onData({
+        newPanFee: Number(d.newPanFee || 200),
+        correctionPanFee: Number(d.correctionPanFee || 200),
+        photoDigitalFee: Number(d.photoDigitalFee || 20),
+        photoPrintFee: Number(d.photoPrintFee || 50),
+        otherServiceDefaultFee: Math.max(
+          0,
+          Math.min(50000, Math.round(Number(d.otherServiceDefaultFee || 0)))
+        ),
+        serviceFees: parseServiceFeesJson(d.serviceFeesJson),
+        upiId: String(d.upiId || ''),
+        merchantName: String(d.merchantName || 'Dhanya Enterprises'),
+        agentPanPortalUrl: String(
+          d.agentPanPortalUrl || 'https://ruraleservices.com/agent/register_pan'
+        ),
+      });
+    },
+    () => {
+      // ignore transient listener errors for public config
+    }
+  );
+}
+

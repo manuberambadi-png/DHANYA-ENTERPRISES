@@ -24,7 +24,11 @@ import {
   renderPrintSheetCanvas,
   renderSinglePassportCanvas,
 } from '../utils/photoStudioEngine';
-import { getPortalConfigFromCloud, saveApplicationToCloud } from '../utils/cloudPortalStore';
+import {
+  getPortalConfigFromCloud,
+  saveApplicationToCloud,
+  subscribeToPortalConfigInCloud,
+} from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
 import { buildUpiUri } from '../utils/upiQr';
 
@@ -144,8 +148,22 @@ export function PhotoStudioDesk({
         });
       }
     });
+    const unsubCloud = subscribeToPortalConfigInCloud((cloudData) => {
+      if (!active || !cloudData) return;
+      setConfig((prev) => ({
+        newPanFee: cloudData.newPanFee ?? prev?.newPanFee ?? 200,
+        correctionPanFee: cloudData.correctionPanFee ?? prev?.correctionPanFee ?? 200,
+        photoDigitalFee: cloudData.photoDigitalFee ?? prev?.photoDigitalFee ?? 20,
+        photoPrintFee: cloudData.photoPrintFee ?? prev?.photoPrintFee ?? 50,
+        upiId: cloudData.upiId || prev?.upiId || '',
+        merchantName: cloudData.merchantName || prev?.merchantName || 'Dhanya Enterprises',
+        hasQrImage: prev?.hasQrImage ?? false,
+        updatedAt: prev?.updatedAt ?? null,
+      }));
+    });
     return () => {
       active = false;
+      unsubCloud();
     };
   }, []);
 
