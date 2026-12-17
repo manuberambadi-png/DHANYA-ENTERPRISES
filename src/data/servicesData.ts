@@ -183,7 +183,7 @@ export const WEBSITE_URL = 'https://www.dhanyaenterprises.co.in';
 export const WEBSITE_DISPLAY = 'www.dhanyaenterprises.co.in';
 
 export interface SocialLinkItem {
-  id: 'facebook' | 'instagram' | 'linkedin' | 'x' | 'whatsapp';
+  id: 'facebook' | 'instagram' | 'linkedin' | 'x' | 'whatsapp' | 'youtube';
   label: string;
   handle: string;
   url: string;
@@ -198,6 +198,12 @@ export const SOCIAL_LINKS: SocialLinkItem[] = [
     label: 'WhatsApp Channel',
     handle: 'Official Updates',
     url: WHATSAPP_CHANNEL_URL,
+  },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    handle: '@DHANYAENTERPRISES-h1c',
+    url: 'https://www.youtube.com/@DHANYAENTERPRISES-h1c',
   },
   {
     id: 'facebook',
