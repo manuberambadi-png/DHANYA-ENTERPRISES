@@ -355,6 +355,32 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
 
 export const SERVICE_POSTERS: FeaturedNoticeItem[] = [
   {
+    id: 'ration-card-service-poster',
+    serviceId: 'ration',
+    noticeCategory: 'gov',
+    posterVariant: 'ration-ekyc',
+    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)',
+    lastDateEn: 'Last Date: 31 December 2026 (31/12/2026)',
+    titleKn: 'ಪಡಿತರ ಚೀಟಿ (Ration Card) — e-KYC, ಹೊಸ ಸದಸ್ಯರ ಸೇರ್ಪಡೆ & ತಿದ್ದುಪಡಿ',
+    titleEn: 'Ration Card — e-KYC (31/12/2026), Member Add & Corrections',
+    descKn:
+      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC, ಹೊಸ ಸದಸ್ಯರ ಸೇರ್ಪಡೆ (Member Add) ಹಾಗೂ ತಿದ್ದುಪಡಿ ಸೇವೆಗಳು ತಕ್ಷಣ ಲಭ್ಯ. e-KYC ಕೊನೆಯ ದಿನಾಂಕ: 31/12/2026.',
+    descEn:
+      'Complete Karnataka Ahara Ration Card mandatory Aadhaar biometric e-KYC (before 31/12/2026), new member addition, address/name correction & card services at Dhanya Enterprises.',
+    highlightsKn: [
+      'BPL / APL / AAY ಪಡಿತರ ಚೀಟಿ ಎಲ್ಲಾ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC (31/12/2026 ರೊಳಗೆ)',
+      'ಹೊಸ ಸದಸ್ಯರ ಸೇರ್ಪಡೆ (Member Add), ಹೆಸರು / ವಿಳಾಸ ತಿದ್ದುಪಡಿ & ವರ್ಗಾವಣೆ ಸೇವೆ',
+      'ಹಾಲಿ ರೇಷನ್ ಕಾರ್ಡ್, ಕುಟುಂಬದ ಆಧಾರ್ ಕಾರ್ಡ್‌ಗಳು ಮತ್ತು OTP ಮೊಬೈಲ್ ತಂದರೇ ಸಾಕು',
+    ],
+    highlightsEn: [
+      'Biometric Aadhaar e-KYC for all BPL / APL / AAY family members (before 31/12/2026)',
+      'New member addition, name/address correction & card update support',
+      'Bring existing Ration Card, family Aadhaar cards & active OTP mobile number',
+    ],
+    waText:
+      'Dhanya Enterprises - Ration Card e-KYC / Member Add (Last Date 31 Dec 2026)\nI need assistance with my Ration Card.',
+  },
+  {
     id: 'rtc-bhoomi-poster',
     serviceId: 'rtc-ec',
     noticeCategory: 'land',

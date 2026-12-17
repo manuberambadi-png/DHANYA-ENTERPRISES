@@ -19,6 +19,7 @@ import {
 } from '../data/servicesData';
 import { BhoomiLandPoster } from './BhoomiLandPoster';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
+import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
 import { WhatsAppIcon } from './SocialLinks';
 
 interface ServicePostersGalleryProps {
@@ -132,6 +133,9 @@ export function ServicePostersGallery({
     title: string,
     mode: 'thumb' | 'stage' | 'modal'
   ) => {
+    if (item.posterVariant === 'ration-ekyc') {
+      return <RationEkycOfficialPoster zoomed={mode === 'modal'} />;
+    }
     if (item.posterVariant === 'rtc' || item.posterVariant === 'mr') {
       return (
         <BhoomiLandPoster
@@ -167,7 +171,9 @@ export function ServicePostersGallery({
   ];
 
   const isCustomActivePoster =
-    activeItem.posterVariant === 'rtc' || activeItem.posterVariant === 'mr';
+    activeItem.posterVariant === 'ration-ekyc' ||
+    activeItem.posterVariant === 'rtc' ||
+    activeItem.posterVariant === 'mr';
 
   return (
     <section
@@ -277,6 +283,11 @@ export function ServicePostersGallery({
                 </div>
 
                 <div>
+                  {(activeItem.lastDateKn || activeItem.lastDateEn) && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-50 border border-red-200 text-xs font-bold text-red-900 mb-2.5 tabular-nums">
+                      <span>{lang === 'kn' ? activeItem.lastDateKn : activeItem.lastDateEn}</span>
+                    </div>
+                  )}
                   <h3 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
                     {activeTitle}
                   </h3>
@@ -367,7 +378,9 @@ export function ServicePostersGallery({
               const title = lang === 'kn' ? item.titleKn : item.titleEn;
               const isSelected = idx === selectedIndex;
               const isCustomThumb =
-                item.posterVariant === 'rtc' || item.posterVariant === 'mr';
+                item.posterVariant === 'ration-ekyc' ||
+                item.posterVariant === 'rtc' ||
+                item.posterVariant === 'mr';
 
               return (
                 <button
