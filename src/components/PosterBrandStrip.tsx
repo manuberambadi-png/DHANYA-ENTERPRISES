@@ -1,5 +1,10 @@
-import { MapPin, Phone } from 'lucide-react';
-import { LANDLINE_DISPLAY, Language, MOBILE_DISPLAY } from '../data/servicesData';
+import { Globe, MapPin, Phone } from 'lucide-react';
+import {
+  LANDLINE_DISPLAY,
+  Language,
+  MOBILE_DISPLAY,
+  WEBSITE_DISPLAY,
+} from '../data/servicesData';
 
 interface PosterBrandStripProps {
   lang: Language;
@@ -37,13 +42,19 @@ export function PosterBrandStrip({ lang, zoomed = false }: PosterBrandStripProps
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 shrink-0 font-mono text-[10px] sm:text-[11px] font-bold text-white tabular-nums pl-10 sm:pl-0">
-        <span className="inline-flex items-center gap-1">
-          <Phone className="w-3 h-3 text-amber-400" aria-hidden="true" />
-          <span>{LANDLINE_DISPLAY}</span>
+      <div className="flex flex-col items-start sm:items-end gap-1 shrink-0 font-mono text-[10px] sm:text-[11px] font-bold text-white tabular-nums pl-10 sm:pl-0">
+        <span className="inline-flex items-center gap-1 text-amber-300">
+          <Globe className="w-3 h-3 text-amber-400 shrink-0" aria-hidden="true" />
+          <span>{WEBSITE_DISPLAY}</span>
         </span>
-        <span className="text-slate-400">|</span>
-        <span className="text-emerald-300">WA: {MOBILE_DISPLAY}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <Phone className="w-3 h-3 text-amber-400" aria-hidden="true" />
+            <span>{LANDLINE_DISPLAY}</span>
+          </span>
+          <span className="text-slate-400">|</span>
+          <span className="text-emerald-300">WA: {MOBILE_DISPLAY}</span>
+        </div>
       </div>
     </div>
   );

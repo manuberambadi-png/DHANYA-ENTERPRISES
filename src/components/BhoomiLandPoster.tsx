@@ -2,12 +2,13 @@ import {
   CheckCircle2,
   FileCheck2,
   FileSpreadsheet,
+  Globe,
   MapPinned,
   Phone,
   QrCode,
   ShieldCheck,
 } from 'lucide-react';
-import { LANDLINE_DISPLAY, MOBILE_DISPLAY } from '../data/servicesData';
+import { LANDLINE_DISPLAY, MOBILE_DISPLAY, WEBSITE_DISPLAY } from '../data/servicesData';
 import { BrandLogo } from './BrandLogo';
 
 interface BhoomiLandPosterProps {
@@ -229,13 +230,19 @@ export function BhoomiLandPoster({
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3 shrink-0 font-mono text-[11px] sm:text-xs font-bold text-white tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <Phone className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-            <span>{LANDLINE_DISPLAY}</span>
+        <div className="flex flex-col items-start sm:items-end gap-1 shrink-0 font-mono text-[10px] sm:text-[11px] font-bold text-white tabular-nums pl-10 sm:pl-0">
+          <span className="inline-flex items-center gap-1 text-amber-300">
+            <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+            <span>{WEBSITE_DISPLAY}</span>
           </span>
-          <span className="text-slate-400">|</span>
-          <span className="text-emerald-300">WhatsApp: {MOBILE_DISPLAY}</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1">
+              <Phone className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+              <span>{LANDLINE_DISPLAY}</span>
+            </span>
+            <span className="text-slate-400">|</span>
+            <span className="text-emerald-300">WhatsApp: {MOBILE_DISPLAY}</span>
+          </div>
         </div>
       </div>
     </div>
