@@ -17,6 +17,8 @@ import {
   Language,
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
+import { BeatForesterOfficialPoster } from './BeatForesterOfficialPoster';
+import { PosterBrandStrip } from './PosterBrandStrip';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
 import { WhatsAppIcon } from './SocialLinks';
@@ -178,16 +180,21 @@ export function FeaturedNoticesSection({
                       className="group relative w-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-800"
                     >
                       <ProtectedPosterFrame>
-                        {current.posterVariant === 'ration-ekyc' ? (
+                        {current.posterVariant === 'beat-forester' ? (
+                          <BeatForesterOfficialPoster />
+                        ) : current.posterVariant === 'ration-ekyc' ? (
                           <RationEkycOfficialPoster />
                         ) : (
-                          <img
-                            src={current.imageSrc}
-                            alt={currentTitle}
-                            draggable={false}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-[340px] sm:h-[460px] object-contain mx-auto bg-white pointer-events-none select-none"
-                          />
+                          <div className="bg-white">
+                            <img
+                              src={current.imageSrc}
+                              alt={currentTitle}
+                              draggable={false}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-[300px] sm:h-[400px] object-contain mx-auto bg-white pointer-events-none select-none"
+                            />
+                            <PosterBrandStrip lang={lang} />
+                          </div>
                         )}
                       </ProtectedPosterFrame>
                       <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
@@ -277,11 +284,13 @@ export function FeaturedNoticesSection({
           {activeNotices.length > 1 && (
             <div
               className={`mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 gap-3 ${
-                activeNotices.length >= 4
-                  ? 'sm:grid-cols-2 lg:grid-cols-4'
-                  : activeNotices.length === 3
-                    ? 'sm:grid-cols-3'
-                    : 'sm:grid-cols-2'
+                activeNotices.length >= 5
+                  ? 'sm:grid-cols-2 lg:grid-cols-5'
+                  : activeNotices.length === 4
+                    ? 'sm:grid-cols-2 lg:grid-cols-4'
+                    : activeNotices.length === 3
+                      ? 'sm:grid-cols-3'
+                      : 'sm:grid-cols-2'
               }`}
             >
               {activeNotices.map((item, idx) => {
@@ -300,7 +309,9 @@ export function FeaturedNoticesSection({
                         : 'bg-white border-slate-200 text-slate-800 hover:border-blue-800/40'
                     }`}
                   >
-                    {item.posterVariant === 'ration-ekyc' ? (
+                    {item.posterVariant === 'beat-forester' ? (
+                      <BeatForesterOfficialPoster compact />
+                    ) : item.posterVariant === 'ration-ekyc' ? (
                       <RationEkycOfficialPoster compact />
                     ) : (
                       <img
@@ -364,16 +375,21 @@ export function FeaturedNoticesSection({
               </button>
             </div>
             <ProtectedPosterFrame className="rounded-xl">
-              {zoomedPoster.posterVariant === 'ration-ekyc' ? (
+              {zoomedPoster.posterVariant === 'beat-forester' ? (
+                <BeatForesterOfficialPoster zoomed />
+              ) : zoomedPoster.posterVariant === 'ration-ekyc' ? (
                 <RationEkycOfficialPoster zoomed />
               ) : (
-                <img
-                  src={zoomedPoster.imageSrc}
-                  alt={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
-                  draggable={false}
-                  referrerPolicy="no-referrer"
-                  className="w-full max-h-[80vh] object-contain mx-auto pointer-events-none select-none"
-                />
+                <div className="bg-white">
+                  <img
+                    src={zoomedPoster.imageSrc}
+                    alt={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    className="w-full max-h-[72vh] object-contain mx-auto pointer-events-none select-none"
+                  />
+                  <PosterBrandStrip lang={lang} zoomed />
+                </div>
               )}
             </ProtectedPosterFrame>
           </div>

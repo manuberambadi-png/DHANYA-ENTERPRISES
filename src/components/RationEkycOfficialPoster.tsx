@@ -8,7 +8,7 @@ import {
   User,
 } from 'lucide-react';
 import { LANDLINE_DISPLAY, MOBILE_DISPLAY } from '../data/servicesData';
-import { CivicCrest } from './CivicCrest';
+import { BrandLogo } from './BrandLogo';
 
 interface RationEkycOfficialPosterProps {
   compact?: boolean;
@@ -41,26 +41,24 @@ export function RationEkycOfficialPoster({
     >
       {/* Top Official Department-Style Header */}
       <div className="bg-[#0A1E3D] text-white px-4 sm:px-6 py-3.5 sm:py-4 border-b-4 border-amber-400">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="shrink-0 rounded-lg border border-amber-400/50 bg-white/5 p-1">
-              <CivicCrest className="w-9 h-9 sm:w-11 sm:h-11" />
-            </div>
-            <div className="min-w-0 text-left">
-              <p className="text-[10px] sm:text-xs font-semibold text-amber-300 tracking-wide truncate">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 text-left flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-0.5">
+              <p className="text-[10px] sm:text-xs font-semibold text-amber-300 tracking-wide">
                 ಆಹಾರ, ನಾಗರಿಕ ಸರಬರಾಜು ಮತ್ತು ಗ್ರಾಹಕರ ವ್ಯವಹಾರಗಳ ಇಲಾಖೆ (Ahara)
               </p>
-              <h4 className="text-base sm:text-2xl font-bold text-white leading-tight mt-0.5">
-                ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC
-              </h4>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 border border-amber-400/50 text-[10px] font-bold text-amber-300">
+                <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                <span>BPL • APL • AAY</span>
+              </span>
             </div>
+            <h4 className="text-base sm:text-2xl font-bold text-white leading-tight">
+              ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC
+            </h4>
           </div>
 
-          <div className="hidden sm:flex flex-col items-end shrink-0">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/10 border border-amber-400/50 text-[11px] font-bold text-amber-300">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>BPL • APL • AAY</span>
-            </span>
+          <div className="shrink-0 self-start sm:self-center bg-white rounded-lg px-2 py-1 border-2 border-amber-400 shadow-xs">
+            <BrandLogo compact className="h-8 sm:h-10 w-auto" />
           </div>
         </div>
       </div>
@@ -206,12 +204,19 @@ export function RationEkycOfficialPoster({
           zoomed ? 'pb-3' : 'pb-11 sm:pb-3 sm:pr-48'
         }`}
       >
-        <div className="min-w-0">
-          <div className="text-xs sm:text-sm font-bold text-amber-400">
-            ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (DHANYA ENTERPRISES)
-          </div>
-          <div className="text-[10px] sm:text-[11px] text-slate-300 truncate">
-            ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, KSRTC ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ಗುಂಡ್ಲುಪೇಟೆ – 571111
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/pwa-192x192.png"
+            alt="Dhanya Enterprises"
+            className="w-8 h-8 rounded-md bg-white border border-amber-400/70 shrink-0 object-contain"
+          />
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-bold text-amber-400">
+              ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (DHANYA ENTERPRISES)
+            </div>
+            <div className="text-[10px] sm:text-[11px] text-slate-300 leading-snug">
+              ಊಟಿ–ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ – 571111
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0 font-mono text-[11px] sm:text-xs font-bold text-white tabular-nums">

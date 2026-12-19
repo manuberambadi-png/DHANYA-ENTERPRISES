@@ -238,7 +238,7 @@ export interface FeaturedNoticeItem {
   serviceId: string;
   noticeCategory: Exclude<NoticeCategory, 'all'>;
   imageSrc?: string;
-  posterVariant?: 'ration-ekyc' | 'rtc' | 'mr';
+  posterVariant?: 'ration-ekyc' | 'beat-forester' | 'rtc' | 'mr';
   /** Optional ISO timestamp (e.g. '2026-12-22T23:59:59+05:30'). Automatically hidden after this date/time. */
   expiresAt?: string;
   lastDateKn?: string;
@@ -253,6 +253,37 @@ export interface FeaturedNoticeItem {
 }
 
 export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
+  {
+    id: 'beat-forester-2026',
+    serviceId: 'all-online',
+    noticeCategory: 'urgent',
+    posterVariant: 'beat-forester',
+    expiresAt: '2026-12-22T23:59:59+05:30',
+    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 22 ಡಿಸೆಂಬರ್ 2026 (22/12/2026)',
+    lastDateEn: 'Last Date: 22 December 2026 (22/12/2026)',
+    titleKn:
+      'ಕರ್ನಾಟಕ ಪರೀಕ್ಷಾ ಪ್ರಾಧಿಕಾರ (KEA) — ಗಸ್ತು ಅರಣ್ಯ ಪಾಲಕರು (Beat Foresters RPC & KK) ನೇಮಕಾತಿ 2026',
+    titleEn:
+      'Karnataka Examinations Authority — Direct Recruitment to Beat Foresters (RPC & KK) 2026',
+    descKn:
+      'ಕರ್ನಾಟಕ ಅರಣ್ಯ ಇಲಾಖೆಯ ಗಸ್ತು ಅರಣ್ಯ ಪಾಲಕರು (Beat Foresters / Forest Guard) ಹುದ್ದೆಗಳಿಗೆ (RPC & KK) KEA ಮೂಲಕ ನೇರ ನೇಮಕಾತಿ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಆಹ್ವಾನಿಸಲಾಗಿದೆ. 22/12/2026 ರೊಳಗೆ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.',
+    descEn:
+      'Karnataka Examinations Authority (KEA) invites online applications for Direct Recruitment to the posts of Beat Foresters in Karnataka (RPC and KK) – 2026. Total 450 vacancies (355 RPC, 95 KK). Apply before 22/12/2026.',
+    highlightsKn: [
+      'ಒಟ್ಟು 450 ಹುದ್ದೆಗಳು — RPC (ಮೂಲ ವೃಂದ): 355 | KK (ಕಲ್ಯಾಣ ಕರ್ನಾಟಕ): 95',
+      'ವಿದ್ಯಾರ್ಹತೆ: ದ್ವಿತೀಯ ಪಿಯುಸಿ (2nd PUC / 12th Pass) ಅಥವಾ ತತ್ಸಮಾನ ವಿದ್ಯಾರ್ಹತೆ',
+      'ಅರ್ಜಿ ಸಲ್ಲಿಸಲು ಕೊನೆಯ ದಿನಾಂಕ: 22/12/2026 (ಶುಲ್ಕ ಪಾವತಿ ಕೊನೆಯ ದಿನ: 23/12/2026)',
+      'SSLC/PUC ಅಂಕಪಟ್ಟಿ, ಆಧಾರ್, ಫೋಟೋ, ಸಹಿ ಹಾಗೂ ಮೀಸಲಾತಿ ದಾಖಲೆಗಳೊಂದಿಗೆ ವಾಟ್ಸಾಪ್ (8971691220) ಮೂಲಕವೂ ಅರ್ಜಿ ಸಲ್ಲಿಸಬಹುದು',
+    ],
+    highlightsEn: [
+      'Total 450 vacancies — RPC: 355 posts | Kalyana Karnataka (KK): 95 posts',
+      'Qualification: 2nd PUC / Class 12 pass (or equivalent)',
+      'Last date to apply online: 22/12/2026 (Fee payment last date: 23/12/2026)',
+      'Bring or send SSLC/PUC marks cards, Aadhaar, photo, signature & category certs via WhatsApp (8971691220)',
+    ],
+    waText:
+      'Dhanya Enterprises - KEA Beat Foresters (RPC & KK) 2026 (Last Date 22/12/2026)\nI want to apply online for the Beat Forester post.',
+  },
   {
     id: 'ration-ekyc-2026',
     serviceId: 'ration',

@@ -18,6 +18,7 @@ import {
   WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import { BhoomiLandPoster } from './BhoomiLandPoster';
+import { PosterBrandStrip } from './PosterBrandStrip';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
 import { WhatsAppIcon } from './SocialLinks';
@@ -147,19 +148,24 @@ export function ServicePostersGallery({
 
     const heightClass =
       mode === 'modal'
-        ? 'max-h-[72vh]'
+        ? 'max-h-[64vh]'
         : mode === 'stage'
-        ? 'h-[310px] sm:h-[360px]'
+        ? 'h-[260px] sm:h-[305px]'
         : 'h-32 sm:h-36';
 
     return (
-      <img
-        src={item.imageSrc}
-        alt={title}
-        draggable={false}
-        referrerPolicy="no-referrer"
-        className={`w-full object-contain mx-auto bg-slate-950/5 pointer-events-none select-none ${heightClass}`}
-      />
+      <div className="bg-white">
+        <img
+          src={item.imageSrc}
+          alt={title}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className={`w-full object-contain mx-auto bg-slate-950/5 pointer-events-none select-none ${heightClass}`}
+        />
+        {mode !== 'thumb' && (
+          <PosterBrandStrip lang={lang} zoomed={mode === 'modal'} />
+        )}
+      </div>
     );
   };
 

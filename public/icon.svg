@@ -1,44 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0E2A56" />
-      <stop offset="100%" stop-color="#071630" />
-    </linearGradient>
-    <linearGradient id="globe" x1="176" y1="120" x2="336" y2="280" gradientUnits="userSpaceOnUse">
+    <linearGradient id="globeGrad" x1="205" y1="125" x2="365" y2="315" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="55%" stop-color="#1D4ED8" />
-      <stop offset="100%" stop-color="#0B3C8C" />
+      <stop offset="52%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#0A2463" />
     </linearGradient>
-    <linearGradient id="orbit" x1="145" y1="245" x2="365" y2="155" gradientUnits="userSpaceOnUse">
+    <linearGradient id="ringGrad" x1="125" y1="270" x2="430" y2="170" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#EA580C" />
       <stop offset="50%" stop-color="#F59E0B" />
       <stop offset="100%" stop-color="#FBBF24" />
     </linearGradient>
   </defs>
 
-  <!-- Full-bleed Official Navy Canvas -->
-  <rect width="512" height="512" fill="url(#bg)" />
+  <!-- Crisp Bright White Rounded Emblem matching Official Dhanya Enterprises Logo -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#FFFFFF" stroke="#0B3C8C" stroke-width="18" />
 
-  <!-- Subtle Gold Framing Ring -->
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#FBBF24" stroke-opacity="0.28" stroke-width="4" />
+  <!-- Digital Pixel Sparks (Left of Laptop) -->
+  <rect x="44" y="166" width="28" height="28" rx="4" fill="#F59E0B" />
+  <rect x="82" y="148" width="22" height="22" rx="4" fill="#FBBF24" />
+  <rect x="58" y="206" width="22" height="22" rx="4" fill="#EA580C" />
+  <rect x="90" y="196" width="18" height="18" rx="3" fill="#0B3C8C" />
+  <rect x="74" y="236" width="24" height="24" rx="4" fill="#1D4ED8" />
 
-  <!-- White Emblem Card / Laptop Screen -->
-  <rect x="116" y="102" width="280" height="196" rx="26" fill="#FFFFFF" />
-  <rect x="128" y="114" width="256" height="172" rx="16" fill="#F3F6FA" />
+  <!-- Royal Blue Laptop Screen Frame -->
+  <rect
+    x="116"
+    y="104"
+    width="330"
+    height="218"
+    rx="22"
+    fill="#FFFFFF"
+    stroke="#0B3C8C"
+    stroke-width="20"
+  />
 
-  <!-- Laptop Base Accent -->
-  <path d="M90 310 H422 L404 334 C400 340 393 343 386 343 H126 C119 343 112 340 108 334 Z" fill="#FBBF24" />
-  <rect x="218" y="319" width="76" height="8" rx="4" fill="#0A1E3D" />
+  <!-- Royal Blue Laptop Base -->
+  <path
+    d="M78 334 H470 L448 368 C443 375 436 379 427 379 H121 C112 379 105 375 100 368 Z"
+    fill="#0B3C8C"
+  />
+  <rect x="234" y="346" width="90" height="12" rx="6" fill="#93C5FD" />
 
-  <!-- Globe Inside Emblem -->
-  <circle cx="256" cy="200" r="68" fill="url(#globe)" />
-  <path d="M230 140 C248 134 276 138 294 152 C282 166 270 172 256 172 C242 172 236 186 248 194 C260 202 254 220 239 226 C222 228 208 214 204 194 C202 172 214 148 230 140 Z" fill="#FFFFFF" fill-opacity="0.9" />
-  <path d="M286 184 C300 186 312 204 306 220 C300 236 284 244 268 242 C274 224 272 204 286 184 Z" fill="#FFFFFF" fill-opacity="0.75" />
+  <!-- Vivid Blue Globe Inside Laptop -->
+  <circle cx="281" cy="213" r="88" fill="url(#globeGrad)" />
 
-  <!-- Signature Amber Orbit Swoosh -->
-  <path d="M158 218 C176 246 238 250 296 224 C346 202 372 168 354 144 C348 136 334 134 320 136 C340 142 346 164 324 188 C298 216 232 232 186 216 C166 208 158 194 164 180 C152 192 150 208 158 218 Z" fill="url(#orbit)" />
+  <!-- Stylized White Continents -->
+  <path
+    d="M248 136 C270 128 306 132 328 150 C314 168 299 176 281 176 C263 176 256 194 270 205 C284 216 277 238 259 245 C238 248 220 230 216 205 C212 176 226 146 248 136 Z"
+    fill="#FFFFFF"
+    fill-opacity="0.92"
+  />
+  <path
+    d="M321 190 C339 194 353 216 346 238 C339 256 318 267 299 264 C307 242 303 216 321 190 Z"
+    fill="#FFFFFF"
+    fill-opacity="0.78"
+  />
 
-  <!-- Crisp Brand Typography -->
-  <text x="256" y="408" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="800" font-size="48" letter-spacing="3">DHANYA</text>
-  <text x="256" y="446" text-anchor="middle" fill="#FBBF24" font-family="sans-serif" font-weight="700" font-size="22" letter-spacing="4">E-SEVA · 571111</text>
+  <!-- Signature Orange-Gold Orbit Swoosh -->
+  <path
+    d="M154 236 C176 272 256 276 333 243 C398 214 431 170 409 141 C401 130 384 127 366 130 C391 137 398 166 369 196 C336 232 250 254 191 232 C166 222 154 203 162 185 C147 200 143 222 154 236 Z"
+    fill="url(#ringGrad)"
+  />
+
+  <!-- Official Orange Accent Swoosh Under Laptop -->
+  <path
+    d="M116 426 C206 394 338 408 438 386 C378 430 246 436 116 426 Z"
+    fill="#F97316"
+  />
 </svg>

@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -51,6 +52,7 @@ import {
 } from '../utils/cloudPortalStore';
 import { WhatsAppIcon } from './SocialLinks';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
+import { SocialPosterStudio } from './SocialPosterStudio';
 import { SmartPaytmQr } from './SmartPaytmQr';
 import { extractUpiFromQrDataUrl, normalizeQrImageToPng } from '../utils/upiQr';
 
@@ -394,9 +396,9 @@ export function AdminPortal({
   const [bioStatusMsg, setBioStatusMsg] = useState<string | null>(null);
   const [bioStatusErr, setBioStatusErr] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'documents' | 'clients' | 'panSettings' | 'photoStudio'>(
-    'documents'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'documents' | 'clients' | 'panSettings' | 'photoStudio' | 'socialPoster'
+  >('documents');
   const [batches, setBatches] = useState<AdminBatchItem[]>([]);
   const [clientsList, setClientsList] = useState<AdminClientAccount[]>([]);
   const [loadingBatches, setLoadingBatches] = useState(false);
@@ -2813,6 +2815,22 @@ export function AdminPortal({
                         : 'Photo Studio (Shop)'}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('socialPoster')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'socialPoster'
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <Share2 className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'ಸೋಶಿಯಲ್ ಪೋಸ್ಟರ್ (IG/FB/YT)'
+                        : 'Social Poster (IG/FB/YT)'}
+                    </span>
+                  </button>
                 </div>
 
                 <button
@@ -2882,7 +2900,9 @@ export function AdminPortal({
             )}
 
             {/* Photo Studio OR Paytm QR & Fee Settings OR Registered Clients Table OR 6-Column Document Submissions */}
-            {activeTab === 'photoStudio' ? (
+            {activeTab === 'socialPoster' ? (
+              <SocialPosterStudio lang={lang} />
+            ) : activeTab === 'photoStudio' ? (
               <PhotoStudioDesk lang={lang} isOwnerMode={true} />
             ) : activeTab === 'panSettings' ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
