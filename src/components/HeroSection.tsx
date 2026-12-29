@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Clock, Globe, MapPin, Phone } from 'lucide-react';
 import {
   COPY,
-  LANDLINE_TEL,
   Language,
   MOBILE_TEL,
   WEBSITE_DISPLAY,
@@ -179,22 +178,6 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                     </dd>
                   </div>
                 </dl>
-
-                <div className="pt-2.5 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <a
-                    href={`tel:${LANDLINE_TEL}`}
-                    className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:border-blue-900 text-xs font-semibold text-slate-900 whitespace-nowrap transition-colors"
-                  >
-                    <Phone className="w-3.5 h-3.5 text-[#0A1E3D] shrink-0" aria-hidden="true" />
-                    <span>{t.callOfficeLabel}</span>
-                  </a>
-                  <a
-                    href="#contact"
-                    className="flex items-center justify-center px-3 py-1.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold whitespace-nowrap transition-colors"
-                  >
-                    {t.primaryCta}
-                  </a>
-                </div>
               </div>
             </div>
           </div>

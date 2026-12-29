@@ -1,19 +1,15 @@
 import {
   ExternalLink,
   MapPin,
-  Phone,
 } from 'lucide-react';
 import {
   COPY,
-  LANDLINE_TEL,
   Language,
-  MOBILE_TEL,
   WEBSITE_DISPLAY,
   WEBSITE_URL,
-  WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import type { ClientProfile } from './ClientPortal';
-import { SocialLinks, WhatsAppIcon } from './SocialLinks';
+import { SocialLinks } from './SocialLinks';
 
 interface ContactSectionProps {
   lang: Language;
@@ -34,13 +30,11 @@ export function ContactSection({ lang }: ContactSectionProps) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-7">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-            {/* Left: Official Gundlupet Office Address & Details */}
-            <div className="lg:col-span-7 space-y-5">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight leading-snug [text-wrap:balance]">
-                  {t.contactHeading}
-                </h2>
-              </div>
+            {/* Left: Official Gundlupet Office Address & Map */}
+            <div className="lg:col-span-7 space-y-4">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight leading-snug [text-wrap:balance]">
+                {t.contactHeading}
+              </h2>
 
               <div className="rounded-lg bg-[#0A1E3D] text-white p-4 sm:p-5 border-b-2 border-amber-400 space-y-3">
                 <div className="flex items-start gap-3">
@@ -72,91 +66,38 @@ export function ContactSection({ lang }: ContactSectionProps) {
                   </span>
                 </a>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
-                <div>
-                  <div className="font-bold text-slate-800">{t.emailLabel}</div>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <a
-                      href="mailto:dhanyaenterpris@gmail.com"
-                      className="text-blue-800 underline"
-                    >
-                      dhanyaenterpris@gmail.com
-                    </a>
-                    <span className="text-slate-400" aria-hidden="true">
-                      ·
-                    </span>
-                    <a
-                      href={WEBSITE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline font-medium text-slate-700 hover:text-blue-900"
-                    >
-                      {WEBSITE_DISPLAY}
-                    </a>
-                  </p>
-                </div>
-                <div>
-                  <div className="font-bold text-slate-800">{t.timingsLabel}</div>
-                  <p className="text-slate-600 mt-1 leading-relaxed tabular-nums">
-                    {t.centerTimings}
-                  </p>
-                </div>
-              </div>
             </div>
 
-            {/* Right: Direct Call, WhatsApp & Social Links */}
-            <div className="lg:col-span-5 space-y-4 lg:pt-1">
-              <div className="text-xs font-bold text-slate-900">{t.phoneLabel}</div>
-              <div className="space-y-2.5">
-                <a
-                  href={`tel:${MOBILE_TEL}`}
-                  className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0A1E3D] hover:bg-blue-950 text-white transition-colors"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
-                    <Phone className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div className="text-sm font-bold text-white">
-                    {lang === 'kn' ? 'ಈಗಲೇ ಕರೆ ಮಾಡಿ' : 'Call Now'}
-                  </div>
-                </a>
-
-                <a
-                  href={`tel:${LANDLINE_TEL}`}
-                  className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#F3F6FA] border border-slate-200 hover:border-blue-800 transition-colors"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-800 shrink-0">
-                    <Phone className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    {t.callOfficeLabel}
-                  </div>
-                </a>
-
-                <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                      <WhatsAppIcon className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-semibold text-emerald-100">
-                        {t.officialWaLabel}
-                      </div>
-                      <div className="text-sm font-bold text-white">
-                        {lang === 'kn' ? 'WhatsApp ಸಂದೇಶ ಕಳುಹಿಸಿ' : 'Message on WhatsApp'}
-                      </div>
-                    </div>
-                  </div>
-                  <ExternalLink className="w-4 h-4 text-emerald-100 shrink-0" aria-hidden="true" />
-                </a>
+            {/* Right: Email, Website, Timings & Social Links (Call/WhatsApp live only at top) */}
+            <div className="lg:col-span-5 space-y-4 lg:pt-1 text-xs sm:text-sm">
+              <div>
+                <div className="font-bold text-slate-800">{t.emailLabel}</div>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <a
+                    href="mailto:dhanyaenterpris@gmail.com"
+                    className="text-blue-800 underline"
+                  >
+                    dhanyaenterpris@gmail.com
+                  </a>
+                  <span className="text-slate-400" aria-hidden="true">
+                    ·
+                  </span>
+                  <a
+                    href={WEBSITE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-medium text-slate-700 hover:text-blue-900"
+                  >
+                    {WEBSITE_DISPLAY}
+                  </a>
+                </p>
               </div>
-              <p className="text-xs font-medium text-slate-600">{t.deskWhatsAppNote}</p>
-
+              <div>
+                <div className="font-bold text-slate-800">{t.timingsLabel}</div>
+                <p className="text-slate-600 mt-1 leading-relaxed tabular-nums">
+                  {t.centerTimings}
+                </p>
+              </div>
               <div className="pt-3 border-t border-slate-200">
                 <div className="text-xs font-bold text-slate-800 mb-2.5">{t.socialLabel}</div>
                 <SocialLinks variant="light" />

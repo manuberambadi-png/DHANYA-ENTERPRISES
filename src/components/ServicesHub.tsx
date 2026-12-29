@@ -1,6 +1,5 @@
-import { CheckSquare, Landmark, LayoutList } from 'lucide-react';
-import { CategoryId, Language, SERVICES } from '../data/servicesData';
-import { BankingSection } from './BankingSection';
+import { CheckSquare, Folder } from 'lucide-react';
+import { CategoryId, Language } from '../data/servicesData';
 import { DocumentChecklist } from './DocumentChecklist';
 import { ServicesDirectory } from './ServicesDirectory';
 
@@ -39,8 +38,9 @@ export function ServicesHub({
   onResetService,
   onSelectChecklistFromCard,
   onRequestService,
-  onSelectCategoryFromOverview,
 }: ServicesHubProps) {
+  const isChecklist = activeTab === 'checklist';
+
   return (
     <section
       id="services"
@@ -53,13 +53,16 @@ export function ServicesHub({
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
           <div>
+            <div className="text-[11px] font-semibold text-blue-900 tracking-wide mb-1">
+              {lang === 'kn' ? 'ಅಧಿಕೃತ ನಾಗರಿಕ ಸೇವಾ ಸೂಚ್ಯಂಕ' : 'Authorized Citizen Services'}
+            </div>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight [text-wrap:balance]">
-              {lang === 'kn' ? 'ಸೇವೆಗಳು, ದಾಖಲೆಗಳು & ವಿಭಾಗಗಳು' : 'Citizen Services & Document Hub'}
+              {lang === 'kn' ? 'ಸೇವಾ ವಿಭಾಗಗಳು & ದಾಖಲೆಗಳು' : 'Departments & Document Checklist'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 mt-1">
               {lang === 'kn'
-                ? `${SERVICES.length}+ ಅಧಿಕೃತ ಸೇವೆಗಳನ್ನು ಹುಡುಕಿ, ಅಗತ್ಯ ದಾಖಲೆ ಪಟ್ಟಿ ಪರಿಶೀಲಿಸಿ ಅಥವಾ ವಿಭಾಗಗಳನ್ನು ವೀಕ್ಷಿಸಿ.`
-                : `Search ${SERVICES.length}+ services, verify required documents, or browse service divisions.`}
+                ? 'ವಿಭಾಗವನ್ನು ತೆರೆದು ಬೇಕಾದ ಸೇವೆಯನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ ನಾಗರಿಕ ಲಾಗಿನ್ ಅಥವಾ ನೋಂದಣಿ ಮೂಲಕ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.'
+                : 'Open a department and click any service to proceed via Citizen Login or Registration.'}
             </p>
           </div>
 
@@ -71,24 +74,24 @@ export function ServicesHub({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'directory'}
+              aria-selected={!isChecklist}
               onClick={() => onTabChange('directory')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                activeTab === 'directory'
+                !isChecklist
                   ? 'bg-[#0A1E3D] text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <LayoutList className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{lang === 'kn' ? 'ಸೇವಾ ಪಟ್ಟಿ' : 'All Services'}</span>
+              <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'kn' ? 'ಸೇವಾ ವಿಭಾಗಗಳು' : 'Departments'}</span>
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === 'checklist'}
+              aria-selected={isChecklist}
               onClick={() => onTabChange('checklist')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                activeTab === 'checklist'
+                isChecklist
                   ? 'bg-[#0A1E3D] text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -96,35 +99,10 @@ export function ServicesHub({
               <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{lang === 'kn' ? 'ದಾಖಲೆ ಚೆಕ್‌ಲಿಸ್ಟ್' : 'Doc Checklist'}</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'divisions'}
-              onClick={() => onTabChange('divisions')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                activeTab === 'divisions'
-                  ? 'bg-[#0A1E3D] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Landmark className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{lang === 'kn' ? 'ವಿಭಾಗಗಳು' : 'Divisions'}</span>
-            </button>
           </div>
         </div>
 
-        {activeTab === 'directory' ? (
-          <ServicesDirectory
-            lang={lang}
-            embedded
-            searchQuery={searchQuery}
-            onSearchChange={onSearchChange}
-            activeCategory={activeCategory}
-            onCategoryChange={onCategoryChange}
-            onSelectChecklist={onSelectChecklistFromCard}
-            onRequestService={onRequestService}
-          />
-        ) : activeTab === 'checklist' ? (
+        {isChecklist ? (
           <DocumentChecklist
             lang={lang}
             embedded
@@ -136,10 +114,15 @@ export function ServicesHub({
             onPrefillForm={onRequestService}
           />
         ) : (
-          <BankingSection
+          <ServicesDirectory
             lang={lang}
             embedded
-            onSelectCategory={onSelectCategoryFromOverview}
+            searchQuery={searchQuery}
+            onSearchChange={onSearchChange}
+            activeCategory={activeCategory}
+            onCategoryChange={onCategoryChange}
+            onSelectChecklist={onSelectChecklistFromCard}
+            onRequestService={onRequestService}
           />
         )}
       </div>

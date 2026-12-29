@@ -121,13 +121,6 @@ export function Header({
               )}
             </button>
           )}
-
-          <a
-            href={`${prefix}#contact`}
-            className="px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
-          >
-            {t.primaryCta}
-          </a>
         </div>
       </div>
     </header>

@@ -3,9 +3,7 @@ import {
   COPY,
   Language,
   SERVICES,
-  WHATSAPP_NUMBER,
 } from '../data/servicesData';
-import { WhatsAppIcon } from './SocialLinks';
 import { ServiceIcon } from './ServiceIcon';
 
 interface DocumentChecklistProps {
@@ -37,17 +35,6 @@ export function DocumentChecklist({
   const serviceChecked = checkedDocs[activeService.id] || [];
   const checkedCount = docs.filter((_, idx) => Boolean(serviceChecked[idx])).length;
   const progressPct = docs.length > 0 ? Math.round((checkedCount / docs.length) * 100) : 0;
-
-  const readyDocs = docs.filter((_, idx) => Boolean(serviceChecked[idx]));
-  const missingDocs = docs.filter((_, idx) => !serviceChecked[idx]);
-  const waText = [
-    `Dhanya Enterprises - Document Enquiry`,
-    `Service: ${serviceName} (${activeService.code})`,
-    readyDocs.length > 0 ? `Ready (${readyDocs.length}/${docs.length}): ${readyDocs.join(', ')}` : '',
-    missingDocs.length > 0 ? `Needed / Question: ${missingDocs.join(', ')}` : 'All documents ready!',
-  ]
-    .filter(Boolean)
-    .join('\n');
 
   const Wrapper = embedded ? 'div' : 'section';
 
@@ -203,15 +190,6 @@ export function DocumentChecklist({
               >
                 {t.checklistPrefillForm}
               </button>
-              <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(waText)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap transition-colors"
-              >
-                <WhatsAppIcon className="w-3.5 h-3.5" />
-                <span>{t.checklistSendWa}</span>
-              </a>
             </div>
           </div>
         </div>

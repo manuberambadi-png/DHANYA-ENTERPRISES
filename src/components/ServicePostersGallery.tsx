@@ -15,13 +15,11 @@ import {
   Language,
   NoticeCategory,
   SERVICE_POSTERS,
-  WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import { BhoomiLandPoster } from './BhoomiLandPoster';
 import { PosterBrandStrip } from './PosterBrandStrip';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
-import { WhatsAppIcon } from './SocialLinks';
 import { TravelServicesOfficialPoster } from './TravelServicesOfficialPoster';
 import { InsuranceTravelAdPoster } from './InsuranceTravelAdPoster';
 
@@ -337,17 +335,6 @@ export function ServicePostersGallery({
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeApplyBtn}</span>
                 </button>
-                <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                    activeItem.waText
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap transition-colors"
-                >
-                  <WhatsAppIcon className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => handleSharePoster(activeItem)}
@@ -515,17 +502,6 @@ export function ServicePostersGallery({
                     <Upload className="w-4 h-4" aria-hidden="true" />
                     <span>{t.noticeApplyBtn}</span>
                   </button>
-                  <a
-                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                      zoomedPoster.waText
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors"
-                  >
-                    <WhatsAppIcon className="w-4 h-4" />
-                    <span>{t.noticeWaBtn}</span>
-                  </a>
                   <button
                     type="button"
                     onClick={() => handleSharePoster(zoomedPoster)}

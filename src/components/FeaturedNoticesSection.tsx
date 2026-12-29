@@ -15,13 +15,11 @@ import {
   FEATURED_NOTICES,
   FeaturedNoticeItem,
   Language,
-  WHATSAPP_NUMBER,
 } from '../data/servicesData';
 import { BeatForesterOfficialPoster } from './BeatForesterOfficialPoster';
 import { PosterBrandStrip } from './PosterBrandStrip';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
-import { WhatsAppIcon } from './SocialLinks';
 
 interface FeaturedNoticesSectionProps {
   lang: Language;
@@ -263,17 +261,6 @@ export function FeaturedNoticesSection({
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeApplyBtn}</span>
                 </button>
-                <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                    current.waText
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap transition-colors"
-                >
-                  <WhatsAppIcon className="w-3.5 h-3.5" />
-                  <span>{t.noticeWaBtn}</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => handleShareNotice(current)}

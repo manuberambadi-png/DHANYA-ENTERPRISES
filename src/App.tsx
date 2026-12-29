@@ -173,7 +173,7 @@ export default function App() {
 
   const handleRequestService = (serviceId: string) => {
     setFormServiceId(serviceId);
-    scrollToSection('contact');
+    handleOpenClientPortal(clientProfile ? 'login' : 'login');
   };
 
   const handleSelectCategoryFromOverview = (cat: CategoryId) => {
@@ -183,7 +183,13 @@ export default function App() {
   };
 
   const handleSelectHubTabNav = (tab: ServicesHubTabId) => {
-    setServicesHubTab(tab);
+    if (tab === 'divisions' || tab === 'directory') {
+      setServicesHubTab('directory');
+      setActiveCategory('all');
+      setSearchQuery('');
+    } else {
+      setServicesHubTab(tab);
+    }
     scrollToSection('services');
   };
 
@@ -199,14 +205,13 @@ export default function App() {
     } else if (href === '#service-posters') {
       setShowcaseTab('posters');
       scrollToSection('notices');
-    } else if (href === '#services') {
+    } else if (href === '#services' || href === '#banking') {
       setServicesHubTab('directory');
+      setActiveCategory('all');
+      setSearchQuery('');
       scrollToSection('services');
     } else if (href === '#checklist') {
       setServicesHubTab('checklist');
-      scrollToSection('services');
-    } else if (href === '#banking') {
-      setServicesHubTab('divisions');
       scrollToSection('services');
     }
   };
