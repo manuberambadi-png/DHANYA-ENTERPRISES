@@ -2649,12 +2649,15 @@ export function ClientPortal({
                   </p>
                   <button
                     type="button"
-                    onClick={onStartUpload}
+                    onClick={() => {
+                      setDashboardTab('services');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
-                      {lang === 'kn' ? 'ಈಗ ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ' : 'Upload Documents Now'}
+                      {lang === 'kn' ? 'ಈಗ ಸೇವೆ & ದಾಖಲೆ ಸಲ್ಲಿಸಿ' : 'Submit Request & Documents'}
                     </span>
                   </button>
                 </div>

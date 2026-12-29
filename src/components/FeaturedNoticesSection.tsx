@@ -272,7 +272,7 @@ export function FeaturedNoticesSection({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap transition-colors"
                 >
                   <WhatsAppIcon className="w-3.5 h-3.5" />
-                  <span>{t.noticeWaBtn} · 8971691220</span>
+                  <span>{t.noticeWaBtn}</span>
                 </a>
                 <button
                   type="button"

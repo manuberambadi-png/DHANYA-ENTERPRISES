@@ -10,7 +10,6 @@ import { HeroSection } from './components/HeroSection';
 import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { ReviewsSection } from './components/ReviewsSection';
 import { ServicesHub, type ServicesHubTabId } from './components/ServicesHub';
 import { ShowcaseTabs, type ShowcaseTabId } from './components/ShowcaseTabs';
 import {
@@ -329,7 +328,6 @@ export default function App() {
               onSelectCategoryFromOverview={handleSelectCategoryFromOverview}
             />
             <AboutSection lang={lang} />
-            <ReviewsSection lang={lang} />
             <ContactSection
               lang={lang}
               selectedServiceId={formServiceId}

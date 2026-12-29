@@ -2,10 +2,8 @@ import { useState } from 'react';
 import { Clock, Globe, MapPin, Phone } from 'lucide-react';
 import {
   COPY,
-  LANDLINE_DISPLAY,
   LANDLINE_TEL,
   Language,
-  MOBILE_DISPLAY,
   MOBILE_TEL,
   WEBSITE_DISPLAY,
   WEBSITE_URL,
@@ -90,14 +88,14 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
               >
                 <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
-                <span>{t.heroAction3} · {MOBILE_DISPLAY}</span>
+                <span>{t.heroAction3}</span>
               </a>
               <a
                 href={`tel:${MOBILE_TEL}`}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap shrink-0 transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
-                <span>{t.heroCallNow} · {MOBILE_DISPLAY}</span>
+                <span>{t.heroCallNow}</span>
               </a>
               <a
                 href="#services"
@@ -185,17 +183,10 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                 <div className="pt-2.5 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <a
                     href={`tel:${LANDLINE_TEL}`}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:border-blue-900 transition-colors"
+                    className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 hover:border-blue-900 text-xs font-semibold text-slate-900 whitespace-nowrap transition-colors"
                   >
                     <Phone className="w-3.5 h-3.5 text-[#0A1E3D] shrink-0" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-medium text-slate-500 leading-none">
-                        {t.callOfficeLabel}
-                      </div>
-                      <div className="text-[11px] font-mono font-bold text-slate-900 tabular-nums mt-0.5">
-                        {LANDLINE_DISPLAY}
-                      </div>
-                    </div>
+                    <span>{t.callOfficeLabel}</span>
                   </a>
                   <a
                     href="#contact"

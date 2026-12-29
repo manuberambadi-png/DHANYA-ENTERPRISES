@@ -112,14 +112,18 @@ export function ServicesDirectory({
           </p>
         </div>
 
-        {/* Category Filter Tabs */}
+        {/* Official Department Filter Tabs */}
         <div
           role="tablist"
           aria-label={lang === 'kn' ? 'ಸೇವೆಗಳ ವಿಭಾಗಗಳು' : 'Service categories'}
-          className="flex items-center gap-1 p-1 bg-white rounded-lg mb-5 overflow-x-auto border border-slate-200/80"
+          className="flex items-stretch gap-1 p-1 bg-white rounded-lg mb-5 overflow-x-auto border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         >
           {CATEGORY_TABS.map((cat) => {
             const active = activeCategory === cat.id;
+            const count =
+              cat.id === 'all'
+                ? SERVICES.length
+                : SERVICES.filter((s) => s.cat === cat.id).length;
             return (
               <button
                 key={cat.id}
@@ -127,14 +131,24 @@ export function ServicesDirectory({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onCategoryChange(cat.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b-2 ${
                   active
-                    ? 'bg-[#0A1E3D] text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    ? 'bg-[#0A1E3D] text-white border-amber-400'
+                    : 'text-slate-700 border-transparent hover:bg-slate-50 hover:text-[#0A1E3D]'
                 }`}
               >
-                <CategoryIcon categoryId={cat.id} className="w-3.5 h-3.5 shrink-0" />
+                <CategoryIcon
+                  categoryId={cat.id}
+                  className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-slate-500'}`}
+                />
                 <span>{lang === 'kn' ? cat.kn : cat.en}</span>
+                <span
+                  className={`font-mono text-[10px] tabular-nums ${
+                    active ? 'text-amber-200' : 'text-slate-400'
+                  }`}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}

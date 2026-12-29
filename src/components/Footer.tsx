@@ -1,10 +1,8 @@
 import { Lock, MapPin, Phone } from 'lucide-react';
 import {
   COPY,
-  LANDLINE_DISPLAY,
   LANDLINE_TEL,
   Language,
-  MOBILE_DISPLAY,
   MOBILE_TEL,
   WEBSITE_DISPLAY,
   WEBSITE_URL,
@@ -38,7 +36,6 @@ export function Footer({
     { href: '#checklist', label: t.navChecklist },
     { href: '#banking', label: t.navBanking },
     { href: '#about', label: t.navAbout },
-    { href: '#reviews', label: lang === 'kn' ? 'ಗ್ರಾಹಕರ ಅಭಿಪ್ರಾಯಗಳು' : 'Customer Reviews' },
     { href: '#contact', label: t.navContact },
   ];
 
@@ -75,31 +72,29 @@ export function Footer({
               </a>
             </div>
 
-            <div className="text-[11px] font-mono text-slate-200 flex flex-wrap items-center gap-2 pt-0.5 tabular-nums">
+            <div className="text-[11px] text-slate-200 flex flex-wrap items-center gap-2 pt-0.5">
               <a
                 href={`tel:${MOBILE_TEL}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold transition-colors"
               >
                 <Phone className="w-3 h-3 text-slate-950" aria-hidden="true" />
-                <span>
-                  {lang === 'kn' ? 'ಕರೆ ಮಾಡಿ' : 'Call'} · {MOBILE_DISPLAY}
-                </span>
+                <span>{lang === 'kn' ? 'ಕರೆ ಮಾಡಿ' : 'Call Now'}</span>
               </a>
               <a
                 href={`tel:${LANDLINE_TEL}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/10 border border-white/15 hover:bg-white/20 text-white font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 border border-white/15 hover:bg-white/20 text-white font-semibold transition-colors"
               >
                 <Phone className="w-3 h-3 text-amber-300" aria-hidden="true" />
-                <span>{LANDLINE_DISPLAY}</span>
+                <span>{lang === 'kn' ? 'ಕಚೇರಿ ಕರೆ' : 'Office Call'}</span>
               </a>
               <a
                 href={`https://wa.me/${WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold transition-colors"
               >
                 <WhatsAppIcon className="w-3 h-3 text-white" />
-                <span>WhatsApp · {MOBILE_DISPLAY}</span>
+                <span>WhatsApp</span>
               </a>
             </div>
           </div>

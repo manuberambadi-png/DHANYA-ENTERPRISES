@@ -16,6 +16,8 @@
 
 ### 1. Government & Online e-Seva Services
 - MSME / Udyam Registration
+- GST Registration & Monthly/Quarterly Return Filing (GSTR-1 / GSTR-3B)
+- ITR Filing (Income Tax Return e-Filing for Salaried & Business)
 - e-Shram Card Registration (₹2 Lakh insurance for unorganised workers)
 - EPFO / PF Withdrawal, Transfer & KYC
 - FSSAI Food License Registration

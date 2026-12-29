@@ -7,6 +7,7 @@ import {
   Briefcase,
   Building2,
   Bus,
+  Calculator,
   Car,
   CarFront,
   Coins,
@@ -33,6 +34,7 @@ import {
   Link2,
   MapPinned,
   Plane,
+  ReceiptIndianRupee,
   Route,
   Scissors,
   Search,
@@ -72,6 +74,10 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <FileText {...props} />;
     case 'msme':
       return <Building2 {...props} />;
+    case 'gst-registration':
+      return <ReceiptIndianRupee {...props} />;
+    case 'itr-filing':
+      return <Calculator {...props} />;
     case 'eshram':
       return <HardHat {...props} />;
     case 'epfo':
@@ -183,6 +189,8 @@ export function CategoryIcon({
       return <FileText {...props} />;
     case 'banking':
       return <Landmark {...props} />;
+    case 'insurance':
+      return <ShieldCheck {...props} />;
     case 'travel':
       return <Plane {...props} />;
     case 'all':
