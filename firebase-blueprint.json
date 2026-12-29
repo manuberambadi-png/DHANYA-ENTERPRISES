@@ -164,7 +164,7 @@
         "paymentMethod": {
           "type": "string",
           "description": "Payment mode.",
-          "enum": ["none", "paytm_qr"]
+          "enum": ["none", "paytm_qr", "paytm_swipe", "razorpay"]
         },
         "fileNames": {
           "type": "array",

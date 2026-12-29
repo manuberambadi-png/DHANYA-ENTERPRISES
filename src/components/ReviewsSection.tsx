@@ -159,34 +159,34 @@ export function ReviewsSection({ lang }: ReviewsSectionProps) {
   };
 
   return (
-    <section id="reviews" className="py-14 sm:py-16 bg-white border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+    <section id="reviews" className="py-10 sm:py-12 bg-white border-b border-slate-200">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div className="max-w-2xl">
-            <div className="text-xs sm:text-sm font-extrabold text-blue-900 mb-1.5">
+            <div className="text-[11px] sm:text-xs font-semibold text-blue-900 tracking-wide mb-1">
               {lang === 'kn'
                 ? 'ಗುಂಡ್ಲುಪೇಟೆ ನಾಗರಿಕರ ವಿಶ್ವಾಸ'
                 : 'Citizen Feedback · Gundlupet'}
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 [text-wrap:balance]">
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight [text-wrap:balance]">
               {lang === 'kn'
                 ? 'ಗ್ರಾಹಕರ ಅಭಿಪ್ರಾಯಗಳು (Customer Reviews)'
                 : 'Citizen Reviews & Experience'}
             </h2>
-            <p className="text-sm sm:text-base font-medium text-slate-700 mt-2 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
               {lang === 'kn'
                 ? 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಸೇವೆ ಪಡೆದ ಗುಂಡ್ಲುಪೇಟೆ ಹಾಗೂ ಸುತ್ತಮುತ್ತಲಿನ ಗ್ರಾಮಗಳ ನಾಗರಿಕರ ನೈಜ ಅನುಭವಗಳು.'
                 : 'Verified feedback submitted by citizens who visited Dhanya Enterprises in Gundlupet.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {totalCount > 0 && (
-              <div className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center gap-2.5">
-                <Star className="w-5 h-5 text-amber-500 fill-amber-400 shrink-0" aria-hidden="true" />
-                <div className="tabular-nums">
-                  <span className="text-lg font-extrabold text-slate-950">{averageRating}</span>
-                  <span className="text-xs font-bold text-slate-600">
+              <div className="px-3 py-1.5 rounded-md bg-amber-50 border border-amber-200 flex items-center gap-2">
+                <Star className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" aria-hidden="true" />
+                <div className="tabular-nums text-xs">
+                  <span className="text-sm font-bold text-slate-950">{averageRating}</span>
+                  <span className="font-medium text-slate-600">
                     {' '}
                     / 5 ({totalCount}{' '}
                     {lang === 'kn' ? 'ಅಭಿಪ್ರಾಯಗಳು' : totalCount === 1 ? 'review' : 'reviews'})
@@ -199,29 +199,29 @@ export function ReviewsSection({ lang }: ReviewsSectionProps) {
               href={GOOGLE_REVIEWS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A1E3D] hover:bg-blue-900 text-white text-xs sm:text-sm font-extrabold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0A1E3D] hover:bg-blue-950 text-white text-xs font-semibold transition-colors"
             >
-              <MapPin className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
               <span>
                 {lang === 'kn' ? 'Google ನಲ್ಲಿ ವಿಮರ್ಶೆ ನೋಡಿ' : 'Rate on Google Maps'}
               </span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden="true" />
+              <ExternalLink className="w-3 h-3 text-slate-300 shrink-0" aria-hidden="true" />
             </a>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Review Submission Form */}
-          <div className="lg:col-span-5 bg-[#F3F6FA] rounded-2xl border border-slate-200 p-6">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-9 h-9 rounded-lg bg-[#0A1E3D] text-amber-300 flex items-center justify-center shrink-0">
-                <MessageSquarePlus className="w-5 h-5" aria-hidden="true" />
+          <div className="lg:col-span-5 bg-[#F7F9FC] rounded-xl border border-slate-200 p-4 sm:p-5">
+            <div className="flex items-center gap-2.5 mb-3.5">
+              <div className="w-8 h-8 rounded-md bg-[#0A1E3D] text-amber-300 flex items-center justify-center shrink-0">
+                <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-950">
+                <h3 className="text-sm sm:text-[15px] font-bold text-slate-900">
                   {lang === 'kn' ? 'ನಿಮ್ಮ ಅಭಿಪ್ರಾಯ ಬರೆಯಿರಿ' : 'Share Your Feedback'}
                 </h3>
-                <p className="text-xs font-medium text-slate-600">
+                <p className="text-[11px] text-slate-500">
                   {lang === 'kn'
                     ? 'ನಮ್ಮ ಸೇವೆಯ ಬಗ್ಗೆ ನಿಮ್ಮ ಅನುಭವ ಹಂಚಿಕೊಳ್ಳಿ'
                     : 'Tell us about your visit to our center'}
@@ -413,19 +413,19 @@ export function ReviewsSection({ lang }: ReviewsSectionProps) {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {reviews.slice(0, 6).map((rev) => (
                   <article
                     key={rev.reviewId}
-                    className="rounded-2xl border border-slate-200 bg-[#F3F6FA] p-5 flex flex-col justify-between gap-3"
+                    className="rounded-lg border border-slate-200 bg-[#F7F9FC] p-4 flex flex-col justify-between gap-2.5"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <div className="flex items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-0.5" aria-label={`${rev.rating} out of 5 stars`}>
                           {[1, 2, 3, 4, 5].map((i) => (
                             <Star
                               key={i}
-                              className={`w-4 h-4 ${
+                              className={`w-3.5 h-3.5 ${
                                 i <= rev.rating
                                   ? 'text-amber-500 fill-amber-400'
                                   : 'text-slate-300'
@@ -434,21 +434,21 @@ export function ReviewsSection({ lang }: ReviewsSectionProps) {
                             />
                           ))}
                         </div>
-                        <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+                        <span className="text-[10px] font-medium text-slate-500 tabular-nums">
                           {formatReviewDate(rev.createdAt)}
                         </span>
                       </div>
 
-                      <p className="text-sm font-semibold text-slate-900 leading-relaxed">
+                      <p className="text-xs sm:text-[13px] font-medium text-slate-800 leading-relaxed">
                         &ldquo;{rev.comment}&rdquo;
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-200">
-                      <div className="text-sm font-extrabold text-slate-950">
+                    <div className="pt-2.5 border-t border-slate-200/80">
+                      <div className="text-xs font-bold text-slate-900">
                         {rev.reviewerName}
                       </div>
-                      <div className="text-xs font-bold text-blue-900 mt-0.5">
+                      <div className="text-[11px] font-medium text-blue-900 mt-0.5">
                         {rev.village} · {rev.serviceUsed}
                       </div>
                     </div>

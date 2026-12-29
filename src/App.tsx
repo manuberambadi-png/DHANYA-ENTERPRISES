@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
 import { AdminPortal } from './components/AdminPortal';
-import { BankingSection } from './components/BankingSection';
 import { ClientPortal, type ClientProfile } from './components/ClientPortal';
 import { ContactSection } from './components/ContactSection';
 import { DocumentBatchViewer } from './components/DocumentBatchViewer';
-import { DocumentChecklist } from './components/DocumentChecklist';
-import { FeaturedNoticesSection } from './components/FeaturedNoticesSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -14,8 +11,8 @@ import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ReviewsSection } from './components/ReviewsSection';
-import { ServicePostersGallery } from './components/ServicePostersGallery';
-import { ServicesDirectory } from './components/ServicesDirectory';
+import { ServicesHub, type ServicesHubTabId } from './components/ServicesHub';
+import { ShowcaseTabs, type ShowcaseTabId } from './components/ShowcaseTabs';
 import {
   CategoryId,
   Language,
@@ -89,6 +86,8 @@ export default function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
+  const [showcaseTab, setShowcaseTab] = useState<ShowcaseTabId>('notices');
+  const [servicesHubTab, setServicesHubTab] = useState<ServicesHubTabId>('directory');
   const [checklistServiceId, setChecklistServiceId] = useState<string>(SERVICES[0].id);
   const [formServiceId, setFormServiceId] = useState<string>(SERVICES[0].id);
 
@@ -159,7 +158,8 @@ export default function App() {
 
   const handleSelectChecklistFromCard = (serviceId: string) => {
     setChecklistServiceId(serviceId);
-    scrollToSection('checklist');
+    setServicesHubTab('checklist');
+    scrollToSection('services');
   };
 
   const handleOpenClientPortal = (tab: 'login' | 'register' = 'register') => {
@@ -179,7 +179,37 @@ export default function App() {
 
   const handleSelectCategoryFromOverview = (cat: CategoryId) => {
     setActiveCategory(cat);
+    setServicesHubTab('directory');
     scrollToSection('services');
+  };
+
+  const handleSelectHubTabNav = (tab: ServicesHubTabId) => {
+    setServicesHubTab(tab);
+    scrollToSection('services');
+  };
+
+  const handleFooterJumpSection = (href: string) => {
+    if (isSubPage) {
+      handleBackHome();
+      window.setTimeout(() => handleFooterJumpSection(href), 60);
+      return;
+    }
+    if (href === '#notices') {
+      setShowcaseTab('notices');
+      scrollToSection('notices');
+    } else if (href === '#service-posters') {
+      setShowcaseTab('posters');
+      scrollToSection('notices');
+    } else if (href === '#services') {
+      setServicesHubTab('directory');
+      scrollToSection('services');
+    } else if (href === '#checklist') {
+      setServicesHubTab('checklist');
+      scrollToSection('services');
+    } else if (href === '#banking') {
+      setServicesHubTab('divisions');
+      scrollToSection('services');
+    }
   };
 
   const handleBackHome = () => {
@@ -230,6 +260,7 @@ export default function App() {
         isSubPage={isSubPage}
         clientProfile={clientProfile}
         onOpenClientPortal={handleOpenClientPortal}
+        onSelectNavTab={handleSelectHubTabNav}
       />
       <main className="flex-1">
         {isAdminRoute ? (
@@ -274,35 +305,28 @@ export default function App() {
         ) : (
           <>
             <HeroSection lang={lang} onToggleLang={setLang} />
-            <FeaturedNoticesSection
+            <ShowcaseTabs
               lang={lang}
+              activeTab={showcaseTab}
+              onTabChange={setShowcaseTab}
               onRequestService={handleRequestService}
             />
-            <ServicePostersGallery
+            <ServicesHub
               lang={lang}
-              onRequestService={handleRequestService}
-            />
-            <ServicesDirectory
-              lang={lang}
+              activeTab={servicesHubTab}
+              onTabChange={setServicesHubTab}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
-              onSelectChecklist={handleSelectChecklistFromCard}
-              onRequestService={handleRequestService}
-            />
-            <DocumentChecklist
-              lang={lang}
-              selectedServiceId={checklistServiceId}
-              onSelectService={setChecklistServiceId}
+              checklistServiceId={checklistServiceId}
+              onSelectChecklistService={setChecklistServiceId}
               checkedDocs={checkedDocs}
               onToggleDoc={handleToggleDoc}
               onResetService={handleResetServiceChecklist}
-              onPrefillForm={handleRequestService}
-            />
-            <BankingSection
-              lang={lang}
-              onSelectCategory={handleSelectCategoryFromOverview}
+              onSelectChecklistFromCard={handleSelectChecklistFromCard}
+              onRequestService={handleRequestService}
+              onSelectCategoryFromOverview={handleSelectCategoryFromOverview}
             />
             <AboutSection lang={lang} />
             <ReviewsSection lang={lang} />
@@ -324,6 +348,7 @@ export default function App() {
         onOpenAdmin={handleOpenAdmin}
         onOpenPrivacy={() => handleOpenLegal('privacy')}
         onOpenTerms={() => handleOpenLegal('terms')}
+        onJumpSection={handleFooterJumpSection}
       />
       <OfflineIndicator lang={lang} />
     </div>

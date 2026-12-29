@@ -20,6 +20,8 @@ import {
   subscribeToPortalConfigInCloud,
 } from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { CounterPaymentToggle, OnlinePayButton } from './OnlinePayButton';
+import { VerifiedOnlinePayment } from '../utils/razorpayCheckout';
 
 interface PanPortalConfig {
   newPanFee: number;
@@ -170,6 +172,9 @@ export function CitizenPanDesk({
   const [correctionDetails, setCorrectionDetails] = useState('');
   const [village, setVillage] = useState('');
   const [utrNumber, setUtrNumber] = useState('');
+  const [counterPayMode, setCounterPayMode] = useState<'paytm_qr' | 'paytm_swipe'>('paytm_qr');
+  const [verifiedOnlinePayment, setVerifiedOnlinePayment] =
+    useState<VerifiedOnlinePayment | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
 
   // 6 slots aligned directly with the 6-column Owner Admin Portal:
@@ -381,8 +386,8 @@ export function CitizenPanDesk({
       return;
     }
 
-    const cleanUtr = utrNumber.trim();
-    if (cleanUtr.length < 6) {
+    const cleanUtr = verifiedOnlinePayment?.paymentId || utrNumber.trim();
+    if (!verifiedOnlinePayment && cleanUtr.length < 6) {
       setErrorMsg(
         lang === 'kn'
           ? 'ದಯವಿಟ್ಟು Paytm ಪಾವತಿ ಮಾಡಿದ ನಂತರ 12 ಅಂಕಿಯ UPI Transaction ID / UTR ನಂಬರ್ ನಮೂದಿಸಿ.'
@@ -455,11 +460,18 @@ export function CitizenPanDesk({
             existingPan: panType === 'correction' ? existingPan.trim().toUpperCase() : '',
             correctionDetails: panType === 'correction' ? correctionDetails.trim() : '',
           },
-          payment: {
-            method: 'paytm_qr',
-            amount: activeFee,
-            transactionId: cleanUtr,
-          },
+          payment: verifiedOnlinePayment
+            ? {
+                method: 'razorpay',
+                amount: verifiedOnlinePayment.amount,
+                transactionId: verifiedOnlinePayment.paymentId,
+                receiptToken: verifiedOnlinePayment.receiptToken,
+              }
+            : {
+                method: counterPayMode,
+                amount: activeFee,
+                transactionId: cleanUtr,
+              },
           files: filesPayload,
         }),
       });
@@ -496,9 +508,9 @@ export function CitizenPanDesk({
           fatherName: fatherName.trim(),
           existingPan: panType === 'correction' ? existingPan.trim().toUpperCase() : '',
           correctionDetails: panType === 'correction' ? correctionDetails.trim() : '',
-          paymentAmount: activeFee,
+          paymentAmount: verifiedOnlinePayment?.amount || activeFee,
           paymentUtr: cleanUtr,
-          paymentMethod: 'paytm_qr',
+          paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
           fileNames: filesPayload.map((f) => f.name),
         }).catch(() => undefined);
       }
@@ -962,6 +974,22 @@ export function CitizenPanDesk({
                 </span>
               </div>
 
+              <OnlinePayButton
+                lang={lang}
+                serviceId={panType === 'new' ? 'pan-new' : 'pan-correction'}
+                amount={activeFee}
+                description={panType === 'new' ? 'New PAN Card Application' : 'PAN Card Correction'}
+                customerName={clientProfile.name}
+                customerPhone={clientProfile.phone}
+                customerEmail={clientProfile.email}
+                verifiedPayment={verifiedOnlinePayment}
+                onVerified={(payment) => {
+                  setVerifiedOnlinePayment(payment);
+                  setUtrNumber(payment.paymentId);
+                }}
+                onClearVerified={() => setVerifiedOnlinePayment(null)}
+              />
+
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                 {/* Left: Paytm Scanner Image */}
                 <div className="md:col-span-5 bg-white rounded-xl border border-blue-200 p-4 flex flex-col items-center text-center space-y-2.5">
@@ -1032,23 +1060,36 @@ export function CitizenPanDesk({
 
                 {/* Right: Transaction ID + Payment Screenshot Upload (Slot 5) */}
                 <div className="md:col-span-7 space-y-3.5">
+                  <CounterPaymentToggle
+                    lang={lang}
+                    mode={counterPayMode}
+                    onChange={setCounterPayMode}
+                  />
                   <div>
                     <label
                       htmlFor="panUtrInput"
                       className="block text-xs font-bold text-slate-800 mb-1"
                     >
-                      {lang === 'kn'
+                      {counterPayMode === 'paytm_swipe'
+                        ? lang === 'kn'
+                          ? 'Paytm ಸ್ಲಿಪ್ RRN / Approval Code *'
+                          : 'Paytm Slip RRN / Approval Code *'
+                        : lang === 'kn'
                         ? 'Paytm / UPI Transaction ID (UTR No) *'
                         : 'Paytm / UPI Transaction ID (UTR Number) *'}
                     </label>
                     <input
                       id="panUtrInput"
                       type="text"
-                      required
+                      required={!verifiedOnlinePayment}
                       value={utrNumber}
                       onChange={(e) => setUtrNumber(e.target.value)}
                       placeholder={
-                        lang === 'kn'
+                        counterPayMode === 'paytm_swipe'
+                          ? lang === 'kn'
+                            ? 'ಸ್ಲಿಪ್‌ನಲ್ಲಿರುವ RRN / Approval Code'
+                            : 'e.g. RRN / Approval Code'
+                          : lang === 'kn'
                           ? 'ಉದಾ: 432198765432 (12 ಅಂಕಿಯ UTR ನಂಬರ್)'
                           : 'e.g. 432198765432'
                       }

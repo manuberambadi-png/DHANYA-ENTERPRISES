@@ -1,4 +1,46 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
 
-Sitemap: https://www.dhanyaenterprises.co.in/
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /d/
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://www.dhanyaenterprises.co.in/sitemap.xml

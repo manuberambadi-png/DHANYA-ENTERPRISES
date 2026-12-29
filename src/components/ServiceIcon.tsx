@@ -8,6 +8,7 @@ import {
   Building2,
   Bus,
   Car,
+  CarFront,
   Coins,
   CreditCard,
   FileBadge2,
@@ -18,11 +19,13 @@ import {
   Fingerprint,
   FolderOpen,
   Gauge,
+  Globe2,
   GraduationCap,
   HardHat,
   HeartHandshake,
   HeartPulse,
   Home,
+  Hotel,
   IdCard,
   Landmark,
   Laptop,
@@ -33,6 +36,7 @@ import {
   Route,
   Scissors,
   Search,
+  Shield,
   ShieldCheck,
   ShieldPlus,
   ShoppingBag,
@@ -118,6 +122,8 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <Car {...props} />;
     case 'health-insurance':
       return <ShieldPlus {...props} />;
+    case 'general-insurance':
+      return <Shield {...props} />;
     case 'gold-loan':
       return <Coins {...props} />;
     case 'personal-loan':
@@ -138,6 +144,12 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <TrainFront {...props} />;
     case 'flight-ticket':
       return <Plane {...props} />;
+    case 'hotel-booking':
+      return <Hotel {...props} />;
+    case 'cab-booking':
+      return <CarFront {...props} />;
+    case 'visa-service':
+      return <Globe2 {...props} />;
     case 'permit-tax':
       return <Route {...props} />;
     case 'police-verification':

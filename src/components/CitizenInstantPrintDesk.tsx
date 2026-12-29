@@ -38,6 +38,8 @@ import {
 } from '../utils/cloudPortalStore';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { CounterPaymentToggle, OnlinePayButton } from './OnlinePayButton';
+import { VerifiedOnlinePayment } from '../utils/razorpayCheckout';
 import { buildUpiUri } from '../utils/upiQr';
 
 interface PanPortalConfigResponse {
@@ -194,6 +196,9 @@ export function CitizenInstantPrintDesk({
   const [extraInfo, setExtraInfo] = useState('');
 
   const [utrNumber, setUtrNumber] = useState('');
+  const [counterPayMode, setCounterPayMode] = useState<'paytm_qr' | 'paytm_swipe'>('paytm_qr');
+  const [verifiedOnlinePayment, setVerifiedOnlinePayment] =
+    useState<VerifiedOnlinePayment | null>(null);
   const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
 
   const [config, setConfig] = useState<PanPortalConfigResponse>({
@@ -708,7 +713,7 @@ export function CitizenInstantPrintDesk({
     const cleanName = applicantName.trim();
     const cleanPhone = applicantPhone.replace(/\D/g, '').slice(-10);
     const cleanNumber = lookupNumber.trim();
-    const cleanUtr = utrNumber.trim();
+    const cleanUtr = verifiedOnlinePayment?.paymentId || utrNumber.trim();
 
     if (cleanName.length < 2) {
       setErrorMsg(
@@ -741,7 +746,7 @@ export function CitizenInstantPrintDesk({
       );
       return;
     }
-    if (cleanUtr.length < 6) {
+    if (!verifiedOnlinePayment && cleanUtr.length < 6) {
       setErrorMsg(
         lang === 'kn'
           ? `ದಯವಿಟ್ಟು ₹${currentFee} Paytm ಪಾವತಿ ಮಾಡಿ 12 ಅಂಕಿಯ UTR / Transaction ID ನಮೂದಿಸಿ.`
@@ -783,10 +788,17 @@ export function CitizenInstantPrintDesk({
           lookupNumber: cleanNumber,
           extraInfo: extraInfo.trim(),
           ...(portalOtpInput.trim() ? { otpCode: portalOtpInput.trim() } : {}),
-          payment: {
-            transactionId: cleanUtr,
-            ...(encodedScreenshot ? { screenshot: encodedScreenshot } : {}),
-          },
+          payment: verifiedOnlinePayment
+            ? {
+                method: 'razorpay',
+                transactionId: verifiedOnlinePayment.paymentId,
+                receiptToken: verifiedOnlinePayment.receiptToken,
+              }
+            : {
+                method: counterPayMode,
+                transactionId: cleanUtr,
+                ...(encodedScreenshot ? { screenshot: encodedScreenshot } : {}),
+              },
         }),
       });
 
@@ -827,9 +839,9 @@ export function CitizenInstantPrintDesk({
           data.serviceLabel || (lang === 'kn' ? activeService.titleKn : activeService.titleEn),
         notes: `${cleanNumber}${extraInfo.trim() ? ` · ${extraInfo.trim()}` : ''}`,
         applicationType: 'standard',
-        paymentAmount: data.amount || currentFee,
+        paymentAmount: data.amount || verifiedOnlinePayment?.amount || currentFee,
         paymentUtr: cleanUtr,
-        paymentMethod: 'paytm_qr',
+        paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
         fileNames: (data.files || []).filter((f) => !f.isPreviewOnly).map((f) => f.originalName),
       }).catch(() => undefined);
 
@@ -1581,6 +1593,22 @@ export function CitizenInstantPrintDesk({
                 </span>
               </div>
 
+              <OnlinePayButton
+                lang={lang}
+                serviceId={selectedServiceId}
+                amount={currentFee}
+                description={activeService.titleEn}
+                customerName={applicantName || clientProfile.name}
+                customerPhone={applicantPhone || clientProfile.phone}
+                customerEmail={clientProfile.email}
+                verifiedPayment={verifiedOnlinePayment}
+                onVerified={(payment) => {
+                  setVerifiedOnlinePayment(payment);
+                  setUtrNumber(payment.paymentId);
+                }}
+                onClearVerified={() => setVerifiedOnlinePayment(null)}
+              />
+
               {loadingConfig ? (
                 <div className="h-44 flex items-center justify-center">
                   <Loader2 className="w-6 h-6 animate-spin text-[#002970]" aria-hidden="true" />
@@ -1639,22 +1667,37 @@ export function CitizenInstantPrintDesk({
             </div>
 
             <div className="space-y-2.5 pt-2 border-t border-blue-200">
+              <CounterPaymentToggle
+                lang={lang}
+                mode={counterPayMode}
+                onChange={setCounterPayMode}
+              />
               <div>
                 <label
                   htmlFor="instantUtrInput"
                   className="block text-[11px] font-bold text-slate-800 mb-1"
                 >
-                  {lang === 'kn'
+                  {counterPayMode === 'paytm_swipe'
+                    ? lang === 'kn'
+                      ? 'Paytm ಸ್ಲಿಪ್ RRN / Approval Code *'
+                      : 'Paytm Slip RRN / Approval Code *'
+                    : lang === 'kn'
                     ? 'Paytm / UPI 12-ಅಂಕಿಯ UTR / Ref No *'
                     : 'Paytm / UPI Transaction ID (UTR) *'}
                 </label>
                 <input
                   id="instantUtrInput"
                   type="text"
-                  required
+                  required={!verifiedOnlinePayment}
                   value={utrNumber}
                   onChange={(e) => setUtrNumber(e.target.value)}
-                  placeholder={lang === 'kn' ? 'ಪಾವತಿ ನಂತರದ 12 ಅಂಕಿಯ UTR ಸಂಖ್ಯೆ' : 'e.g. 432198765432'}
+                  placeholder={
+                    counterPayMode === 'paytm_swipe'
+                      ? 'e.g. RRN / Approval Code'
+                      : lang === 'kn'
+                      ? 'ಪಾವತಿ ನಂತರದ 12 ಅಂಕಿಯ UTR ಸಂಖ್ಯೆ'
+                      : 'e.g. 432198765432'
+                  }
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002970]"
                 />
               </div>

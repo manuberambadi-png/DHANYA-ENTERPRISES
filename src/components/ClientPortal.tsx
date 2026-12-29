@@ -97,7 +97,7 @@ interface ClientSubmissionItem {
     deliveredAt: string;
   };
   payment?: {
-    method: 'paytm_qr';
+    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
     amount: number;
     transactionId: string;
     status: 'submitted' | 'verified';
@@ -302,10 +302,12 @@ export function ClientPortal({
                   },
                 }
               : {}),
-            ...(rec.paymentMethod === 'paytm_qr'
+            ...(rec.paymentMethod === 'paytm_qr' ||
+            rec.paymentMethod === 'paytm_swipe' ||
+            rec.paymentMethod === 'razorpay'
               ? {
                   payment: {
-                    method: 'paytm_qr' as const,
+                    method: rec.paymentMethod,
                     amount: rec.paymentAmount,
                     transactionId: rec.paymentUtr,
                     status: 'submitted' as const,
@@ -441,10 +443,12 @@ export function ClientPortal({
                       },
                     }
                   : {}),
-                ...(rec.paymentMethod === 'paytm_qr'
+                ...(rec.paymentMethod === 'paytm_qr' ||
+                rec.paymentMethod === 'paytm_swipe' ||
+                rec.paymentMethod === 'razorpay'
                   ? {
                       payment: {
-                        method: 'paytm_qr' as const,
+                        method: rec.paymentMethod,
                         amount: rec.paymentAmount,
                         transactionId: rec.paymentUtr,
                         status: 'submitted' as const,
@@ -2706,8 +2710,20 @@ export function ClientPortal({
                             </span>
                           ) : null}
                           {sub.payment && (
-                            <span className="bg-sky-50 text-sky-900 border border-sky-200 px-2 py-0.5 rounded font-bold">
-                              Paytm ₹{sub.payment.amount} · UTR: {sub.payment.transactionId}
+                            <span
+                              className={`px-2 py-0.5 rounded font-bold border ${
+                                sub.payment.method === 'razorpay'
+                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                                  : sub.payment.method === 'paytm_swipe'
+                                  ? 'bg-amber-50 text-amber-950 border-amber-300'
+                                  : 'bg-sky-50 text-sky-900 border-sky-200'
+                              }`}
+                            >
+                              {sub.payment.method === 'razorpay'
+                                ? `UPI / Card ₹${sub.payment.amount} · ID: ${sub.payment.transactionId}`
+                                : sub.payment.method === 'paytm_swipe'
+                                ? `Paytm Swipe POS ₹${sub.payment.amount} · RRN: ${sub.payment.transactionId}`
+                                : `Paytm ₹${sub.payment.amount} · UTR: ${sub.payment.transactionId}`}
                             </span>
                           )}
                         </div>

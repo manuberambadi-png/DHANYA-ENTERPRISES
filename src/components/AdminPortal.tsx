@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Film,
   Fingerprint,
   KeyRound,
   Loader2,
@@ -52,6 +53,7 @@ import {
 } from '../utils/cloudPortalStore';
 import { WhatsAppIcon } from './SocialLinks';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
+import { ServiceVideoStudio } from './ServiceVideoStudio';
 import { SocialPosterStudio } from './SocialPosterStudio';
 import { SmartPaytmQr } from './SmartPaytmQr';
 import { extractUpiFromQrDataUrl, normalizeQrImageToPng } from '../utils/upiQr';
@@ -115,7 +117,7 @@ interface AdminBatchItem {
     deliveredAt: string;
   };
   payment?: {
-    method: 'paytm_qr';
+    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
     amount: number;
     transactionId: string;
     status: 'submitted' | 'verified';
@@ -397,7 +399,7 @@ export function AdminPortal({
   const [bioStatusErr, setBioStatusErr] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    'documents' | 'clients' | 'panSettings' | 'photoStudio' | 'socialPoster'
+    'documents' | 'clients' | 'panSettings' | 'photoStudio' | 'socialPoster' | 'videoStudio'
   >('documents');
   const [batches, setBatches] = useState<AdminBatchItem[]>([]);
   const [clientsList, setClientsList] = useState<AdminClientAccount[]>([]);
@@ -672,10 +674,12 @@ export function AdminPortal({
                 },
               }
             : {}),
-          ...(ca.paymentMethod === 'paytm_qr'
+          ...(ca.paymentMethod === 'paytm_qr' ||
+          ca.paymentMethod === 'paytm_swipe' ||
+          ca.paymentMethod === 'razorpay'
             ? {
                 payment: {
-                  method: 'paytm_qr',
+                  method: ca.paymentMethod,
                   amount: ca.paymentAmount,
                   transactionId: ca.paymentUtr,
                   status: 'submitted',
@@ -933,10 +937,12 @@ export function AdminPortal({
                       },
                     }
                   : {}),
-                ...(ca.paymentMethod === 'paytm_qr'
+                ...(ca.paymentMethod === 'paytm_qr' ||
+                ca.paymentMethod === 'paytm_swipe' ||
+                ca.paymentMethod === 'razorpay'
                   ? {
                       payment: {
-                        method: 'paytm_qr',
+                        method: ca.paymentMethod,
                         amount: ca.paymentAmount,
                         transactionId: ca.paymentUtr,
                         status: 'submitted',
@@ -2831,6 +2837,22 @@ export function AdminPortal({
                         : 'Social Poster (IG/FB/YT)'}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('videoStudio')}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold rounded-lg border cursor-pointer transition-colors ${
+                      activeTab === 'videoStudio'
+                        ? 'bg-red-700 border-red-700 text-white'
+                        : 'bg-[#F3F6FA] border-slate-200 text-slate-700 hover:border-blue-800/40'
+                    }`}
+                  >
+                    <Film className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'HD ಸೇವಾ ವೀಡಿಯೊ'
+                        : 'HD Service Videos'}
+                    </span>
+                  </button>
                 </div>
 
                 <button
@@ -2900,7 +2922,9 @@ export function AdminPortal({
             )}
 
             {/* Photo Studio OR Paytm QR & Fee Settings OR Registered Clients Table OR 6-Column Document Submissions */}
-            {activeTab === 'socialPoster' ? (
+            {activeTab === 'videoStudio' ? (
+              <ServiceVideoStudio lang={lang} adminToken={adminToken} />
+            ) : activeTab === 'socialPoster' ? (
               <SocialPosterStudio lang={lang} />
             ) : activeTab === 'photoStudio' ? (
               <PhotoStudioDesk lang={lang} isOwnerMode={true} />
@@ -2934,6 +2958,29 @@ export function AdminPortal({
                     {panConfigMsg}
                   </div>
                 )}
+
+                <div className="mb-5 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-950 leading-relaxed space-y-1.5">
+                  <p>
+                    <span className="font-extrabold">
+                      {lang === 'kn'
+                        ? 'Paytm ಸ್ವೈಪ್ ಮಷಿನ್ (EDC / POS): '
+                        : 'Paytm Card Swipe Machine (EDC / POS): '}
+                    </span>
+                    {lang === 'kn'
+                      ? 'ಕೌಂಟರ್‌ನಲ್ಲಿರುವ Paytm ಸ್ವೈಪ್ ಮಷಿನ್ ಮೂಲಕ Debit / Credit / RuPay (Tap & Pay) ಪಾವತಿಗಳನ್ನು ಎಲ್ಲಾ ಸೇವೆಗಳ ಫಾರಂಗಳಲ್ಲಿ "Paytm Swipe Machine" ಆಯ್ಕೆಯ ಮೂಲಕ RRN / Approval Code ಸಹಿತ ದಾಖಲಿಸಬಹುದು.'
+                      : 'Counter payments via your physical Paytm Swipe Machine (Debit / Credit / RuPay Tap & Pay) can be recorded on all service forms using the "Paytm Swipe Machine" option with the printed slip RRN / Approval Code.'}
+                  </p>
+                  <p>
+                    <span className="font-extrabold">
+                      {lang === 'kn'
+                        ? 'ಆನ್‌ಲೈನ್ UPI + ಡೆಬಿಟ್/ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್ (Razorpay): '
+                        : 'Online UPI + Debit/Credit Card Gateway (Razorpay): '}
+                    </span>
+                    {lang === 'kn'
+                      ? 'Visa, Mastercard, RuPay ಕಾರ್ಡ್ ಮತ್ತು UPI ಪಾವತಿಗಳನ್ನು ನೇರವಾಗಿ ಸ್ವೀಕರಿಸಲು Settings → Secrets ನಲ್ಲಿ RAZORPAY_KEY_ID ಮತ್ತು RAZORPAY_KEY_SECRET ಸೇರಿಸಿ.'
+                      : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings → Secrets for live online Card & UPI checkout.'}
+                  </p>
+                </div>
 
                 <form onSubmit={handleSavePanConfig} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   <div className="lg:col-span-5 bg-[#F3F8FF] border border-blue-200 rounded-xl p-4 flex flex-col items-center text-center space-y-3">
@@ -3713,8 +3760,20 @@ export function AdminPortal({
                             {batch.payment ? (
                               <>
                                 <span className="text-slate-400">·</span>
-                                <span className="font-mono font-bold text-[#002970] bg-sky-100 border border-sky-300 px-2 py-0.5 rounded">
-                                  Paytm ₹{batch.payment.amount} · UTR: {batch.payment.transactionId}
+                                <span
+                                  className={`font-mono font-bold px-2 py-0.5 rounded border ${
+                                    batch.payment.method === 'razorpay'
+                                      ? 'text-emerald-900 bg-emerald-100 border-emerald-300'
+                                      : batch.payment.method === 'paytm_swipe'
+                                      ? 'text-amber-950 bg-amber-100 border-amber-300'
+                                      : 'text-[#002970] bg-sky-100 border-sky-300'
+                                  }`}
+                                >
+                                  {batch.payment.method === 'razorpay'
+                                    ? `UPI / Card ✓ ₹${batch.payment.amount} · ID: ${batch.payment.transactionId}`
+                                    : batch.payment.method === 'paytm_swipe'
+                                    ? `Paytm Swipe POS ₹${batch.payment.amount} · RRN: ${batch.payment.transactionId}`
+                                    : `Paytm ₹${batch.payment.amount} · UTR: ${batch.payment.transactionId}`}
                                 </span>
                               </>
                             ) : batch.instantDetails ? (

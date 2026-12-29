@@ -30,6 +30,8 @@ import {
   subscribeToPortalConfigInCloud,
 } from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { CounterPaymentToggle, OnlinePayButton } from './OnlinePayButton';
+import { VerifiedOnlinePayment } from '../utils/razorpayCheckout';
 import { buildUpiUri } from '../utils/upiQr';
 
 interface PanPortalConfig {
@@ -102,6 +104,9 @@ export function PhotoStudioDesk({
   const [config, setConfig] = useState<PanPortalConfig | null>(null);
   const [orderType, setOrderType] = useState<'digital' | 'print'>('digital');
   const [utrNumber, setUtrNumber] = useState('');
+  const [counterPayMode, setCounterPayMode] = useState<'paytm_qr' | 'paytm_swipe'>('paytm_qr');
+  const [verifiedOnlinePayment, setVerifiedOnlinePayment] =
+    useState<VerifiedOnlinePayment | null>(null);
   const [pickupPhone, setPickupPhone] = useState(clientProfile?.phone || '');
   const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
   const [unlockedHd, setUnlockedHd] = useState(isOwnerMode);
@@ -344,7 +349,7 @@ export function PhotoStudioDesk({
     if (!sourceImg || !clientToken || !clientProfile || submittingOrder) return;
     setErrorMsg(null);
 
-    const cleanUtr = utrNumber.trim();
+    const cleanUtr = verifiedOnlinePayment?.paymentId || utrNumber.trim();
     const cleanPhone = (pickupPhone || clientProfile.phone).replace(/\D/g, '');
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
       setErrorMsg(
@@ -352,7 +357,7 @@ export function PhotoStudioDesk({
       );
       return;
     }
-    if (cleanUtr.length < 6) {
+    if (!verifiedOnlinePayment && cleanUtr.length < 6) {
       setErrorMsg(
         lang === 'kn'
           ? 'Paytm ಪಾವತಿ ಮಾಡಿದ ನಂತರ ಸಿಕ್ಕ UTR / Transaction ID ನಮೂದಿಸಿ.'
@@ -434,11 +439,18 @@ export function PhotoStudioDesk({
           serviceLabel,
           village: '',
           notes: orderNotes,
-          payment: {
-            method: 'paytm_qr',
-            amount: activeFee,
-            transactionId: cleanUtr,
-          },
+          payment: verifiedOnlinePayment
+            ? {
+                method: 'razorpay',
+                amount: verifiedOnlinePayment.amount,
+                transactionId: verifiedOnlinePayment.paymentId,
+                receiptToken: verifiedOnlinePayment.receiptToken,
+              }
+            : {
+                method: counterPayMode,
+                amount: activeFee,
+                transactionId: cleanUtr,
+              },
           files: filesPayload,
         }),
       });
@@ -471,9 +483,9 @@ export function PhotoStudioDesk({
           village: '',
           notes: orderNotes,
           applicationType: 'photo',
-          paymentAmount: activeFee,
+          paymentAmount: verifiedOnlinePayment?.amount || activeFee,
           paymentUtr: cleanUtr,
-          paymentMethod: 'paytm_qr',
+          paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
           fileNames: filesPayload.map((f) => f.name),
         }).catch(() => undefined);
       }
@@ -1041,6 +1053,22 @@ export function PhotoStudioDesk({
                     </button>
                   </div>
 
+                  <OnlinePayButton
+                    lang={lang}
+                    serviceId={orderType === 'print' ? 'photo-studio-print' : 'photo-studio-digital'}
+                    amount={activeFee}
+                    description={orderType === 'print' ? 'Passport Photo Print' : 'Passport Photo HD'}
+                    customerName={clientProfile?.name}
+                    customerPhone={pickupPhone || clientProfile?.phone}
+                    customerEmail={clientProfile?.email}
+                    verifiedPayment={verifiedOnlinePayment}
+                    onVerified={(payment) => {
+                      setVerifiedOnlinePayment(payment);
+                      setUtrNumber(payment.paymentId);
+                    }}
+                    onClearVerified={() => setVerifiedOnlinePayment(null)}
+                  />
+
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                     <div className="sm:col-span-5 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
                       <SmartPaytmQr
@@ -1115,18 +1143,28 @@ export function PhotoStudioDesk({
                         />
                       </div>
 
+                      <CounterPaymentToggle
+                        lang={lang}
+                        mode={counterPayMode}
+                        onChange={setCounterPayMode}
+                      />
+
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          {lang === 'kn'
-                            ? `Paytm ₹${activeFee} UTR / Transaction ID *`
+                          {counterPayMode === 'paytm_swipe'
+                            ? `Paytm Swipe ₹${activeFee} RRN / Auth Code *`
                             : `Paytm ₹${activeFee} UTR / Transaction ID *`}
                         </label>
                         <input
                           type="text"
-                          required
+                          required={!verifiedOnlinePayment}
                           value={utrNumber}
                           onChange={(e) => setUtrNumber(e.target.value)}
-                          placeholder="e.g. 432198765432"
+                          placeholder={
+                            counterPayMode === 'paytm_swipe'
+                              ? 'e.g. RRN / Approval Code'
+                              : 'e.g. 432198765432'
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                         />
                       </div>

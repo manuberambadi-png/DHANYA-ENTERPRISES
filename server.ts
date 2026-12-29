@@ -5,9 +5,21 @@ import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { GoogleGenAI } from '@google/genai';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import nodemailer from 'nodemailer';
+
+// Audio TTS requires v1beta (SDK 3.0+ defaults to v1).
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || '',
+  apiVersion: 'v1beta',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
 
 let cachedFirebaseProjectId: string | null | undefined = undefined;
 async function getFirebaseAuthVerifier() {
@@ -42,6 +54,78 @@ const ADMIN_AUTH_FILE = path.resolve(UPLOAD_ROOT, '.admin-auth.json');
 
 const SESSION_SIGNING_SECRET =
   process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+const RAZORPAY_ORDER_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const RAZORPAY_RECEIPT_TTL_MS = 60 * 60 * 1000; // 1 hour
+const razorpayOrderStore = new Map<
+  string,
+  { amountRupees: number; serviceId: string; createdAt: number }
+>();
+
+function pruneRazorpayOrders() {
+  const cutoff = Date.now() - RAZORPAY_ORDER_TTL_MS;
+  for (const [id, entry] of razorpayOrderStore.entries()) {
+    if (entry.createdAt < cutoff) razorpayOrderStore.delete(id);
+  }
+}
+
+interface VerifiedRazorpayReceipt {
+  orderId: string;
+  paymentId: string;
+  amount: number;
+  verifiedAt: string;
+  exp: number;
+}
+
+function signRazorpayReceiptToken(payload: Omit<VerifiedRazorpayReceipt, 'exp'>): string {
+  const full: VerifiedRazorpayReceipt = {
+    ...payload,
+    exp: Date.now() + RAZORPAY_RECEIPT_TTL_MS,
+  };
+  const bodyB64 = Buffer.from(JSON.stringify(full), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(`rz_receipt:${bodyB64}`)
+    .digest('base64url');
+  return `${bodyB64}.${sig}`;
+}
+
+function verifyRazorpayReceiptToken(token: string): VerifiedRazorpayReceipt | null {
+  if (!token || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [bodyB64, sig] = parts;
+  if (!bodyB64 || !sig) return null;
+  const expected = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(`rz_receipt:${bodyB64}`)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(bodyB64, 'base64url').toString('utf8')) as VerifiedRazorpayReceipt;
+    if (
+      !parsed ||
+      typeof parsed.orderId !== 'string' ||
+      !/^order_[A-Za-z0-9]+$/.test(parsed.orderId) ||
+      typeof parsed.paymentId !== 'string' ||
+      !/^pay_[A-Za-z0-9]+$/.test(parsed.paymentId) ||
+      typeof parsed.amount !== 'number' ||
+      !Number.isFinite(parsed.amount) ||
+      parsed.amount <= 0 ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const MAX_FILES = 6;
 const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB per file
@@ -147,9 +231,10 @@ interface PanApplicationDetails {
 }
 
 interface PaymentSubmissionInfo {
-  method: 'paytm_qr';
+  method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
   amount: number;
   transactionId: string;
+  orderId?: string;
   status: 'submitted' | 'verified';
   paidAt: string;
 }
@@ -2041,49 +2126,79 @@ async function createApp() {
 
       let parsedPayment: PaymentSubmissionInfo | undefined;
       if (body.payment && typeof body.payment === 'object') {
-        const txnId =
-          typeof body.payment.transactionId === 'string'
-            ? body.payment.transactionId.trim().slice(0, 64)
+        const payMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' =
+          body.payment.method === 'razorpay'
+            ? 'razorpay'
+            : body.payment.method === 'paytm_swipe'
+            ? 'paytm_swipe'
+            : 'paytm_qr';
+        const receiptToken =
+          typeof (body.payment as { receiptToken?: unknown }).receiptToken === 'string'
+            ? (body.payment as { receiptToken: string }).receiptToken.trim()
             : '';
-        if (txnId.length < 6) {
-          res.status(400).json({
-            error: 'Please enter a valid Paytm / UPI Transaction ID (UTR number).',
-          });
-          await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
-          return;
-        }
-        const panCfg = await readPanPortalConfig();
-        const instantDefaultFee =
-          serviceId in INSTANT_SERVICE_DEFAULT_FEES
-            ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
-            : undefined;
-        const customFee = panCfg.serviceFees?.[serviceId];
-        const serverFee =
-          serviceId === 'pan-correction'
-            ? panCfg.correctionPanFee
-            : serviceId === 'pan-new'
-            ? panCfg.newPanFee
-            : serviceId === 'photo-studio-digital'
-            ? panCfg.photoDigitalFee
-            : serviceId === 'photo-studio-print'
-            ? panCfg.photoPrintFee
-            : typeof customFee === 'number' && customFee > 0
-            ? customFee
-            : instantDefaultFee !== undefined
-            ? instantDefaultFee
-            : typeof body.payment.amount === 'number' &&
-              Number.isFinite(body.payment.amount) &&
-              body.payment.amount > 0
-            ? Math.round(body.payment.amount)
-            : 200;
 
-        parsedPayment = {
-          method: 'paytm_qr',
-          amount: serverFee,
-          transactionId: txnId,
-          status: 'submitted',
-          paidAt: new Date().toISOString(),
-        };
+        if (payMethod === 'razorpay') {
+          const verifiedReceipt = verifyRazorpayReceiptToken(receiptToken);
+          if (!verifiedReceipt) {
+            res.status(400).json({
+              error: 'Unable to verify online payment receipt. Please retry payment.',
+            });
+            await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+            return;
+          }
+          parsedPayment = {
+            method: 'razorpay',
+            amount: verifiedReceipt.amount,
+            transactionId: verifiedReceipt.paymentId,
+            orderId: verifiedReceipt.orderId,
+            status: 'verified',
+            paidAt: verifiedReceipt.verifiedAt,
+          };
+        } else {
+          const txnId =
+            typeof body.payment.transactionId === 'string'
+              ? body.payment.transactionId.trim().slice(0, 64)
+              : '';
+          if (txnId.length < 6) {
+            res.status(400).json({
+              error: 'Please enter a valid Paytm / UPI Transaction ID (UTR number).',
+            });
+            await fs.rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+            return;
+          }
+          const panCfg = await readPanPortalConfig();
+          const instantDefaultFee =
+            serviceId in INSTANT_SERVICE_DEFAULT_FEES
+              ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
+              : undefined;
+          const customFee = panCfg.serviceFees?.[serviceId];
+          const serverFee =
+            serviceId === 'pan-correction'
+              ? panCfg.correctionPanFee
+              : serviceId === 'pan-new'
+              ? panCfg.newPanFee
+              : serviceId === 'photo-studio-digital'
+              ? panCfg.photoDigitalFee
+              : serviceId === 'photo-studio-print'
+              ? panCfg.photoPrintFee
+              : typeof customFee === 'number' && customFee > 0
+              ? customFee
+              : instantDefaultFee !== undefined
+              ? instantDefaultFee
+              : typeof body.payment.amount === 'number' &&
+                Number.isFinite(body.payment.amount) &&
+                body.payment.amount > 0
+              ? Math.round(body.payment.amount)
+              : 200;
+
+          parsedPayment = {
+            method: payMethod === 'paytm_swipe' ? 'paytm_swipe' : 'paytm_qr',
+            amount: serverFee,
+            transactionId: txnId,
+            status: 'submitted',
+            paidAt: new Date().toISOString(),
+          };
+        }
       }
 
       const now = new Date();
@@ -2288,6 +2403,211 @@ async function createApp() {
     });
   });
 
+  // Public payment gateway capabilities (NEVER returns RAZORPAY_KEY_SECRET)
+  app.get('/api/payments/config', async (_req: Request, res: Response) => {
+    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const panCfg = await readPanPortalConfig().catch(() => null);
+    const enabled = Boolean(keyId && keySecret);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      onlineGatewayEnabled: enabled,
+      razorpayKeyId: enabled ? keyId : null,
+      methods: ['upi', 'card'],
+      currency: 'INR',
+      merchantName: panCfg?.merchantName || 'Dhanya Enterprises',
+    });
+  });
+
+  // Create Razorpay order (UPI, Visa/Mastercard/RuPay Debit & Credit Cards, NetBanking)
+  app.post('/api/payments/razorpay/order', async (req: Request, res: Response) => {
+    try {
+      pruneRazorpayOrders();
+      const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!keyId || !keySecret) {
+        res.status(503).json({
+          error: 'Online UPI/Card gateway is not configured yet. Please use UPI QR.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        serviceId?: unknown;
+        customAmount?: unknown;
+        description?: unknown;
+      };
+      const serviceId =
+        typeof body.serviceId === 'string' && body.serviceId.trim()
+          ? body.serviceId.trim().slice(0, 60)
+          : 'custom';
+      const panCfg = await readPanPortalConfig();
+      const instantDefaultFee =
+        serviceId in INSTANT_SERVICE_DEFAULT_FEES
+          ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
+          : undefined;
+      const customFee = panCfg.serviceFees?.[serviceId];
+
+      let amountRupees = 0;
+      if (serviceId === 'pan-correction') {
+        amountRupees = panCfg.correctionPanFee;
+      } else if (serviceId === 'pan-new') {
+        amountRupees = panCfg.newPanFee;
+      } else if (serviceId === 'photo-studio-digital') {
+        amountRupees = panCfg.photoDigitalFee;
+      } else if (serviceId === 'photo-studio-print') {
+        amountRupees = panCfg.photoPrintFee;
+      } else if (typeof customFee === 'number' && customFee > 0) {
+        amountRupees = Math.round(customFee);
+      } else if (instantDefaultFee !== undefined) {
+        amountRupees = instantDefaultFee;
+      } else if (
+        typeof body.customAmount === 'number' &&
+        Number.isFinite(body.customAmount) &&
+        body.customAmount >= 1 &&
+        body.customAmount <= 100000
+      ) {
+        amountRupees = Math.round(body.customAmount);
+      }
+
+      if (!amountRupees || amountRupees < 1 || amountRupees > 100000) {
+        res.status(400).json({ error: 'Please provide a valid amount between ₹1 and ₹1,00,000.' });
+        return;
+      }
+
+      const amountPaise = amountRupees * 100;
+      const receipt = `de_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
+
+      const rzRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: 'INR',
+          receipt,
+          notes: {
+            serviceId,
+          },
+        }),
+      });
+
+      const rzData = (await rzRes.json().catch(() => ({}))) as {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        error?: { description?: string };
+      };
+
+      if (!rzRes.ok || !rzData.id) {
+        res.status(502).json({
+          error: rzData.error?.description || 'Unable to create online payment order.',
+        });
+        return;
+      }
+
+      razorpayOrderStore.set(rzData.id, {
+        amountRupees,
+        serviceId,
+        createdAt: Date.now(),
+      });
+
+      const description =
+        typeof body.description === 'string' && body.description.trim()
+          ? body.description.trim().slice(0, 120)
+          : `Dhanya Enterprises (${serviceId})`;
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        orderId: rzData.id,
+        amountPaise: rzData.amount || amountPaise,
+        amountRupees,
+        currency: rzData.currency || 'INR',
+        keyId,
+        merchantName: panCfg.merchantName || 'Dhanya Enterprises',
+        description,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to start online payment.' });
+    }
+  });
+
+  // Verify Razorpay HMAC-SHA256 payment signature server-side
+  app.post('/api/payments/razorpay/verify', (req: Request, res: Response) => {
+    try {
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!keySecret) {
+        res.status(503).json({ error: 'Online payment gateway is not configured.' });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        razorpay_order_id?: unknown;
+        razorpay_payment_id?: unknown;
+        razorpay_signature?: unknown;
+      };
+      const orderId =
+        typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
+      const paymentId =
+        typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
+      const signature =
+        typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
+
+      if (
+        !/^order_[A-Za-z0-9]+$/.test(orderId) ||
+        !/^pay_[A-Za-z0-9]+$/.test(paymentId) ||
+        !/^[a-f0-9]{64}$/i.test(signature)
+      ) {
+        res.status(400).json({ error: 'Invalid payment verification payload.' });
+        return;
+      }
+
+      const expectedHex = crypto
+        .createHmac('sha256', keySecret)
+        .update(`${orderId}|${paymentId}`)
+        .digest('hex');
+
+      const sigBuf = Buffer.from(signature.toLowerCase(), 'hex');
+      const expBuf = Buffer.from(expectedHex.toLowerCase(), 'hex');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        res.status(400).json({ error: 'Payment signature verification failed.' });
+        return;
+      }
+
+      const tracked = razorpayOrderStore.get(orderId);
+      const verifiedAmount = tracked?.amountRupees || 0;
+      if (!tracked || verifiedAmount <= 0) {
+        res.status(400).json({ error: 'Order record expired or missing. Please contact support.' });
+        return;
+      }
+      razorpayOrderStore.delete(orderId);
+
+      const verifiedAt = new Date().toISOString();
+      const receiptToken = signRazorpayReceiptToken({
+        orderId,
+        paymentId,
+        amount: verifiedAmount,
+        verifiedAt,
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        verified: true,
+        method: 'razorpay',
+        orderId,
+        paymentId,
+        amount: verifiedAmount,
+        verifiedAt,
+        receiptToken,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to verify online payment.' });
+    }
+  });
+
   app.get('/api/pan-portal/qr', async (_req: Request, res: Response) => {
     const cfg = await readPanPortalConfig();
     if (!cfg.qrStoredName || !cfg.qrMimeType) {
@@ -2456,6 +2776,76 @@ async function createApp() {
       res.json({ removed: true });
     } catch {
       res.status(500).json({ error: 'Unable to remove Paytm QR image.' });
+    }
+  });
+
+  // Admin-only Kannada voiceover TTS generator (gemini-3.8-flash-lite-tts) for HD promo videos
+  app.post('/api/admin/tts-kannada', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(503).json({
+          error: 'GEMINI_API_KEY is not configured in server secrets.',
+        });
+        return;
+      }
+      const body = (req.body || {}) as { text?: unknown; voice?: unknown };
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > 1800) {
+        res.status(400).json({
+          error: 'Please provide a Kannada script between 1 and 1800 characters.',
+        });
+        return;
+      }
+      const allowedVoices = new Set(['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']);
+      const voice =
+        typeof body.voice === 'string' && allowedVoices.has(body.voice)
+          ? body.voice
+          : 'Kore';
+
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.8-flash-lite-tts',
+        input: [
+          {
+            type: 'text',
+            text,
+            annotations: [
+              {
+                type: 'speech_metadata',
+                style:
+                  'Warm, confident, clear Kannada radio announcer voice for a trusted local citizen service center advertisement.',
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              language: 'kn-IN',
+              voice,
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audio = interaction.output_audio;
+      if (!audio?.data) {
+        res.status(502).json({
+          error: 'Voiceover model did not return audio data. Please try again.',
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        audioBase64: audio.data,
+        mimeType: 'audio/wav',
+        voice,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to generate Kannada voiceover.';
+      res.status(500).json({ error: msg });
     }
   });
 
@@ -5481,11 +5871,35 @@ pollLoop();
         return;
       }
 
-      const txnId =
-        typeof body.payment?.transactionId === 'string'
-          ? body.payment.transactionId.trim().slice(0, 64)
+      const rawInstantPayMethod = (body.payment as { method?: unknown } | undefined)?.method;
+      const instantPayMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' =
+        rawInstantPayMethod === 'razorpay'
+          ? 'razorpay'
+          : rawInstantPayMethod === 'paytm_swipe'
+          ? 'paytm_swipe'
+          : 'paytm_qr';
+      const instantReceiptToken =
+        typeof (body.payment as { receiptToken?: unknown } | undefined)?.receiptToken === 'string'
+          ? (body.payment as { receiptToken: string }).receiptToken.trim()
           : '';
-      if (txnId.length < 6) {
+      const verifiedInstantReceipt =
+        instantPayMethod === 'razorpay'
+          ? verifyRazorpayReceiptToken(instantReceiptToken)
+          : null;
+
+      if (instantPayMethod === 'razorpay' && !verifiedInstantReceipt) {
+        res.status(400).json({
+          error: 'Unable to verify online UPI/Card payment receipt. Please retry payment.',
+        });
+        return;
+      }
+
+      const txnId = verifiedInstantReceipt
+        ? verifiedInstantReceipt.paymentId
+        : typeof body.payment?.transactionId === 'string'
+        ? body.payment.transactionId.trim().slice(0, 64)
+        : '';
+      if (!verifiedInstantReceipt && txnId.length < 6) {
         res.status(400).json({
           error: 'Please enter a valid Paytm / UPI Transaction ID (UTR number).',
         });
@@ -5624,13 +6038,22 @@ pollLoop();
             : existingPreviewMeta?.portalOtp
             ? { portalOtp: existingPreviewMeta.portalOtp }
             : {}),
-          payment: {
-            method: 'paytm_qr',
-            amount: serverFee,
-            transactionId: txnId,
-            status: 'submitted',
-            paidAt: now.toISOString(),
-          },
+          payment: verifiedInstantReceipt
+            ? {
+                method: 'razorpay',
+                amount: verifiedInstantReceipt.amount,
+                transactionId: verifiedInstantReceipt.paymentId,
+                orderId: verifiedInstantReceipt.orderId,
+                status: 'verified',
+                paidAt: verifiedInstantReceipt.verifiedAt,
+              }
+            : {
+                method: instantPayMethod === 'paytm_swipe' ? 'paytm_swipe' : 'paytm_qr',
+                amount: serverFee,
+                transactionId: txnId,
+                status: 'submitted',
+                paidAt: now.toISOString(),
+              },
           status: 'pending',
           createdAt: existingPreviewMeta?.createdAt || now.toISOString(),
           expiresAt: expiresAt.toISOString(),

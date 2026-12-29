@@ -3,7 +3,10 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    font-size: 15px;
     font-family: "Plus Jakarta Sans", "Noto Sans Kannada", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   .font-mono {

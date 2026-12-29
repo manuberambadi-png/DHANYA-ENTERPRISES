@@ -44,7 +44,7 @@ export interface CloudApplicationRecord {
   correctionDetails: string;
   paymentAmount: number;
   paymentUtr: string;
-  paymentMethod: 'none' | 'paytm_qr';
+  paymentMethod: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay';
   fileNames: string[];
   status: 'pending' | 'completed';
   createdAt: string;
@@ -228,7 +228,7 @@ export async function saveApplicationToCloud(input: {
   correctionDetails?: string;
   paymentAmount?: number;
   paymentUtr?: string;
-  paymentMethod?: 'none' | 'paytm_qr';
+  paymentMethod?: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay';
   fileNames?: string[];
 }): Promise<void> {
   const user = auth.currentUser;
@@ -281,7 +281,14 @@ export async function saveApplicationToCloud(input: {
         ? Math.max(0, Math.min(100000, Math.round(input.paymentAmount)))
         : 0,
     paymentUtr: (input.paymentUtr || '').trim().slice(0, 64),
-    paymentMethod: input.paymentMethod === 'paytm_qr' ? 'paytm_qr' : 'none',
+    paymentMethod:
+      input.paymentMethod === 'razorpay'
+        ? 'razorpay'
+        : input.paymentMethod === 'paytm_swipe'
+        ? 'paytm_swipe'
+        : input.paymentMethod === 'paytm_qr'
+        ? 'paytm_qr'
+        : 'none',
     fileNames: safeFiles,
     status: 'pending' as const,
     createdAt: serverTimestamp(),
@@ -332,7 +339,14 @@ export async function listMyApplicationsFromCloud(
         correctionDetails: String(data.correctionDetails || ''),
         paymentAmount: Number(data.paymentAmount || 0),
         paymentUtr: String(data.paymentUtr || ''),
-        paymentMethod: data.paymentMethod === 'paytm_qr' ? 'paytm_qr' : 'none',
+        paymentMethod:
+          data.paymentMethod === 'razorpay'
+            ? 'razorpay'
+            : data.paymentMethod === 'paytm_swipe'
+            ? 'paytm_swipe'
+            : data.paymentMethod === 'paytm_qr'
+            ? 'paytm_qr'
+            : 'none',
         fileNames: Array.isArray(data.fileNames)
           ? data.fileNames.map((n) => String(n))
           : [],
@@ -402,7 +416,14 @@ export async function listAllApplicationsForAdmin(): Promise<CloudApplicationRec
           correctionDetails: String(data.correctionDetails || ''),
           paymentAmount: Number(data.paymentAmount || 0),
           paymentUtr: String(data.paymentUtr || ''),
-          paymentMethod: data.paymentMethod === 'paytm_qr' ? 'paytm_qr' : 'none',
+          paymentMethod:
+            data.paymentMethod === 'razorpay'
+              ? 'razorpay'
+              : data.paymentMethod === 'paytm_swipe'
+              ? 'paytm_swipe'
+              : data.paymentMethod === 'paytm_qr'
+              ? 'paytm_qr'
+              : 'none',
           fileNames: Array.isArray(data.fileNames)
             ? data.fileNames.map((n) => String(n))
             : [],
@@ -520,7 +541,14 @@ function mapDocToCloudApplication(
     correctionDetails: String(data.correctionDetails || ''),
     paymentAmount: Number(data.paymentAmount || 0),
     paymentUtr: String(data.paymentUtr || ''),
-    paymentMethod: data.paymentMethod === 'paytm_qr' ? 'paytm_qr' : 'none',
+    paymentMethod:
+      data.paymentMethod === 'razorpay'
+        ? 'razorpay'
+        : data.paymentMethod === 'paytm_swipe'
+        ? 'paytm_swipe'
+        : data.paymentMethod === 'paytm_qr'
+        ? 'paytm_qr'
+        : 'none',
     fileNames: Array.isArray(data.fileNames)
       ? data.fileNames.map((n) => String(n))
       : [],

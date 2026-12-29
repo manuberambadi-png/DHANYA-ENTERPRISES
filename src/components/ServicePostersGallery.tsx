@@ -22,14 +22,18 @@ import { PosterBrandStrip } from './PosterBrandStrip';
 import { ProtectedPosterFrame } from './ProtectedPosterFrame';
 import { RationEkycOfficialPoster } from './RationEkycOfficialPoster';
 import { WhatsAppIcon } from './SocialLinks';
+import { TravelServicesOfficialPoster } from './TravelServicesOfficialPoster';
+import { InsuranceTravelAdPoster } from './InsuranceTravelAdPoster';
 
 interface ServicePostersGalleryProps {
   lang: Language;
+  embedded?: boolean;
   onRequestService: (serviceId: string) => void;
 }
 
 export function ServicePostersGallery({
   lang,
+  embedded = false,
   onRequestService,
 }: ServicePostersGalleryProps) {
   const t = COPY[lang];
@@ -137,6 +141,12 @@ export function ServicePostersGallery({
     if (item.posterVariant === 'ration-ekyc') {
       return <RationEkycOfficialPoster zoomed={mode === 'modal'} />;
     }
+    if (item.posterVariant === 'travel-services') {
+      return <TravelServicesOfficialPoster zoomed={mode === 'modal'} />;
+    }
+    if (item.posterVariant === 'insurance-travel-ad') {
+      return <InsuranceTravelAdPoster zoomed={mode === 'modal'} />;
+    }
     if (item.posterVariant === 'rtc' || item.posterVariant === 'mr') {
       return (
         <BhoomiLandPoster
@@ -178,41 +188,39 @@ export function ServicePostersGallery({
 
   const isCustomActivePoster =
     activeItem.posterVariant === 'ration-ekyc' ||
+    activeItem.posterVariant === 'travel-services' ||
+    activeItem.posterVariant === 'insurance-travel-ad' ||
     activeItem.posterVariant === 'rtc' ||
     activeItem.posterVariant === 'mr';
 
+  const Wrapper = embedded ? 'div' : 'section';
+
   return (
-    <section
-      id="service-posters"
-      className="py-14 sm:py-16 bg-[#F3F6FA] border-b border-slate-200"
+    <Wrapper
+      id={embedded ? undefined : 'service-posters'}
+      className={embedded ? '' : 'py-10 sm:py-12 bg-[#F7F9FC] border-b border-slate-200'}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Clean Section Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
-          <div className="max-w-3xl">
-            <p className="text-xs sm:text-sm font-extrabold text-blue-950 mb-1.5">
-              {t.posterGalleryTag}
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-950 mb-2 [text-wrap:balance]">
-              {t.posterGalleryHeading}
-            </h2>
-            <p className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed">
-              {t.posterGallerySub}
-            </p>
+      <div className={embedded ? '' : 'max-w-6xl mx-auto px-4 sm:px-6'}>
+        {/* Clean Section Header (hidden when embedded in ShowcaseTabs) */}
+        {!embedded && (
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-5">
+            <div className="max-w-2xl">
+              <p className="text-[11px] sm:text-xs font-semibold text-blue-900 tracking-wide mb-1">
+                {t.posterGalleryTag}
+              </p>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1 [text-wrap:balance]">
+                {t.posterGalleryHeading}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                {t.posterGallerySub}
+              </p>
+            </div>
           </div>
+        )}
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-blue-900 self-start lg:self-auto shrink-0">
-            <Lock className="w-3.5 h-3.5 text-blue-900" aria-hidden="true" />
-            <span>
-              {lang === 'kn'
-                ? 'ವಾಟ್ಸಾಪ್ ಸೇವೆ • ವಾಟರ್‌ಮಾರ್ಕ್ ರಕ್ಷಿತ'
-                : 'Watermark Protected Catalog'}
-            </span>
-          </div>
-        </div>
-
-        {/* Category Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-2 mb-6">
+        {/* Category Filter Tabs & Watermark Note */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap items-center gap-1.5">
           {categories
             .filter((cat) => categoryCounts[cat.id] > 0)
             .map((cat) => {
@@ -222,26 +230,31 @@ export function ServicePostersGallery({
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3.5 py-2 text-xs sm:text-sm font-bold rounded-lg border whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md border whitespace-nowrap cursor-pointer transition-colors ${
                     active
                       ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-blue-800/40'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                   }`}
                 >
                   {cat.label} ({categoryCounts[cat.id]})
                 </button>
               );
             })}
+          </div>
+          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 shrink-0">
+            <Lock className="w-3 h-3 text-slate-400" aria-hidden="true" />
+            <span>{lang === 'kn' ? 'ವಾಟರ್‌ಮಾರ್ಕ್ ರಕ್ಷಿತ' : 'Protected'}</span>
+          </div>
         </div>
 
         {/* Sleek Interactive Spotlight Stage */}
         <div
           onContextMenu={(e) => e.preventDefault()}
-          className="bg-white rounded-2xl border border-slate-200 overflow-hidden mb-5 select-none"
+          className="bg-white rounded-xl border border-slate-200 overflow-hidden mb-4 select-none shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
             {/* Left: Large Protected Poster Frame */}
-            <div className="lg:col-span-6 bg-[#0A1E3D]/[0.03] border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-6 flex flex-col justify-center">
+            <div className="lg:col-span-6 bg-[#0A1E3D]/[0.025] border-b lg:border-b-0 lg:border-r border-slate-200 p-3.5 sm:p-5 flex flex-col justify-center">
               <button
                 type="button"
                 onClick={() => setZoomedPoster(activeItem)}
@@ -261,19 +274,19 @@ export function ServicePostersGallery({
             </div>
 
             {/* Right: Service Brief, Checklist Highlights & Instant Actions */}
-            <div className="lg:col-span-6 p-5 sm:p-7 flex flex-col justify-between gap-5">
-              <div className="space-y-4">
+            <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-mono font-bold text-blue-900 bg-[#F3F6FA] border border-slate-200 px-2.5 py-1 rounded-md tabular-nums">
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
                     {selectedIndex + 1} / {filteredPosters.length}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={goPrevPoster}
                       aria-label={lang === 'kn' ? 'ಹಿಂದಿನ ಪೋಸ್ಟರ್' : 'Previous poster'}
-                      className="p-2 rounded-lg bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 text-slate-800 cursor-pointer transition-colors"
+                      className="p-1.5 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer transition-colors"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -281,7 +294,7 @@ export function ServicePostersGallery({
                       type="button"
                       onClick={goNextPoster}
                       aria-label={lang === 'kn' ? 'ಮುಂದಿನ ಪೋಸ್ಟರ್' : 'Next poster'}
-                      className="p-2 rounded-lg bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 text-slate-800 cursor-pointer transition-colors"
+                      className="p-1.5 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer transition-colors"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -290,23 +303,23 @@ export function ServicePostersGallery({
 
                 <div>
                   {(activeItem.lastDateKn || activeItem.lastDateEn) && (
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-50 border border-red-200 text-xs font-bold text-red-900 mb-2.5 tabular-nums">
-                      <span>{lang === 'kn' ? activeItem.lastDateKn : activeItem.lastDateEn}</span>
+                    <div className="text-[11px] font-semibold text-red-800 mb-1.5 tabular-nums">
+                      {lang === 'kn' ? activeItem.lastDateKn : activeItem.lastDateEn}
                     </div>
                   )}
-                  <h3 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+                  <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
                     {activeTitle}
                   </h3>
-                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                  <p className="text-xs sm:text-[13px] text-slate-600 mt-1.5 leading-relaxed">
                     {activeDesc}
                   </p>
                 </div>
 
-                <ul className="space-y-2 text-xs sm:text-sm text-slate-700 bg-[#F3F6FA] rounded-xl border border-slate-200 p-4">
+                <ul className="space-y-1.5 text-xs text-slate-700 bg-slate-50/80 rounded-lg border border-slate-200 p-3.5">
                   {activeHighlights.map((point) => (
                     <li key={point} className="flex items-start gap-2">
                       <CheckCircle2
-                        className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                        className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5"
                         aria-hidden="true"
                       />
                       <span>{point}</span>
@@ -315,13 +328,13 @@ export function ServicePostersGallery({
                 </ul>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => onRequestService(activeItem.serviceId)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-xl whitespace-nowrap cursor-pointer transition-colors"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap cursor-pointer transition-colors"
                 >
-                  <Upload className="w-4 h-4" aria-hidden="true" />
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeApplyBtn}</span>
                 </button>
                 <a
@@ -330,17 +343,17 @@ export function ServicePostersGallery({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl whitespace-nowrap transition-colors"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md whitespace-nowrap transition-colors"
                 >
-                  <WhatsAppIcon className="w-4 h-4" />
+                  <WhatsAppIcon className="w-3.5 h-3.5" />
                   <span>WhatsApp · 8971691220</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => handleSharePoster(activeItem)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-slate-800 bg-[#F3F6FA] hover:bg-slate-200 border border-slate-200 rounded-xl whitespace-nowrap cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md whitespace-nowrap cursor-pointer transition-colors"
                 >
-                  <Share2 className="w-4 h-4" aria-hidden="true" />
+                  <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeShareBtn}</span>
                 </button>
               </div>
@@ -349,7 +362,7 @@ export function ServicePostersGallery({
         </div>
 
         {/* Horizontal Filmstrip Selector Ribbon (Browse All Filtered Posters Smoothly) */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-3">
           <div className="flex items-center justify-between gap-3 mb-3 px-1">
             <span className="text-xs font-bold text-slate-700">
               {lang === 'kn'
@@ -385,6 +398,8 @@ export function ServicePostersGallery({
               const isSelected = idx === selectedIndex;
               const isCustomThumb =
                 item.posterVariant === 'ration-ekyc' ||
+                item.posterVariant === 'travel-services' ||
+                item.posterVariant === 'insurance-travel-ad' ||
                 item.posterVariant === 'rtc' ||
                 item.posterVariant === 'mr';
 
@@ -525,6 +540,6 @@ export function ServicePostersGallery({
           </div>
         </div>
       )}
-    </section>
+    </Wrapper>
   );
 }

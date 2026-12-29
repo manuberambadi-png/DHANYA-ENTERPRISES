@@ -27,6 +27,8 @@ import {
   subscribeToPortalConfigInCloud,
 } from '../utils/cloudPortalStore';
 import { SmartPaytmQr } from './SmartPaytmQr';
+import { CounterPaymentToggle, OnlinePayButton } from './OnlinePayButton';
+import { VerifiedOnlinePayment } from '../utils/razorpayCheckout';
 import { buildUpiUri } from '../utils/upiQr';
 
 interface PanPortalConfig {
@@ -182,6 +184,9 @@ export function CitizenServicesDesk({
   const [includePayment, setIncludePayment] = useState(false);
   const [paidAmount, setPaidAmount] = useState('');
   const [utrNumber, setUtrNumber] = useState('');
+  const [counterPayMode, setCounterPayMode] = useState<'paytm_qr' | 'paytm_swipe'>('paytm_qr');
+  const [verifiedOnlinePayment, setVerifiedOnlinePayment] =
+    useState<VerifiedOnlinePayment | null>(null);
 
   const [panConfig, setPanConfig] = useState<PanPortalConfig | null>(null);
   const [amountEditedByUser, setAmountEditedByUser] = useState(false);
@@ -370,9 +375,10 @@ export function CitizenServicesDesk({
       return;
     }
 
-    const cleanUtr = utrNumber.trim();
-    const numericAmt = Number(paidAmount);
-    if (includePayment) {
+    const cleanUtr = verifiedOnlinePayment?.paymentId || utrNumber.trim();
+    const numericAmt = verifiedOnlinePayment?.amount || Number(paidAmount);
+    const hasPayment = Boolean(verifiedOnlinePayment) || includePayment;
+    if (includePayment && !verifiedOnlinePayment) {
       if (!Number.isFinite(numericAmt) || numericAmt < 1) {
         setErrorMsg(
           lang === 'kn'
@@ -436,13 +442,20 @@ export function CitizenServicesDesk({
           serviceLabel,
           village: village.trim(),
           notes: notes.trim(),
-          ...(includePayment
+          ...(hasPayment
             ? {
-                payment: {
-                  method: 'paytm_qr',
-                  amount: Math.round(numericAmt),
-                  transactionId: cleanUtr,
-                },
+                payment: verifiedOnlinePayment
+                  ? {
+                      method: 'razorpay',
+                      amount: verifiedOnlinePayment.amount,
+                      transactionId: verifiedOnlinePayment.paymentId,
+                      receiptToken: verifiedOnlinePayment.receiptToken,
+                    }
+                  : {
+                      method: counterPayMode,
+                      amount: Math.round(numericAmt),
+                      transactionId: cleanUtr,
+                    },
               }
             : {}),
           files: filesPayload,
@@ -477,9 +490,13 @@ export function CitizenServicesDesk({
           village: village.trim(),
           notes: notes.trim(),
           applicationType: 'standard',
-          paymentAmount: includePayment ? Math.round(numericAmt) : 0,
-          paymentUtr: includePayment ? cleanUtr : '',
-          paymentMethod: includePayment ? 'paytm_qr' : 'none',
+          paymentAmount: hasPayment ? Math.round(numericAmt) : 0,
+          paymentUtr: hasPayment ? cleanUtr : '',
+          paymentMethod: verifiedOnlinePayment
+            ? 'razorpay'
+            : includePayment
+            ? counterPayMode
+            : 'none',
           fileNames: filesPayload.map((f) => f.name),
         }).catch(() => undefined);
       }
@@ -488,6 +505,7 @@ export function CitizenServicesDesk({
       setDocSlots([null, null, null, null, null]);
       setPaymentScreenshot(null);
       setIncludePayment(false);
+      setVerifiedOnlinePayment(null);
       setPaidAmount('');
       setUtrNumber('');
       setNotes('');
@@ -808,6 +826,28 @@ export function CitizenServicesDesk({
             )}
           </div>
 
+          <OnlinePayButton
+            lang={lang}
+            serviceId={selectedServiceId === 'custom' ? 'other-service' : selectedServiceId}
+            amount={Number(paidAmount) > 0 ? Math.round(Number(paidAmount)) : configuredServiceFee}
+            description={
+              selectedServiceId === 'custom'
+                ? customServiceName.trim() || 'Dhanya Enterprises Service'
+                : selectedService?.nameEn || 'Dhanya Enterprises Service'
+            }
+            customerName={clientProfile.name}
+            customerPhone={clientProfile.phone}
+            customerEmail={clientProfile.email}
+            verifiedPayment={verifiedOnlinePayment}
+            onVerified={(payment) => {
+              setVerifiedOnlinePayment(payment);
+              setIncludePayment(true);
+              setPaidAmount(String(payment.amount));
+              setUtrNumber(payment.paymentId);
+            }}
+            onClearVerified={() => setVerifiedOnlinePayment(null)}
+          />
+
           {(includePayment || Boolean(panConfig?.hasQrImage) || Boolean(panConfig?.upiId)) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-blue-200">
               <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-3 flex flex-col items-center text-center space-y-2">
@@ -897,7 +937,7 @@ export function CitizenServicesDesk({
                     type="number"
                     min={1}
                     max={50000}
-                    required={includePayment}
+                    required={includePayment && !verifiedOnlinePayment}
                     value={paidAmount}
                     onChange={(e) => {
                       setAmountEditedByUser(true);
@@ -907,16 +947,33 @@ export function CitizenServicesDesk({
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <CounterPaymentToggle
+                    lang={lang}
+                    mode={counterPayMode}
+                    onChange={setCounterPayMode}
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {lang === 'kn' ? 'Paytm / UPI UTR ನಂಬರ್ *' : 'Paytm / UPI UTR Number *'}
+                    {counterPayMode === 'paytm_swipe'
+                      ? lang === 'kn'
+                        ? 'Paytm ಸ್ಲಿಪ್ RRN / Approval Code *'
+                        : 'Paytm Slip RRN / Approval Code *'
+                      : lang === 'kn'
+                      ? 'Paytm / UPI UTR ನಂಬರ್ *'
+                      : 'Paytm / UPI UTR Number *'}
                   </label>
                   <input
                     type="text"
-                    required={includePayment}
+                    required={includePayment && !verifiedOnlinePayment}
                     value={utrNumber}
                     onChange={(e) => setUtrNumber(e.target.value)}
-                    placeholder="e.g. 432198765432"
+                    placeholder={
+                      counterPayMode === 'paytm_swipe'
+                        ? 'e.g. RRN / Auth Code'
+                        : 'e.g. 432198765432'
+                    }
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-900"
                   />
                 </div>
