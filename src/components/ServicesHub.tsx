@@ -44,7 +44,7 @@ export function ServicesHub({
   return (
     <section
       id="services"
-      className="py-8 sm:py-10 bg-[#F7F9FC] border-b border-slate-200 scroll-mt-16"
+      className="py-8 sm:py-10 bg-digital-surface border-b border-slate-200 scroll-mt-16"
     >
       {/* Hidden anchor aliases so existing #checklist / #banking links keep working */}
       <span id="checklist" className="block -mt-16 pt-16 pointer-events-none" aria-hidden="true" />
@@ -53,7 +53,7 @@ export function ServicesHub({
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
           <div>
-            <div className="text-[11px] font-semibold text-blue-900 tracking-wide mb-1">
+            <div className="text-[11px] font-semibold text-[#EA4B0E] tracking-wide mb-1">
               {lang === 'kn' ? 'ಅಧಿಕೃತ ನಾಗರಿಕ ಸೇವಾ ಸೂಚ್ಯಂಕ' : 'Authorized Citizen Services'}
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight [text-wrap:balance]">
@@ -78,11 +78,11 @@ export function ServicesHub({
               onClick={() => onTabChange('directory')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 !isChecklist
-                  ? 'bg-[#0A1E3D] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0B3C8C] text-white shadow-[0_3px_0_#051636]'
+                  : 'text-slate-600 hover:text-[#0B3C8C]'
               }`}
             >
-              <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <Folder className={`w-3.5 h-3.5 shrink-0 ${!isChecklist ? 'icon-blink text-[#FBBF24]' : ''}`} aria-hidden="true" />
               <span>{lang === 'kn' ? 'ಸೇವಾ ವಿಭಾಗಗಳು' : 'Departments'}</span>
             </button>
             <button
@@ -92,11 +92,11 @@ export function ServicesHub({
               onClick={() => onTabChange('checklist')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 isChecklist
-                  ? 'bg-[#0A1E3D] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0B3C8C] text-white shadow-[0_3px_0_#051636]'
+                  : 'text-slate-600 hover:text-[#0B3C8C]'
               }`}
             >
-              <CheckSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <CheckSquare className={`w-3.5 h-3.5 shrink-0 ${isChecklist ? 'icon-blink text-[#FBBF24]' : ''}`} aria-hidden="true" />
               <span>{lang === 'kn' ? 'ದಾಖಲೆ ಚೆಕ್‌ಲಿಸ್ಟ್' : 'Doc Checklist'}</span>
             </button>
           </div>

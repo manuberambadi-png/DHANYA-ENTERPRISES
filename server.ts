@@ -6896,6 +6896,7 @@ export class ErrorOverlay {
   } else {
     app.use(express.static(DIST_DIR));
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
   }

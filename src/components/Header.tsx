@@ -34,15 +34,16 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-[62px] flex items-center justify-between gap-4 sm:gap-6">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-lg border-b border-slate-200/80 shadow-[0_1px_3px_rgba(11,60,140,0.08)] print:static print:shadow-none">
+      <div className="h-1 w-full bg-gradient-to-r from-[#072257] via-[#0B3C8C] to-[#EA4B0E] print:hidden" aria-hidden="true" />
+      <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-[62px] flex items-center justify-between gap-3 sm:gap-6">
         <a
           href={`${prefix}#top`}
           aria-label={t.brandName}
-          className="relative overflow-hidden inline-flex items-center shrink-0 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800 rounded group"
+          className="relative overflow-hidden inline-flex items-center shrink-0 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0B3C8C] rounded group"
         >
           <div className="relative overflow-hidden rounded">
-            <BrandLogo className="h-9 sm:h-10 w-auto" />
+            <BrandLogo className="h-8 sm:h-10 w-auto" />
             {!shouldReduceMotion && (
               <motion.span
                 aria-hidden="true"
@@ -68,28 +69,28 @@ export function Header({
           <a
             href={`${prefix}#services`}
             onClick={(e) => handleHubNav(e, 'directory')}
-            className="hover:text-[#0A1E3D] hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
+            className="hover:text-[#0B3C8C] hover:underline decoration-[#EA4B0E] underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
           >
             {t.navServices}
           </a>
           <a
             href={`${prefix}#checklist`}
             onClick={(e) => handleHubNav(e, 'checklist')}
-            className="hover:text-[#0A1E3D] hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
+            className="hover:text-[#0B3C8C] hover:underline decoration-[#EA4B0E] underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
           >
             {t.navChecklist}
           </a>
           <a
             href={`${prefix}#banking`}
             onClick={(e) => handleHubNav(e, 'divisions')}
-            className="hover:text-[#0A1E3D] hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
+            className="hover:text-[#0B3C8C] hover:underline decoration-[#EA4B0E] underline-offset-4 whitespace-nowrap shrink-0 transition-colors"
           >
             {t.navBanking}
           </a>
-          <a href={`${prefix}#about`} className="hover:text-[#0A1E3D] hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors">
+          <a href={`${prefix}#about`} className="hover:text-[#0B3C8C] hover:underline decoration-[#EA4B0E] underline-offset-4 whitespace-nowrap shrink-0 transition-colors">
             {t.navAbout}
           </a>
-          <a href={`${prefix}#contact`} className="hover:text-[#0A1E3D] hover:underline underline-offset-4 whitespace-nowrap shrink-0 transition-colors">
+          <a href={`${prefix}#contact`} className="hover:text-[#0B3C8C] hover:underline decoration-[#EA4B0E] underline-offset-4 whitespace-nowrap shrink-0 transition-colors">
             {t.navContact}
           </a>
         </nav>
@@ -99,18 +100,18 @@ export function Header({
             <button
               type="button"
               onClick={() => onOpenClientPortal(clientProfile ? 'login' : 'login')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#0A1E3D] bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-[0_1px_2px_rgba(11,60,140,0.22)] print:hidden"
             >
               {clientProfile ? (
                 <>
-                  <User className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                  <span className="max-w-[88px] sm:max-w-[120px] truncate font-mono">
+                  <User className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  <span className="max-w-[84px] sm:max-w-[120px] truncate font-mono">
                     {clientProfile.userId}
                   </span>
                 </>
               ) : (
                 <>
-                  <LogIn className="w-3.5 h-3.5 text-[#0A1E3D] shrink-0" aria-hidden="true" />
+                  <LogIn className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
                   <span className="sm:hidden">
                     {lang === 'kn' ? 'ಲಾಗಿನ್' : 'Login'}
                   </span>
@@ -123,6 +124,53 @@ export function Header({
           )}
         </div>
       </div>
+
+      {/* Compact Official Mobile Navigation Ribbon */}
+      {!isSubPage && (
+        <nav
+          aria-label={lang === 'kn' ? 'ಮೊಬೈಲ್ ನ್ಯಾವಿಗೇಷನ್' : 'Mobile Navigation'}
+          className="md:hidden border-t border-slate-200/90 bg-[#F4F8FD] px-2.5 overflow-x-auto print:hidden"
+        >
+          <div className="flex items-center justify-between gap-1 min-w-max py-1.5 text-[11px] font-semibold text-[#072257]">
+            <a
+              href="#notices"
+              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
+            >
+              {lang === 'kn' ? 'ಪ್ರಕಟಣೆ' : 'Notices'}
+            </a>
+            <span className="text-slate-300" aria-hidden="true">|</span>
+            <a
+              href="#services"
+              onClick={(e) => handleHubNav(e, 'directory')}
+              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
+            >
+              {lang === 'kn' ? 'ಸೇವೆಗಳು' : 'Services'}
+            </a>
+            <span className="text-slate-300" aria-hidden="true">|</span>
+            <a
+              href="#checklist"
+              onClick={(e) => handleHubNav(e, 'checklist')}
+              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
+            >
+              {lang === 'kn' ? 'ದಾಖಲೆ' : 'Docs'}
+            </a>
+            <span className="text-slate-300" aria-hidden="true">|</span>
+            <a
+              href="#official-emails"
+              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
+            >
+              {lang === 'kn' ? 'ಇಮೇಲ್' : 'Emails'}
+            </a>
+            <span className="text-slate-300" aria-hidden="true">|</span>
+            <a
+              href="#contact"
+              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
+            >
+              {lang === 'kn' ? 'ಸಂಪರ್ಕ' : 'Contact'}
+            </a>
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

@@ -41,7 +41,7 @@ export function ShowcaseTabs({
           <div
             role="tablist"
             aria-label={lang === 'kn' ? 'ಪ್ರಕಟಣೆ ಮತ್ತು ಪೋಸ್ಟರ್ ಟ್ಯಾಬ್‌ಗಳು' : 'Notices and posters tabs'}
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/80 shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200/80 shrink-0 self-start sm:self-auto print:hidden"
           >
             <button
               type="button"
@@ -50,8 +50,8 @@ export function ShowcaseTabs({
               onClick={() => onTabChange('notices')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'notices'
-                  ? 'bg-[#0A1E3D] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0B3C8C] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-[#0B3C8C]'
               }`}
             >
               <Megaphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -64,8 +64,8 @@ export function ShowcaseTabs({
               onClick={() => onTabChange('posters')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === 'posters'
-                  ? 'bg-[#0A1E3D] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#0B3C8C] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-[#0B3C8C]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

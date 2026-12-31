@@ -263,15 +263,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenAdmin = () => {
-    window.history.pushState({}, '', '/admin');
-    setViewerBatchId(null);
-    setIsClientRoute(false);
-    setLegalPage(null);
-    setIsAdminRoute(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleOpenLegal = (page: 'privacy' | 'terms') => {
     window.history.pushState({}, '', page === 'privacy' ? '/privacy' : '/terms');
     setViewerBatchId(null);
@@ -388,7 +379,6 @@ export default function App() {
       <Footer
         lang={lang}
         visitorStats={visitorStats}
-        onOpenAdmin={handleOpenAdmin}
         onOpenPrivacy={() => handleOpenLegal('privacy')}
         onOpenTerms={() => handleOpenLegal('terms')}
         onJumpSection={handleFooterJumpSection}

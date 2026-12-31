@@ -35,29 +35,44 @@ export function ServicePostersGallery({
   onRequestService,
 }: ServicePostersGalleryProps) {
   const t = COPY[lang];
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedCategory, setSelectedCategory] = useState<NoticeCategory>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [zoomedPoster, setZoomedPoster] = useState<FeaturedNoticeItem | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
 
+  // Re-check expiry every minute so expired date-bound posters hide automatically
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activePosters = useMemo(() => {
+    return SERVICE_POSTERS.filter((item) => {
+      if (!item.expiresAt) return true;
+      const expiryMs = new Date(item.expiresAt).getTime();
+      return Number.isNaN(expiryMs) || nowMs <= expiryMs;
+    });
+  }, [nowMs]);
+
   const filteredPosters = useMemo(() => {
-    if (selectedCategory === 'all') return SERVICE_POSTERS;
-    return SERVICE_POSTERS.filter((item) => item.noticeCategory === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'all') return activePosters;
+    return activePosters.filter((item) => item.noticeCategory === selectedCategory);
+  }, [selectedCategory, activePosters]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<NoticeCategory, number> = {
-      all: SERVICE_POSTERS.length,
+      all: activePosters.length,
       urgent: 0,
       land: 0,
       gov: 0,
       finance: 0,
     };
-    for (const item of SERVICE_POSTERS) {
+    for (const item of activePosters) {
       counts[item.noticeCategory] += 1;
     }
     return counts;
-  }, []);
+  }, [activePosters]);
 
   useEffect(() => {
     setSelectedIndex(0);
@@ -203,7 +218,7 @@ export function ServicePostersGallery({
         {!embedded && (
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-5">
             <div className="max-w-2xl">
-              <p className="text-[11px] sm:text-xs font-semibold text-blue-900 tracking-wide mb-1">
+              <p className="text-[11px] sm:text-xs font-semibold text-[#EA4B0E] tracking-wide mb-1">
                 {t.posterGalleryTag}
               </p>
               <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1 [text-wrap:balance]">
@@ -217,7 +232,7 @@ export function ServicePostersGallery({
         )}
 
         {/* Category Filter Tabs & Watermark Note */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
           <div className="flex flex-wrap items-center gap-1.5">
           {categories
             .filter((cat) => categoryCounts[cat.id] > 0)
@@ -230,8 +245,8 @@ export function ServicePostersGallery({
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-md border whitespace-nowrap cursor-pointer transition-colors ${
                     active
-                      ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
-                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      ? 'bg-[#0B3C8C] border-[#0B3C8C] text-white'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-[#0B3C8C]/40'
                   }`}
                 >
                   {cat.label} ({categoryCounts[cat.id]})
@@ -252,11 +267,11 @@ export function ServicePostersGallery({
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
             {/* Left: Large Protected Poster Frame */}
-            <div className="lg:col-span-6 bg-[#0A1E3D]/[0.025] border-b lg:border-b-0 lg:border-r border-slate-200 p-3.5 sm:p-5 flex flex-col justify-center">
+            <div className="lg:col-span-6 bg-[#0B3C8C]/[0.03] border-b lg:border-b-0 lg:border-r border-slate-200 p-3.5 sm:p-5 flex flex-col justify-center print:hidden">
               <button
                 type="button"
                 onClick={() => setZoomedPoster(activeItem)}
-                className="group relative w-full rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-800"
+                className="group relative w-full rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0B3C8C]"
               >
                 <ProtectedPosterFrame
                   className={isCustomActivePoster ? 'overflow-hidden' : ''}
@@ -264,7 +279,7 @@ export function ServicePostersGallery({
                   {renderPosterVisual(activeItem, activeTitle, 'stage')}
                 </ProtectedPosterFrame>
 
-                <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-xs font-semibold">
+                <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#072257]/90 text-white text-xs font-semibold print:hidden">
                   <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeZoomHint}</span>
                 </span>
@@ -272,9 +287,9 @@ export function ServicePostersGallery({
             </div>
 
             {/* Right: Service Brief, Checklist Highlights & Instant Actions */}
-            <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="lg:col-span-6 print:lg:col-span-12 p-4 sm:p-6 flex flex-col justify-between gap-4">
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 print:hidden">
                   <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
                     {selectedIndex + 1} / {filteredPosters.length}
                   </span>
@@ -326,11 +341,11 @@ export function ServicePostersGallery({
                 </ul>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 print:hidden">
                 <button
                   type="button"
                   onClick={() => onRequestService(activeItem.serviceId)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap cursor-pointer transition-colors"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeApplyBtn}</span>
@@ -349,7 +364,7 @@ export function ServicePostersGallery({
         </div>
 
         {/* Horizontal Filmstrip Selector Ribbon (Browse All Filtered Posters Smoothly) */}
-        <div className="bg-white rounded-xl border border-slate-200 p-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-3 print:hidden">
           <div className="flex items-center justify-between gap-3 mb-3 px-1">
             <span className="text-xs font-bold text-slate-700">
               {lang === 'kn'
@@ -398,8 +413,8 @@ export function ServicePostersGallery({
                   onContextMenu={(e) => e.preventDefault()}
                   className={`w-40 sm:w-44 shrink-0 snap-start rounded-xl border text-left overflow-hidden flex flex-col cursor-pointer select-none transition-all ${
                     isSelected
-                      ? 'border-[#0A1E3D] ring-2 ring-[#0A1E3D]/25 bg-[#0A1E3D] text-white'
-                      : 'border-slate-200 bg-[#F3F6FA] text-slate-900 hover:border-blue-800/50'
+                      ? 'border-[#0B3C8C] ring-2 ring-[#0B3C8C]/25 bg-[#0B3C8C] text-white'
+                      : 'border-slate-200 bg-[#F3F6FA] text-slate-900 hover:border-[#0B3C8C]/50'
                   }`}
                 >
                   <div className="w-full bg-white overflow-hidden border-b border-slate-200">
@@ -435,7 +450,7 @@ export function ServicePostersGallery({
           aria-label={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
           onClick={() => setZoomedPoster(null)}
           onContextMenu={(e) => e.preventDefault()}
-          className="fixed inset-0 z-50 bg-[#0A1E3D]/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#072257]/90 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -443,7 +458,7 @@ export function ServicePostersGallery({
           >
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 mb-4">
               <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                <Lock className="w-4 h-4 text-[#0B3C8C] shrink-0" aria-hidden="true" />
                 <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   {lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
                 </h4>
@@ -497,7 +512,7 @@ export function ServicePostersGallery({
                       setZoomedPoster(null);
                       onRequestService(targetId);
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-lg cursor-pointer transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-lg cursor-pointer transition-colors"
                   >
                     <Upload className="w-4 h-4" aria-hidden="true" />
                     <span>{t.noticeApplyBtn}</span>

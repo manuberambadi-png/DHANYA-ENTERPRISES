@@ -121,7 +121,7 @@ export function FeaturedNoticesSection({
         {!embedded && (
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
             <div className="max-w-2xl">
-              <p className="text-[11px] sm:text-xs font-semibold text-blue-900 tracking-wide mb-1">{t.noticesTag}</p>
+              <p className="text-[11px] sm:text-xs font-semibold text-[#EA4B0E] tracking-wide mb-1">{t.noticesTag}</p>
               <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1 [text-wrap:balance]">
                 {t.noticesHeading}
               </h2>
@@ -132,7 +132,7 @@ export function FeaturedNoticesSection({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-1.5 mb-3">
+        <div className="flex items-center justify-end gap-1.5 mb-3 print:hidden">
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 mr-2">
             <Lock className="w-3 h-3 text-slate-400" aria-hidden="true" />
             <span>{lang === 'kn' ? 'ಸುರಕ್ಷಿತ ಪ್ರದರ್ಶನ' : 'Protected'}</span>
@@ -166,7 +166,7 @@ export function FeaturedNoticesSection({
         <div className="rounded-xl border border-slate-200 bg-[#F7F9FC] p-3.5 sm:p-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
             {/* Left: Protected Flashing Image Frame */}
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 print:hidden">
               <div className="relative rounded-xl overflow-hidden bg-white border border-slate-200">
                 <AnimatePresence mode="wait">
                   <motion.div
@@ -181,7 +181,7 @@ export function FeaturedNoticesSection({
                       type="button"
                       onClick={() => setZoomedPoster(current)}
                       onContextMenu={(e) => e.preventDefault()}
-                      className="group relative w-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-800"
+                      className="group relative w-full block cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0B3C8C]"
                     >
                       <ProtectedPosterFrame>
                         {current.posterVariant === 'beat-forester' ? (
@@ -201,7 +201,7 @@ export function FeaturedNoticesSection({
                           </div>
                         )}
                       </ProtectedPosterFrame>
-                      <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0A1E3D]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
+                      <span className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#072257]/90 text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
                         <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{t.noticeZoomHint}</span>
                       </span>
@@ -223,7 +223,7 @@ export function FeaturedNoticesSection({
             </div>
 
             {/* Right: Official Notice Details & Actions */}
-            <div className="lg:col-span-5 flex flex-col justify-between gap-4">
+            <div className="lg:col-span-5 print:lg:col-span-12 flex flex-col justify-between gap-4">
               <div>
                 {currentLastDate && (
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-800 mb-2 tabular-nums">
@@ -243,7 +243,7 @@ export function FeaturedNoticesSection({
                 <ul className="space-y-1.5 text-xs text-slate-700 bg-white rounded-lg border border-slate-200 p-3.5">
                   {currentHighlights.map((point) => (
                     <li key={point} className="flex items-start gap-2">
-                      <span className="text-blue-900 font-bold select-none" aria-hidden="true">
+                      <span className="text-[#EA4B0E] font-bold select-none" aria-hidden="true">
                         •
                       </span>
                       <span>{point}</span>
@@ -252,11 +252,11 @@ export function FeaturedNoticesSection({
                 </ul>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1 print:hidden">
                 <button
                   type="button"
                   onClick={() => onRequestService(current.serviceId)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t.noticeApplyBtn}</span>
@@ -276,7 +276,7 @@ export function FeaturedNoticesSection({
           {/* Selector Strip Across Active Flash Posters */}
           {activeNotices.length > 1 && (
             <div
-              className={`mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 gap-3 ${
+              className={`mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 gap-3 print:hidden ${
                 activeNotices.length >= 5
                   ? 'sm:grid-cols-2 lg:grid-cols-5'
                   : activeNotices.length === 4
@@ -298,8 +298,8 @@ export function FeaturedNoticesSection({
                     onContextMenu={(e) => e.preventDefault()}
                     className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-colors select-none ${
                       active
-                        ? 'bg-[#0A1E3D] border-[#0A1E3D] text-white'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-blue-800/40'
+                        ? 'bg-[#0B3C8C] border-[#0B3C8C] text-white'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-[#0B3C8C]/40'
                     }`}
                   >
                     {item.posterVariant === 'beat-forester' ? (
@@ -319,7 +319,7 @@ export function FeaturedNoticesSection({
                       {dateLabel && (
                         <div
                           className={`text-[10px] font-bold truncate ${
-                            active ? 'text-amber-300' : 'text-red-700'
+                            active ? 'text-[#FBBF24]' : 'text-[#EA4B0E]'
                           }`}
                         >
                           {dateLabel}
@@ -345,7 +345,7 @@ export function FeaturedNoticesSection({
           aria-label={lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
           onClick={() => setZoomedPoster(null)}
           onContextMenu={(e) => e.preventDefault()}
-          className="fixed inset-0 z-50 bg-[#0A1E3D]/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#072257]/90 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -353,7 +353,7 @@ export function FeaturedNoticesSection({
           >
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200 mb-3">
               <div className="flex items-center gap-2 min-w-0">
-                <Lock className="w-4 h-4 text-blue-900 shrink-0" aria-hidden="true" />
+                <Lock className="w-4 h-4 text-[#0B3C8C] shrink-0" aria-hidden="true" />
                 <h4 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                   {lang === 'kn' ? zoomedPoster.titleKn : zoomedPoster.titleEn}
                 </h4>

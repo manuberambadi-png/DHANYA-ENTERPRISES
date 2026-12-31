@@ -51,7 +51,7 @@ export function AboutSection({ lang }: AboutSectionProps) {
           : 'What are your office working hours?',
       content:
         lang === 'kn'
-          ? 'ಸೋಮವಾರದಿಂದ ಶನಿವಾರದವರೆಗೆ: ಬೆಳಿಗ್ಗೆ 9:00 ರಿಂದ ರಾತ್ರಿ 8:30 ರವರೆಗೆ. ಭಾನುವಾರ: ಬೆಳಿಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00 ರವರೆಗೆ.'
+          ? 'ಸೋಮವಾರ–ಶನಿವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ರಾತ್ರಿ 8:30 | ಭಾನುವಾರ: ಬೆಳಗ್ಗೆ 9:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 2:00'
           : 'Monday to Saturday: 9:00 AM – 8:30 PM. Sunday: 9:00 AM – 2:00 PM.',
     },
     {
@@ -91,7 +91,7 @@ export function AboutSection({ lang }: AboutSectionProps) {
         </div>
 
         {/* Right: Clean Official Charter & FAQ Accordion */}
-        <div className="lg:col-span-7 border border-slate-200 rounded-xl overflow-hidden bg-[#FAFBFD] divide-y divide-slate-200">
+        <div className="lg:col-span-7 border border-slate-200 rounded-xl overflow-hidden bg-[#F8FAFC] divide-y divide-slate-200/90 shadow-[0_1px_3px_rgba(10,30,61,0.05)]">
           {items.map((item) => {
             const isOpen = openId === item.id;
             return (
@@ -105,7 +105,7 @@ export function AboutSection({ lang }: AboutSectionProps) {
                   <span className="leading-snug">{item.label}</span>
                   <ChevronDown
                     className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-[#0A1E3D]' : ''
+                      isOpen ? 'rotate-180 text-[#0B3C8C]' : ''
                     }`}
                     aria-hidden="true"
                   />

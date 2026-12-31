@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, LogIn, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, LogIn, Mail, Search, X } from 'lucide-react';
 import {
   CategoryId,
   COPY,
@@ -153,7 +153,7 @@ export function ServicesDirectory({
                   : 'Search service by name or code (e.g. GST, ITR, Train, RTC)...'
               }
               aria-label={t.searchPlaceholder}
-              className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-md text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-[#0A1E3D] transition-colors"
+              className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-md text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0B3C8C]/20 focus:border-[#0B3C8C] transition-colors"
             />
             {searchQuery && (
               <button
@@ -174,7 +174,7 @@ export function ServicesDirectory({
                 onCategoryChange('all');
                 onSearchChange('');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#0A1E3D] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#0B3C8C] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{lang === 'kn' ? 'ಎಲ್ಲಾ ವಿಭಾಗಗಳಿಗೆ ಹಿಂತಿರುಗಿ' : 'All Departments'}</span>
@@ -184,51 +184,60 @@ export function ServicesDirectory({
 
         {/* Official Structured Department Register (Default View) */}
         {!showResults ? (
-          <div className="bg-white rounded-lg border border-slate-300 overflow-hidden">
-            {/* Official Navy Table Header */}
-            <div className="bg-[#0A1E3D] text-white px-4 sm:px-5 py-3 border-b-2 border-amber-400 flex items-center justify-between gap-3">
+          <div className="bg-white rounded-xl border border-[#CBD9EE] overflow-hidden service-card-3d">
+            {/* Official 3D Royal Blue Header */}
+            <div className="bg-digital-card text-white px-4 sm:px-5 py-3.5 border-b-2 border-[#F97316] flex items-center justify-between gap-3">
               <div className="text-xs sm:text-[13px] font-bold tracking-wide">
                 {lang === 'kn'
                   ? 'ಅಧಿಕೃತ ಸೇವಾ ವಿಭಾಗಗಳ ಸೂಚ್ಯಂಕ (Department Directory)'
                   : 'Official Department Directory'}
               </div>
-              <span className="text-[11px] font-medium text-amber-200 hidden sm:inline">
-                {lang === 'kn'
-                  ? 'ಸೇವೆ ಆಯ್ಕೆ ಮಾಡಲು ವಿಭಾಗವನ್ನು ತೆರೆಯಿರಿ'
-                  : 'Select a department to view services'}
+              <span className="text-[11px] font-mono font-medium text-[#FBBF24] hidden sm:inline tabular-nums">
+                {SERVICES.length}+ {lang === 'kn' ? 'ಸೇವೆಗಳು · ವಿಭಾಗ ತೆರೆಯಿರಿ' : 'services · Select a department'}
               </span>
             </div>
 
-            {/* Clean Hairline Rows — Authoritative Institutional Style */}
-            <div className="divide-y divide-slate-200">
-              {OFFICIAL_DEPARTMENTS.map((dept) => {
+            {/* 3D Elevated Department Folder Cards */}
+            <div className="p-3 sm:p-4 space-y-2.5 sm:space-y-3 bg-[#ECF2FB]">
+              {OFFICIAL_DEPARTMENTS.map((dept, idx) => {
                 const count = SERVICES.filter((s) => s.cat === dept.id).length;
                 return (
                   <button
                     key={dept.id}
                     type="button"
                     onClick={() => onCategoryChange(dept.id)}
-                    className="group w-full text-left px-4 sm:px-5 py-4 hover:bg-slate-50/90 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-800"
+                    className="group service-row-3d rounded-xl w-full text-left px-3.5 sm:px-5 py-3.5 sm:py-4 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3C8C]"
                   >
-                    <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                      <div className="w-10 h-10 rounded-md bg-slate-100 group-hover:bg-[#0A1E3D] border border-slate-200 group-hover:border-[#0A1E3D] text-[#0A1E3D] group-hover:text-amber-300 flex items-center justify-center shrink-0 transition-colors">
-                        <CategoryIcon categoryId={dept.id} className="w-4 h-4" />
+                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+                      <div className="service-icon-3d w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center shrink-0">
+                        <span
+                          aria-hidden="true"
+                          style={{ animationDelay: `${idx * 0.2}s` }}
+                          className="icon-beacon-dot absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#FBBF24] border-2 border-white print:hidden"
+                        />
+                        <span
+                          style={{ animationDelay: `${idx * 0.28}s` }}
+                          className="icon-blink inline-flex items-center justify-center"
+                        >
+                          <CategoryIcon categoryId={dept.id} className="w-5 h-5" />
+                        </span>
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-mono text-[11px] font-semibold text-blue-900 tabular-nums">
+                          <span className="font-mono text-[11px] font-bold text-[#0B3C8C] tabular-nums">
                             {dept.code}
                           </span>
                           <span className="text-slate-300" aria-hidden="true">·</span>
-                          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                          <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
                             {count} {lang === 'kn' ? 'ಸೇವೆಗಳು' : 'services'}
                           </span>
                           <span className="text-slate-300 hidden sm:inline" aria-hidden="true">·</span>
-                          <span className="font-mono text-[11px] text-slate-500 hidden sm:inline">
-                            {dept.officialEmail}
+                          <span className="font-mono text-[11px] font-semibold text-[#0B4F6C] inline-flex items-center gap-1 break-all">
+                            <Mail className="w-3 h-3 text-[#EA4B0E] shrink-0" aria-hidden="true" />
+                            <span>{dept.officialEmail}</span>
                           </span>
                         </div>
-                        <h3 className="text-[15px] font-bold text-slate-950 group-hover:text-[#0A1E3D] leading-snug mt-0.5">
+                        <h3 className="text-[14.5px] sm:text-[15.5px] font-bold text-slate-950 group-hover:text-[#0B3C8C] leading-snug mt-0.5">
                           {lang === 'kn' ? dept.titleKn : dept.titleEn}
                         </h3>
                         <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
@@ -237,10 +246,10 @@ export function ServicesDirectory({
                       </div>
                     </div>
 
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A1E3D] whitespace-nowrap shrink-0 pl-13 sm:pl-0">
+                    <div className="inline-flex items-center justify-end sm:justify-start gap-1 text-xs font-bold text-[#0B3C8C] group-hover:text-[#EA4B0E] whitespace-nowrap shrink-0 pt-1.5 sm:pt-0 border-t border-slate-200/80 sm:border-0 transition-colors print:hidden">
                       <span>{lang === 'kn' ? 'ಸೇವೆಗಳನ್ನು ತೆರೆಯಿರಿ' : 'Open Services'}</span>
                       <ChevronRight
-                        className="w-4 h-4 text-slate-400 group-hover:text-[#0A1E3D] group-hover:translate-x-0.5 transition-all shrink-0"
+                        className="w-4 h-4 text-[#EA4B0E] group-hover:translate-x-1 transition-transform shrink-0"
                         aria-hidden="true"
                       />
                     </div>
@@ -268,13 +277,13 @@ export function ServicesDirectory({
                     onClick={() => onCategoryChange(active ? 'all' : dept.id)}
                     className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer border-b-2 transition-colors ${
                       active
-                        ? 'bg-[#0A1E3D] text-white border-amber-400'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-[#0A1E3D]'
+                        ? 'bg-[#0B3C8C] text-white border-[#F97316]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-[#0B3C8C]'
                     }`}
                   >
                     <CategoryIcon
                       categoryId={dept.id}
-                      className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-amber-300' : 'text-slate-500'}`}
+                      className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#FBBF24]' : 'text-slate-500'}`}
                     />
                     <span>{lang === 'kn' ? dept.titleKn : dept.titleEn}</span>
                   </button>
@@ -283,8 +292,8 @@ export function ServicesDirectory({
             </div>
 
             {/* Active Department Register */}
-            <div className="bg-white rounded-lg border border-slate-300 overflow-hidden">
-              <div className="bg-[#0A1E3D] text-white px-4 sm:px-5 py-3 border-b-2 border-amber-400 flex flex-wrap items-center justify-between gap-2">
+            <div className="bg-white rounded-xl border border-[#CBD9EE] overflow-hidden service-card-3d">
+              <div className="bg-digital-card text-white px-4 sm:px-5 py-3.5 border-b-2 border-[#F97316] flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-sm font-bold truncate">
                     {activeDept
@@ -293,11 +302,20 @@ export function ServicesDirectory({
                       ? 'ಹುಡುಕಾಟ ಫಲಿತಾಂಶಗಳು'
                       : 'Search Results'}
                   </div>
-                  <div className="text-[11px] text-amber-200 mt-0.5">
+                  <div className="text-[11px] text-[#FBBF24] mt-0.5">
                     {lang === 'kn'
                       ? 'ಯಾವುದೇ ಸೇವೆಯನ್ನು ಕ್ಲಿಕ್ ಮಾಡಿ ನಾಗರಿಕ ಲಾಗಿನ್ ಅಥವಾ ನೋಂದಣಿ ಮಾಡಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.'
                       : 'Click any service below to sign in or register on the Citizen Portal.'}
                   </div>
+                  {activeDept && (
+                    <a
+                      href={`mailto:${activeDept.officialEmail}`}
+                      className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-[#EA4B0E] border border-cyan-300/30 text-[11px] font-mono font-semibold text-cyan-100 hover:text-white transition-colors"
+                    >
+                      <Mail className="w-3 h-3 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                      <span>{activeDept.officialEmail}</span>
+                    </a>
+                  )}
                 </div>
                 <span className="text-xs font-mono font-semibold text-white/90 tabular-nums shrink-0">
                   {filteredServices.length}{' '}
@@ -315,14 +333,14 @@ export function ServicesDirectory({
                       onSearchChange('');
                       onCategoryChange('all');
                     }}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md cursor-pointer transition-colors"
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md cursor-pointer transition-colors"
                   >
                     {lang === 'kn' ? 'ವಿಭಾಗಗಳಿಗೆ ಹಿಂತಿರುಗಿ' : 'Back to Departments'}
                   </button>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200">
-                  {filteredServices.map((s) => {
+                <div className="p-3 sm:p-4 space-y-2.5 bg-[#ECF2FB]">
+                  {filteredServices.map((s, idx) => {
                     const name = lang === 'kn' ? s.nameKn : s.nameEn;
                     const portalLabel = lang === 'kn' ? s.portalKn : s.portalEn;
                     const timeLabel = lang === 'kn' ? s.timeKn : s.timeEn;
@@ -330,7 +348,7 @@ export function ServicesDirectory({
                     return (
                       <div
                         key={s.id}
-                        className="px-4 sm:px-5 py-3.5 hover:bg-slate-50/90 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3"
+                        className="service-row-3d rounded-xl px-3.5 sm:px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3"
                       >
                         {/* Clickable Service Identity — Opens Citizen Login / Register */}
                         <button
@@ -338,12 +356,22 @@ export function ServicesDirectory({
                           onClick={() => onRequestService(s.id)}
                           className="group flex-1 min-w-0 text-left flex items-start gap-3 cursor-pointer"
                         >
-                          <div className="w-8 h-8 rounded-md bg-slate-100 border border-slate-200 text-[#0A1E3D] flex items-center justify-center shrink-0 mt-0.5">
-                            <ServiceIcon serviceId={s.id} className="w-4 h-4" />
+                          <div className="service-icon-3d-sm w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
+                            <span
+                              aria-hidden="true"
+                              style={{ animationDelay: `${(idx % 6) * 0.2}s` }}
+                              className="icon-beacon-dot absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#FBBF24] border border-white print:hidden"
+                            />
+                            <span
+                              style={{ animationDelay: `${(idx % 6) * 0.24}s` }}
+                              className="icon-blink inline-flex items-center justify-center"
+                            >
+                              <ServiceIcon serviceId={s.id} className="w-4 h-4" />
+                            </span>
                           </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                              <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                              <span className="font-mono font-bold text-[#0B3C8C] tabular-nums">
                                 {s.code}
                               </span>
                               <span aria-hidden="true">·</span>
@@ -351,27 +379,27 @@ export function ServicesDirectory({
                               <span aria-hidden="true">·</span>
                               <span className="tabular-nums">{timeLabel}</span>
                             </div>
-                            <h3 className="text-sm sm:text-[15px] font-bold text-slate-950 group-hover:text-blue-900 group-hover:underline underline-offset-2 leading-snug mt-0.5">
+                            <h3 className="text-sm sm:text-[15px] font-bold text-slate-950 group-hover:text-[#0B3C8C] group-hover:underline decoration-[#EA4B0E] underline-offset-2 leading-snug mt-0.5">
                               {name}
                             </h3>
                           </div>
                         </button>
 
                         {/* Row Actions */}
-                        <div className="flex items-center gap-2 pl-11 md:pl-0 shrink-0">
+                        <div className="flex items-center gap-2 pl-12 md:pl-0 shrink-0">
                           <button
                             type="button"
                             onClick={() => onSelectChecklist(s.id)}
-                            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md whitespace-nowrap cursor-pointer transition-colors"
+                            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md whitespace-nowrap cursor-pointer shadow-[0_2px_0_#cbd5e1] active:translate-y-[1px] active:shadow-none transition-all"
                           >
                             {lang === 'kn' ? 'ದಾಖಲೆಗಳು' : 'Documents'}
                           </button>
                           <button
                             type="button"
                             onClick={() => onRequestService(s.id)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0A1E3D] hover:bg-blue-950 rounded-md whitespace-nowrap cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md whitespace-nowrap cursor-pointer shadow-[0_3px_0_#051636] active:translate-y-[2px] active:shadow-[0_1px_0_#051636] transition-all"
                           >
-                            <LogIn className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                            <LogIn className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
                             <span>
                               {lang === 'kn' ? 'ಲಾಗಿನ್ / ನೋಂದಣಿ' : 'Login / Register'}
                             </span>
