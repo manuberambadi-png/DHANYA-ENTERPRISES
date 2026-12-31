@@ -264,8 +264,8 @@ function buildPresetSlides(preset: PromoPresetId, lang: Language): VideoSlide[] 
           ? 'ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC & ತಿದ್ದುಪಡಿ'
           : 'Ration Card e-KYC Update & Member Add',
         deadline: isKn
-          ? 'ಕೊನೆಯ ದಿನಾಂಕ: 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)'
-          : 'Last Date: 31 December 2026 (31/12/2026)',
+          ? 'ವಿಸ್ತರಿಸಲಾಗಿದೆ: 15 ಜನವರಿ 2027 (15/01/2027)'
+          : 'Extended Date: 15 January 2027 (15/01/2027)',
         subline: rationNotice
           ? isKn
             ? rationNotice.descKn
@@ -420,7 +420,7 @@ function buildPresetSlides(preset: PromoPresetId, lang: Language): VideoSlide[] 
       headline: isKn
         ? 'ಪಡಿತರ ಚೀಟಿ e-KYC & ಹೊಸ ಸದಸ್ಯರ ಸೇರ್ಪಡೆ'
         : 'Ration Card e-KYC & Corrections',
-      deadline: isKn ? 'ಕೊನೆಯ ದಿನಾಂಕ: 31/12/2026' : 'Last Date: 31/12/2026',
+      deadline: isKn ? 'ವಿಸ್ತರಿಸಲಾಗಿದೆ: 15/01/2027' : 'Extended: 15/01/2027',
       points: isKn
         ? [
             'BPL / APL / AAY ಕುಟುಂಬ ಸದಸ್ಯರ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC',
@@ -1501,8 +1501,8 @@ export function ServiceVideoStudio({ lang, adminToken }: ServiceVideoStudioProps
                   </option>
                   <option value="ration-ekyc">
                     {videoLang === 'kn'
-                      ? 'ರೇಷನ್ ಕಾರ್ಡ್ e-KYC & ತಿದ್ದುಪಡಿ (31/12/2026)'
-                      : 'Ration Card e-KYC & Corrections (31/12/2026)'}
+                      ? 'ರೇಷನ್ ಕಾರ್ಡ್ e-KYC & ತಿದ್ದುಪಡಿ (15/01/2027)'
+                      : 'Ration Card e-KYC & Corrections (15/01/2027)'}
                   </option>
                   <option value="land-bhoomi">
                     {videoLang === 'kn'

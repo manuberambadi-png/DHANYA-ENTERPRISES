@@ -23,10 +23,10 @@ export function RationEkycOfficialPoster({
   if (compact) {
     return (
       <div
-        className="w-12 h-12 rounded-lg bg-[#0A1E3D] border border-amber-400/60 flex flex-col items-center justify-center p-1 text-center shrink-0 overflow-hidden"
+        className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#0F3B4C] to-[#072257] border border-amber-400/80 shadow-[0_3px_0_#041330] flex flex-col items-center justify-center p-1 text-center shrink-0 overflow-hidden"
         aria-hidden="true"
       >
-        <Fingerprint className="w-5 h-5 text-amber-400" />
+        <Fingerprint className="w-5 h-5 text-amber-300 icon-blink" />
         <span className="text-[7px] font-bold text-white leading-tight mt-0.5 tracking-tight">
           e-KYC
         </span>
@@ -36,7 +36,7 @@ export function RationEkycOfficialPoster({
 
   return (
     <div
-      className={`w-full bg-white flex flex-col justify-between overflow-hidden select-none border border-slate-200 ${
+      className={`ekyc-poster-3d w-full bg-white flex flex-col justify-between overflow-hidden select-none ${
         zoomed ? 'rounded-xl' : 'min-h-[340px] sm:min-h-[460px]'
       }`}
     >
@@ -58,7 +58,7 @@ export function RationEkycOfficialPoster({
             </h4>
           </div>
 
-          <div className="shrink-0 self-start sm:self-center bg-white rounded-lg px-2 py-1 border-2 border-amber-400 shadow-xs">
+          <div className="brand-logo-3d shrink-0 self-start sm:self-center rounded-lg px-2 py-1 border-2 border-amber-400">
             <BrandLogo compact className="h-8 sm:h-10 w-auto" />
           </div>
         </div>
@@ -75,9 +75,9 @@ export function RationEkycOfficialPoster({
 
         {/* Graphic Card + Checklist Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-          {/* Official Demo Karnataka Ration Card & Biometric Visual */}
+          {/* Official 3D Demo Karnataka Ration Card & Biometric Visual */}
           <div className="sm:col-span-5 flex items-center justify-center">
-            <div className="w-full max-w-[270px] rounded-xl border border-slate-300 bg-white p-2.5 shadow-sm">
+            <div className="ekyc-card-3d w-full max-w-[270px] rounded-xl border border-[#0B3C8C]/25 bg-white p-2.5">
               {/* Realistic Karnataka Demo Ration Card */}
               <div className="relative rounded-lg overflow-hidden border border-amber-700/40 bg-gradient-to-br from-amber-50 via-white to-emerald-50">
                 {/* Karnataka Tricolor-Inspired Ration Card Header */}
@@ -190,12 +190,18 @@ export function RationEkycOfficialPoster({
           </div>
         </div>
 
-        {/* Official Crimson Deadline Ribbon */}
-        <div className="rounded-lg bg-red-700 border border-red-800 text-white px-4 py-2 sm:py-2.5 flex items-center justify-center gap-2.5 shadow-xs">
-          <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 shrink-0" aria-hidden="true" />
-          <span className="text-xs sm:text-base font-bold tracking-wide tabular-nums">
-            ಕೊನೆಯ ದಿನಾಂಕ : 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)
+        {/* 3D Extended Crimson Deadline Ribbon */}
+        <div className="ekyc-deadline-3d relative rounded-xl text-white px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+          <span className="ekyc-badge-3d inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[#450A0A] text-[10px] sm:text-[11px] font-extrabold tracking-wide uppercase">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-700 icon-beacon-dot" aria-hidden="true" />
+            <span>ವಿಸ್ತರಿಸಲಾಗಿದೆ • EXTENDED</span>
           </span>
+          <div className="inline-flex items-center gap-2">
+            <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 icon-blink shrink-0" aria-hidden="true" />
+            <span className="text-xs sm:text-base font-extrabold tracking-wide tabular-nums">
+              15 ಜನವರಿ 2027 (15/01/2027)
+            </span>
+          </div>
         </div>
       </div>
 

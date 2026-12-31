@@ -330,27 +330,27 @@ export const FEATURED_NOTICES: FeaturedNoticeItem[] = [
     serviceId: 'ration',
     noticeCategory: 'urgent',
     posterVariant: 'ration-ekyc',
-    expiresAt: '2026-12-31T23:59:59+05:30',
-    lastDateKn: 'ಕೊನೆಯ ದಿನಾಂಕ: 31 ಡಿಸೆಂಬರ್ 2026 (31/12/2026)',
-    lastDateEn: 'Last Date: 31 December 2026 (31/12/2026)',
-    titleKn: 'ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC — ತಕ್ಷಣವೇ ಪೂರ್ಣಗೊಳಿಸಿ',
-    titleEn: 'Ration Card e-KYC Update — Complete Before 31 Dec 2026',
+    expiresAt: '2027-01-15T23:59:59+05:30',
+    lastDateKn: 'ವಿಸ್ತರಿಸಲಾಗಿದೆ: 15 ಜನವರಿ 2027 (15/01/2027)',
+    lastDateEn: 'Extended Date: 15 January 2027 (15/01/2027)',
+    titleKn: 'ಪಡಿತರ ಚೀಟಿ (Ration Card) e-KYC — 15/01/2027 ರವರೆಗೆ ವಿಸ್ತರಿಸಲಾಗಿದೆ',
+    titleEn: 'Ration Card e-KYC Update — Extended to 15 Jan 2027',
     descKn:
-      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಮಾಡಿಸುವುದು ಕಡ್ಡಾಯವಾಗಿದೆ. 31 ಡಿಸೆಂಬರ್ 2026 ರೊಳಗೆ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
+      'ಆಹಾರ ಇಲಾಖೆಯ (Ahara) ನಿಯಮದಂತೆ BPL / APL ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಕುಟುಂಬ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ದಿನಾಂಕವನ್ನು 15 ಜನವರಿ 2027 (15/01/2027) ರವರೆಗೆ ವಿಸ್ತರಿಸಲಾಗಿದೆ. ತಕ್ಷಣ ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್‌ನಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿ.',
     descEn:
-      'Aadhaar biometric e-KYC is mandatory for all BPL / APL Ration Card family members under Karnataka Food Dept (Ahara) norms. Complete it at Dhanya Enterprises before 31 December 2026.',
+      'Karnataka Food Dept (Ahara) has extended the mandatory Aadhaar biometric e-KYC deadline for all BPL / APL Ration Card members to 15 January 2027 (15/01/2027). Complete it at Dhanya Enterprises.',
     highlightsKn: [
+      'ಕೊನೆಯ ದಿನಾಂಕ 15/01/2027 ರವರೆಗೆ ವಿಸ್ತರಿಸಲಾಗಿದೆ — ತಕ್ಷಣ e-KYC ಪೂರ್ಣಗೊಳಿಸಿ',
       'ರೇಷನ್ ಕಾರ್ಡ್‌ನಲ್ಲಿರುವ ಎಲ್ಲಾ ಸದಸ್ಯರ ಆಧಾರ್ ಬಯೋಮೆಟ್ರಿಕ್ e-KYC ಸೇವೆ',
-      'ಪಡಿತರ ಧಾನ್ಯ ಮತ್ತು ಸರ್ಕಾರಿ ಯೋಜನೆಗಳ ಸೌಲಭ್ಯ ನಿಲ್ಲದಂತೆ ತಕ್ಷಣ ಅಪ್‌ಡೇಟ್ ಮಾಡಿ',
       'ಹಾಲಿ ರೇಷನ್ ಕಾರ್ಡ್, ಕುಟುಂಬದ ಆಧಾರ್ ಕಾರ್ಡ್‌ಗಳು ಮತ್ತು OTP ಮೊಬೈಲ್ ತಂದರೇ ಸಾಕು',
     ],
     highlightsEn: [
+      'Deadline extended to 15/01/2027 — complete e-KYC soon to avoid rush',
       'Aadhaar biometric e-KYC for all members listed on BPL / APL Ration Card',
-      'Avoid interruption of monthly ration & government welfare scheme benefits',
       'Bring existing Ration Card, family Aadhaar cards & active OTP mobile number',
     ],
     waText:
-      'Dhanya Enterprises - Ration Card e-KYC (Last Date 31 Dec 2026)\nI need to complete Ration Card e-KYC for my family.',
+      'Dhanya Enterprises - Ration Card e-KYC (Extended to 15 Jan 2027)\nI need to complete Ration Card e-KYC for my family.',
   },
   {
     id: 'fire-dept-2026',

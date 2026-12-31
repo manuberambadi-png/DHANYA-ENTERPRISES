@@ -98,7 +98,11 @@
     .notice-icon-3d,
     .notice-tab-3d-active,
     .hero-title-3d,
-    .notice-heading-3d {
+    .notice-heading-3d,
+    .ekyc-poster-3d,
+    .ekyc-card-3d,
+    .ekyc-deadline-3d,
+    .ekyc-badge-3d {
       box-shadow: none !important;
       text-shadow: none !important;
       transform: none !important;
@@ -648,6 +652,50 @@
       0 3px 0 0 #7C2D12,
       0 8px 14px -6px rgba(234, 75, 14, 0.5),
       inset 0 1px 1px rgba(255, 255, 255, 0.38);
+  }
+
+  /* 3D Ration Card e-KYC Poster, Demo Card & Extended Deadline Ribbon */
+  .ekyc-poster-3d {
+    border: 1.5px solid rgba(11, 60, 140, 0.28);
+    box-shadow:
+      0 8px 0 0 rgba(7, 34, 87, 0.22),
+      0 20px 38px -12px rgba(7, 25, 35, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .ekyc-card-3d {
+    box-shadow:
+      0 7px 0 0 rgba(11, 60, 140, 0.26),
+      0 18px 28px -10px rgba(7, 25, 35, 0.38),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transform: perspective(900px) rotateY(-5deg) rotateX(3deg);
+    transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .ekyc-card-3d:hover {
+    transform: perspective(900px) rotateY(0deg) rotateX(0deg) translateY(-3px);
+    box-shadow:
+      0 10px 0 0 rgba(11, 60, 140, 0.3),
+      0 24px 36px -10px rgba(7, 25, 35, 0.44);
+  }
+
+  .ekyc-deadline-3d {
+    background: linear-gradient(135deg, #DC2626 0%, #B91C1C 52%, #7F1D1D 100%);
+    border: 1.5px solid rgba(251, 191, 36, 0.82);
+    box-shadow:
+      0 5px 0 0 #450A0A,
+      0 14px 26px -6px rgba(185, 28, 28, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.42);
+    text-shadow: 0 1px 2px rgba(69, 10, 10, 0.7);
+  }
+
+  .ekyc-badge-3d {
+    background: linear-gradient(145deg, #FDE047 0%, #F59E0B 65%, #EA580C 100%);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow:
+      0 3px 0 0 #7C2D12,
+      inset 0 1px 1px rgba(255, 255, 255, 0.65);
   }
 }
 
