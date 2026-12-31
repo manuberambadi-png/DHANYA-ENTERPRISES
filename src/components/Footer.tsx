@@ -33,18 +33,17 @@ export function Footer({
     { href: '#service-posters', label: lang === 'kn' ? 'ಸೇವಾ ಪೋಸ್ಟರ್‌ಗಳು' : 'Service Posters' },
     { href: '#services', label: t.navServices },
     { href: '#checklist', label: t.navChecklist },
-    { href: '#official-emails', label: lang === 'kn' ? 'ಅಧಿಕೃತ ಇಮೇಲ್‌ಗಳು' : 'Official Emails' },
     { href: '#about', label: t.navAbout },
     { href: '#contact', label: t.navContact },
   ];
 
   return (
     <footer className="bg-digital-footer text-slate-200 border-t-4 border-[#EA4B0E]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-white/15">
-          {/* Official Brand Mark */}
+          {/* Official 3D Brand Mark */}
           <div className="flex items-center gap-3">
-            <div className="inline-block bg-white rounded-lg px-2.5 py-1.5 shrink-0 shadow-sm">
+            <div className="brand-logo-3d inline-block rounded-xl px-2.5 py-1.5 shrink-0">
               <BrandLogo className="h-8 sm:h-9 w-auto" />
             </div>
             <div className="min-w-0">

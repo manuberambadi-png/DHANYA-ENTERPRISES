@@ -62,26 +62,69 @@ interface SocialLinksProps {
   variant?: 'light' | 'dark';
 }
 
+const SOCIAL_ICON_STYLE: Record<
+  SocialLinkItem['id'],
+  { bg: string; depth: string }
+> = {
+  whatsapp: {
+    bg: 'bg-gradient-to-br from-[#22C55E] to-[#15803D]',
+    depth: '#0E4F26',
+  },
+  youtube: {
+    bg: 'bg-gradient-to-br from-[#EF4444] to-[#B91C1C]',
+    depth: '#7F1D1D',
+  },
+  facebook: {
+    bg: 'bg-gradient-to-br from-[#3B82F6] to-[#1D4ED8]',
+    depth: '#1E3A8A',
+  },
+  instagram: {
+    bg: 'bg-gradient-to-br from-[#EC4899] via-[#EA4B0E] to-[#F59E0B]',
+    depth: '#9D174D',
+  },
+  linkedin: {
+    bg: 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1]',
+    depth: '#0C4A6E',
+  },
+  x: {
+    bg: 'bg-gradient-to-br from-[#334155] to-[#0F172A]',
+    depth: '#020617',
+  },
+};
+
 export function SocialLinks({ variant = 'light' }: SocialLinksProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      {SOCIAL_LINKS.map((item) => (
-        <a
-          key={item.id}
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${item.label} - ${item.handle}`}
-          className={
-            variant === 'dark'
-              ? 'inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 bg-white/10 hover:bg-amber-400 hover:text-slate-950 border border-white/15 whitespace-nowrap shrink-0 transition-colors'
-              : 'inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-800 bg-white hover:bg-[#0A1E3D] hover:text-white border border-slate-300 hover:border-[#0A1E3D] whitespace-nowrap shrink-0 transition-colors'
-          }
-        >
-          <SocialIcon id={item.id} />
-          <span>{item.label}</span>
-        </a>
-      ))}
+    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+      {SOCIAL_LINKS.map((item, idx) => {
+        const iconTheme = SOCIAL_ICON_STYLE[item.id];
+        return (
+          <a
+            key={item.id}
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${item.label} - ${item.handle}`}
+            className={`group inline-flex items-center gap-2.5 pl-2 pr-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 social-btn-3d ${
+              variant === 'dark'
+                ? 'social-btn-3d-dark text-white hover:text-[#FBBF24]'
+                : 'text-slate-900 hover:text-[#0B3C8C]'
+            }`}
+          >
+            <span
+              style={{ ['--social-depth' as string]: iconTheme.depth }}
+              className={`social-icon-3d w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${iconTheme.bg}`}
+            >
+              <span
+                style={{ animationDelay: `${idx * 0.22}s` }}
+                className="icon-blink inline-flex items-center justify-center"
+              >
+                <SocialIcon id={item.id} />
+              </span>
+            </span>
+            <span className="truncate">{item.label}</span>
+          </a>
+        );
+      })}
     </div>
   );
 }

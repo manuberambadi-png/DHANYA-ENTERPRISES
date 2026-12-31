@@ -117,7 +117,7 @@ export function FeaturedNoticesSection({
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
-      <div className={embedded ? '' : 'max-w-6xl mx-auto px-4 sm:px-6'}>
+      <div className={embedded ? '' : 'w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12'}>
         {!embedded && (
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
             <div className="max-w-2xl">
@@ -162,12 +162,12 @@ export function FeaturedNoticesSection({
           )}
         </div>
 
-        {/* Flashing Active Poster Showcase */}
-        <div className="rounded-xl border border-slate-200 bg-[#F7F9FC] p-3.5 sm:p-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center">
-            {/* Left: Protected Flashing Image Frame */}
+        {/* 3D Flashing Active Poster Showcase */}
+        <div className="poster-stage-3d rounded-2xl p-4 sm:p-6 lg:p-7">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+            {/* Left: 3D Protected Flashing Image Frame */}
             <div className="lg:col-span-7 print:hidden">
-              <div className="relative rounded-xl overflow-hidden bg-white border border-slate-200">
+              <div className="poster-frame-3d relative rounded-xl overflow-hidden bg-white">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={current.id}
@@ -232,7 +232,7 @@ export function FeaturedNoticesSection({
                   </div>
                 )}
 
-                <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug mb-2">
+                <h3 className="text-lg sm:text-xl font-extrabold text-[#072257] leading-snug mb-2.5 drop-shadow-[0_2px_0_rgba(11,60,140,0.14)]">
                   {currentTitle}
                 </h3>
 
@@ -296,10 +296,10 @@ export function FeaturedNoticesSection({
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition-colors select-none ${
+                    className={`text-left p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer select-none ${
                       active
-                        ? 'bg-[#0B3C8C] border-[#0B3C8C] text-white'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-[#0B3C8C]/40'
+                        ? 'poster-thumb-3d-active bg-[#0B3C8C] border-[#F97316] text-white'
+                        : 'poster-thumb-3d bg-white border-slate-200 text-slate-800 hover:border-[#0B3C8C]/50'
                     }`}
                   >
                     {item.posterVariant === 'beat-forester' ? (

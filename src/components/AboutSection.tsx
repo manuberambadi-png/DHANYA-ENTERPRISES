@@ -73,7 +73,7 @@ export function AboutSection({ lang }: AboutSectionProps) {
 
   return (
     <section id="about" className="py-8 sm:py-10 bg-white border-b border-slate-200 scroll-mt-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
         {/* Left: Concise Official Center Overview */}
         <div className="lg:col-span-5 space-y-2.5">
           <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight [text-wrap:balance]">

@@ -28,7 +28,7 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
     <section id="top" className="relative bg-[#071923] text-white overflow-hidden">
       {/* Official Citizen Jurisdiction Strip & Language Selector */}
       <div className="relative z-10 bg-[#071923] border-b border-cyan-300/15">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-2">
+        <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 xl:px-12 py-1.5 sm:py-2 flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 text-[10.5px] sm:text-xs font-medium text-sky-100 tracking-wide min-w-0">
             <MapPin className="w-3.5 h-3.5 text-[#F97316] shrink-0" aria-hidden="true" />
             <span className="truncate">{t.heroKicker}</span>
@@ -89,7 +89,7 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
           className="pointer-events-none absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-[#DC2626] via-[#F97316] to-[#FBBF24]"
         />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-3.5 sm:px-6 py-7 sm:py-12 lg:py-14">
+        <div className="relative z-10 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 xl:px-12 py-6 sm:py-9 lg:py-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-stretch">
             {/* Left Column: Crisp Digital Display Headline & Primary Actions */}
             <div className="lg:col-span-7 flex flex-col justify-center">
@@ -97,37 +97,37 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                 <span className="w-1.5 h-1.5 rounded-full bg-[#F97316] shrink-0" aria-hidden="true" />
                 <span>{t.heroSubTag}</span>
               </p>
-              <h1 className="text-[1.45rem] sm:text-[2.1rem] lg:text-[2.5rem] font-bold tracking-tight text-white mb-3 sm:mb-4 leading-[1.26] [text-wrap:balance]">
+              <h1 className="hero-title-3d text-[1.5rem] sm:text-[2.2rem] lg:text-[2.6rem] font-extrabold tracking-tight text-white mb-3 sm:mb-4 leading-[1.26] [text-wrap:balance]">
                 {t.heroTitle}
               </h1>
               <p className="text-[13px] sm:text-[15px] font-normal text-sky-50/95 mb-5 sm:mb-7 leading-relaxed max-w-xl">
                 {t.heroSubtitle}
               </p>
 
-              {/* Top-Only WhatsApp & Call Now CTAs (phone numbers hidden on buttons) */}
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 print:hidden">
+              {/* Top-Only 3D WhatsApp & Call Now CTAs (phone numbers hidden on buttons) */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-3.5 print:hidden">
                 <a
                   href={`https://wa.me/${WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4.5 py-2.5 text-xs sm:text-[13px] font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md whitespace-nowrap transition-colors shadow-[0_2px_10px_rgba(16,185,129,0.28)]"
+                  className="btn-3d-whatsapp inline-flex items-center justify-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-[13.5px] font-bold text-white rounded-xl whitespace-nowrap"
                 >
-                  <WhatsAppIcon className="w-4 h-4 text-white shrink-0" />
+                  <WhatsAppIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-white icon-blink shrink-0" />
                   <span>{t.heroAction3}</span>
                 </a>
                 <a
                   href={`tel:${MOBILE_TEL}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4.5 py-2.5 text-xs sm:text-[13px] font-semibold text-white bg-[#EA4B0E] hover:bg-[#C2410C] rounded-md whitespace-nowrap transition-colors shadow-[0_2px_12px_rgba(234,75,14,0.38)]"
+                  className="btn-3d-call inline-flex items-center justify-center gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-[13.5px] font-bold text-white rounded-xl whitespace-nowrap"
                 >
-                  <Phone className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
+                  <Phone className="w-4 h-4 text-white icon-blink shrink-0" aria-hidden="true" />
                   <span>{t.heroCallNow}</span>
                 </a>
                 <a
                   href="#services"
-                  className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-[13px] font-semibold text-white bg-white/10 hover:bg-white/20 border border-sky-200/35 rounded-md whitespace-nowrap transition-colors backdrop-blur-sm"
+                  className="btn-3d-ghost col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-[13.5px] font-bold text-white rounded-xl whitespace-nowrap backdrop-blur-sm"
                 >
                   <span>{t.heroAction1}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  <ArrowRight className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
                 </a>
               </div>
             </div>
@@ -139,9 +139,6 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
                 <div className="bg-[#0B3C8C] text-white px-4 py-3 border-b-2 border-[#F97316] flex items-center justify-between gap-2">
                   <div className="text-xs font-semibold tracking-tight truncate">
                     {t.deskTitle}
-                  </div>
-                  <div className="font-mono text-[11px] font-semibold text-[#FBBF24] shrink-0 tabular-nums">
-                    PIN 571111
                   </div>
                 </div>
 
@@ -217,7 +214,7 @@ export function HeroSection({ lang, onToggleLang }: HeroSectionProps) {
 
       {/* Full-Width 4-Column Trust Metrics Strip */}
       <div className="bg-[#071923] text-slate-100 border-t border-cyan-300/15">
-        <div className="max-w-6xl mx-auto px-0 sm:px-6 grid grid-cols-2 lg:grid-cols-4 lg:py-4 lg:divide-x divide-white/15">
+        <div className="w-full max-w-[1440px] mx-auto px-0 sm:px-6 lg:px-10 xl:px-12 grid grid-cols-2 lg:grid-cols-4 lg:py-3.5 lg:divide-x divide-white/15">
           <div className="px-4 py-3.5 sm:py-4 lg:py-1 lg:first:pl-0 border-r border-b border-white/10 lg:border-0">
             <div className="text-base sm:text-xl font-bold text-[#FBBF24] tabular-nums">{t.kpi1}</div>
             <div className="text-[11px] sm:text-xs font-medium text-sky-100/90 mt-0.5 leading-snug">{t.kpi1Sub}</div>

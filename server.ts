@@ -21,6 +21,15 @@ const audioAi = new GoogleGenAI({
   },
 });
 
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || '',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
 let cachedFirebaseProjectId: string | null | undefined = undefined;
 async function getFirebaseAuthVerifier() {
   if (cachedFirebaseProjectId === undefined) {
@@ -6658,6 +6667,118 @@ pollLoop();
       });
     } catch {
       res.status(500).json({ error: 'Unable to update visitor count.' });
+    }
+  });
+
+  // ---------------- AI CITIZEN ASSISTANT API (GEMINI INTERACTIONS) ----------------
+  const aiRateMap = new Map<string, { count: number; resetAt: number }>();
+
+  app.post('/api/assistant/chat', async (req: Request, res: Response) => {
+    const ipKey = getClientIpKey(req);
+    const nowMs = Date.now();
+    const bucket = aiRateMap.get(ipKey);
+    if (!bucket || nowMs > bucket.resetAt) {
+      aiRateMap.set(ipKey, { count: 1, resetAt: nowMs + 60_000 });
+    } else if (bucket.count >= 20) {
+      res.status(429).json({
+        error: 'Too many messages. Please wait a minute and try again.',
+      });
+      return;
+    } else {
+      bucket.count += 1;
+    }
+    if (aiRateMap.size > 2000) {
+      for (const [k, v] of aiRateMap.entries()) {
+        if (nowMs > v.resetAt) aiRateMap.delete(k);
+      }
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'AI Assistant is not configured yet. Please contact support@dhanyaenterprises.co.in.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      message?: unknown;
+      lang?: unknown;
+      history?: unknown;
+    };
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 600) : '';
+    const lang = body.lang === 'en' ? 'en' : 'kn';
+    if (!message) {
+      res.status(400).json({ error: 'Please enter a message.' });
+      return;
+    }
+
+    const rawHistory = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const formattedHistory = rawHistory
+      .map((entry) => {
+        if (!entry || typeof entry !== 'object') return null;
+        const e = entry as { role?: unknown; text?: unknown };
+        const role = e.role === 'assistant' ? 'Assistant' : 'Citizen';
+        const text = typeof e.text === 'string' ? e.text.trim().slice(0, 450) : '';
+        return text ? `${role}: ${text}` : null;
+      })
+      .filter((line): line is string => Boolean(line))
+      .join('\n');
+
+    const promptInput = formattedHistory
+      ? `Previous conversation:\n${formattedHistory}\n\nLatest question from Citizen:\n${message}`
+      : message;
+
+    const systemInstruction = `You are the official AI Smart Assistant for Dhanya Enterprises (ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್), an authorized citizen services center in Gundlupet, Chamarajanagar, Karnataka.
+Respond in ${lang === 'kn' ? 'clear, natural, polite Kannada (using English terms only for acronyms like GST, PAN, ITR, RTC, EC, AEPS, UPI, and emails)' : 'clear, concise, polite English'}.
+Keep every answer short (2–5 sentences or compact bullet points) and genuinely helpful.
+
+Official Office Details:
+- Name: ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (Dhanya Enterprises)
+- Address: ಊಟಿ-ಮೈಸೂರು ಮುಖ್ಯ ರಸ್ತೆ, ಕೆಎಸ್‌ಆರ್‌ಟಿಸಿ ಬಸ್ ನಿಲ್ದಾಣದ ಎದುರು, ರಾಮಸ್ವಾಮಿ ಕ್ಲಿನಿಕ್ ಹತ್ತಿರ, ಗುಂಡ್ಲುಪೇಟೆ - 571111
+- Phone: 08229-450417 | WhatsApp: 8971691220
+- Hours: Mon–Sat 9:00 AM – 8:30 PM | Sun 9:00 AM – 2:00 PM
+- Main Email: info@dhanyaenterprises.co.in
+- Support Email: support@dhanyaenterprises.co.in
+
+Official Departments (48+ Services):
+- DEPT-01 Government & e-Seva (19 services: GST, ITR, MSME, PAN Card, Passport, Voter ID, Ration Card, etc.) — info@dhanyaenterprises.co.in
+- DEPT-02 Travels Tickets Booking (7 services: Train, Flight, Bus, Hotel Rooms, Cab Booking, Visa) — travels@dhanyaenterprises.co.in
+- DEPT-03 Insurance Services (3 services: Health, General, Vehicle Insurance & Renewal) — insurance@dhanyaenterprises.co.in
+- DEPT-04 Banking & Financial Services (9 services: AEPS Cash Withdrawal, Money Transfer, Mini-ATM, Loans) — accounts@dhanyaenterprises.co.in
+- DEPT-05 Certificates & Land Records (10 services: Caste & Income, Bhoomi RTC/Pahani, Mutation MR, EC, e-Khata) — support@dhanyaenterprises.co.in
+
+To apply online, tell citizens to open the relevant Department folder on the website, click their service, and sign in or register via Citizen Login. Never invent fees, guaranteed government approval dates, or unofficial links. If asked about anything unrelated to Dhanya Enterprises or citizen services, politely guide them back.`;
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: promptInput,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const reply = (interaction.output_text || '').trim();
+      if (!reply) {
+        res.status(502).json({ error: 'Unable to generate a response right now. Please try again.' });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ reply });
+    } catch (err: unknown) {
+      const errObj = err as { status?: number; message?: string };
+      const status = errObj?.status;
+      if (status === 429) {
+        res.status(429).json({
+          error: 'AI service is busy right now. Please try again shortly.',
+        });
+        return;
+      }
+      console.error('Assistant chat error:', errObj?.message || err);
+      res.status(502).json({
+        error: 'Unable to reach AI Assistant right now. Please call 08229-450417 or email support@dhanyaenterprises.co.in.',
+      });
     }
   });
 

@@ -15,9 +15,16 @@
   html {
     scroll-behavior: smooth;
     font-size: 15px;
+    width: 100%;
+    overflow-x: hidden;
     font-family: "Noto Sans Kannada", "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    width: 100%;
+    overflow-x: hidden;
   }
 
   html[lang="en"] {
@@ -74,8 +81,26 @@
     .service-icon-3d,
     .service-icon-3d-sm,
     .visitor-counter-3d,
-    .counter-digit-3d {
+    .counter-digit-3d,
+    .poster-stage-3d,
+    .poster-frame-3d,
+    .poster-thumb-3d,
+    .btn-3d-whatsapp,
+    .btn-3d-call,
+    .btn-3d-ghost,
+    .ai-fab-3d,
+    .brand-logo-3d,
+    .btn-3d-citizen,
+    .citizen-logo-3d,
+    .social-btn-3d,
+    .social-icon-3d,
+    .notice-title-3d,
+    .notice-icon-3d,
+    .notice-tab-3d-active,
+    .hero-title-3d,
+    .notice-heading-3d {
       box-shadow: none !important;
+      text-shadow: none !important;
       transform: none !important;
     }
 
@@ -294,6 +319,335 @@
   .icon-beacon-dot {
     animation: serviceDotBlink 1.25s ease-in-out infinite;
     box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85);
+  }
+
+  /* 3D Official Notices & Service Posters Showcase */
+  .poster-stage-3d {
+    perspective: 1400px;
+    background: linear-gradient(180deg, #f8fbff 0%, #e7f0fa 100%);
+    border: 1px solid #bfd3eb;
+    box-shadow:
+      0 6px 0 0 rgba(7, 34, 87, 0.16),
+      0 18px 36px -14px rgba(7, 34, 87, 0.25),
+      inset 0 1px 0 #ffffff;
+  }
+
+  .poster-frame-3d {
+    transform-style: preserve-3d;
+    transform: perspective(1200px) rotateY(-2.5deg) rotateX(1.5deg);
+    border: 2px solid #cbd9ee;
+    box-shadow:
+      10px 14px 28px -8px rgba(7, 34, 87, 0.34),
+      0 6px 0 0 rgba(11, 60, 140, 0.22),
+      -2px -2px 0 0 rgba(255, 255, 255, 0.85);
+    transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 280ms ease;
+  }
+
+  .poster-frame-3d:hover {
+    transform: perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(-5px) scale(1.015);
+    border-color: #0B3C8C;
+    box-shadow:
+      0 22px 42px -12px rgba(7, 34, 87, 0.42),
+      0 8px 0 0 rgba(234, 75, 14, 0.32),
+      0 0 0 2px rgba(249, 115, 22, 0.28);
+  }
+
+  .poster-thumb-3d {
+    transform: perspective(700px) rotateX(3deg);
+    box-shadow:
+      0 4px 0 0 rgba(11, 60, 140, 0.18),
+      0 8px 16px -6px rgba(7, 34, 87, 0.2);
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 200ms ease;
+  }
+
+  .poster-thumb-3d:hover {
+    transform: perspective(700px) rotateX(0deg) translateY(-4px);
+    box-shadow:
+      0 7px 0 0 rgba(234, 75, 14, 0.32),
+      0 14px 22px -8px rgba(7, 34, 87, 0.28);
+  }
+
+  .poster-thumb-3d-active {
+    transform: perspective(700px) rotateX(0deg) translateY(-3px);
+    box-shadow:
+      0 6px 0 0 #051636,
+      0 14px 24px -8px rgba(11, 60, 140, 0.45);
+  }
+
+  /* 3D Tactile Hero Action Buttons (WhatsApp / Call Now / Browse Services) */
+  .btn-3d-whatsapp {
+    background: linear-gradient(180deg, #22C55E 0%, #16A34A 60%, #15803D 100%);
+    border: 1px solid rgba(187, 247, 208, 0.55);
+    box-shadow:
+      0 5px 0 0 #0D4B23,
+      0 12px 22px -6px rgba(22, 163, 74, 0.58),
+      inset 0 1px 1px rgba(255, 255, 255, 0.45);
+    transform: perspective(400px) rotateX(4deg) translateY(0);
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 150ms ease;
+  }
+
+  .btn-3d-whatsapp:hover {
+    filter: brightness(1.06);
+    transform: perspective(400px) rotateX(0deg) translateY(-2px);
+    box-shadow:
+      0 7px 0 0 #0D4B23,
+      0 16px 26px -6px rgba(22, 163, 74, 0.68),
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .btn-3d-whatsapp:active {
+    transform: perspective(400px) rotateX(0deg) translateY(3px);
+    box-shadow:
+      0 2px 0 0 #0D4B23,
+      0 5px 10px -4px rgba(22, 163, 74, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  }
+
+  .btn-3d-call {
+    background: linear-gradient(180deg, #FB923C 0%, #EA4B0E 58%, #C2410C 100%);
+    border: 1px solid rgba(254, 215, 170, 0.62);
+    box-shadow:
+      0 5px 0 0 #7C2D12,
+      0 12px 22px -6px rgba(234, 75, 14, 0.62),
+      inset 0 1px 1px rgba(255, 255, 255, 0.48);
+    transform: perspective(400px) rotateX(4deg) translateY(0);
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 150ms ease;
+  }
+
+  .btn-3d-call:hover {
+    filter: brightness(1.06);
+    transform: perspective(400px) rotateX(0deg) translateY(-2px);
+    box-shadow:
+      0 7px 0 0 #7C2D12,
+      0 16px 26px -6px rgba(234, 75, 14, 0.72),
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .btn-3d-call:active {
+    transform: perspective(400px) rotateX(0deg) translateY(3px);
+    box-shadow:
+      0 2px 0 0 #7C2D12,
+      0 5px 10px -4px rgba(234, 75, 14, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  }
+
+  .btn-3d-ghost {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(165, 243, 252, 0.45);
+    box-shadow:
+      0 4px 0 0 rgba(4, 15, 22, 0.48),
+      0 10px 18px -6px rgba(4, 15, 22, 0.52),
+      inset 0 1px 1px rgba(255, 255, 255, 0.28);
+    transform: perspective(400px) rotateX(4deg) translateY(0);
+    transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease;
+  }
+
+  .btn-3d-ghost:hover {
+    transform: perspective(400px) rotateX(0deg) translateY(-2px);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
+    box-shadow:
+      0 6px 0 0 rgba(4, 15, 22, 0.54),
+      0 14px 22px -6px rgba(4, 15, 22, 0.58),
+      inset 0 1px 1px rgba(255, 255, 255, 0.36);
+  }
+
+  .btn-3d-ghost:active {
+    transform: perspective(400px) rotateX(0deg) translateY(2px);
+    box-shadow: 0 2px 0 0 rgba(4, 15, 22, 0.45);
+  }
+
+  /* 3D Floating AI Assistant Button */
+  .ai-fab-3d {
+    background: linear-gradient(145deg, #0E7490 0%, #0B3C8C 58%, #071923 100%);
+    border: 1.5px solid rgba(103, 232, 249, 0.6);
+    box-shadow:
+      0 6px 0 0 #040E16,
+      0 16px 32px -6px rgba(7, 25, 35, 0.65),
+      inset 0 1px 2px rgba(255, 255, 255, 0.38);
+    transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .ai-fab-3d:hover {
+    transform: translateY(-3px) scale(1.03);
+    box-shadow:
+      0 8px 0 0 #040E16,
+      0 20px 36px -6px rgba(14, 116, 144, 0.55),
+      inset 0 1px 2px rgba(255, 255, 255, 0.48);
+  }
+
+  .ai-fab-3d:active {
+    transform: translateY(2px);
+    box-shadow:
+      0 3px 0 0 #040E16,
+      0 8px 16px -4px rgba(7, 25, 35, 0.55);
+  }
+
+  /* 3D Dhanya Enterprises Hero Display Title */
+  .hero-title-3d {
+    text-shadow:
+      0 1px 0 #0c4a6e,
+      0 2px 0 #0a3a5c,
+      0 3px 0 #082c48,
+      0 4px 0 #061f34,
+      0 8px 18px rgba(3, 12, 20, 0.72),
+      0 0 28px rgba(56, 189, 248, 0.28);
+    transform: translateZ(0);
+  }
+
+  /* 3D Raised Brand Logo Plaque (Header & Footer) */
+  .brand-logo-3d {
+    background: linear-gradient(180deg, #ffffff 0%, #f1f7ff 100%);
+    border: 1px solid rgba(11, 60, 140, 0.18);
+    box-shadow:
+      0 3px 0 0 rgba(11, 60, 140, 0.22),
+      0 8px 18px -6px rgba(7, 34, 87, 0.25),
+      inset 0 1px 0 #ffffff;
+    transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .brand-logo-3d:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      0 4px 0 0 rgba(11, 60, 140, 0.28),
+      0 10px 22px -6px rgba(7, 34, 87, 0.32),
+      inset 0 1px 0 #ffffff;
+  }
+
+  /* 3D Citizen Login Button & Mini Logo Badge */
+  .btn-3d-citizen {
+    background: linear-gradient(180deg, #1E5BC6 0%, #0B3C8C 58%, #072257 100%);
+    border: 1px solid rgba(103, 232, 249, 0.55);
+    box-shadow:
+      0 4px 0 0 #041330,
+      0 10px 20px -6px rgba(7, 34, 87, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.38);
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .btn-3d-citizen:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 6px 0 0 #041330,
+      0 14px 24px -6px rgba(11, 60, 140, 0.6),
+      inset 0 1px 1px rgba(255, 255, 255, 0.48);
+  }
+
+  .btn-3d-citizen:active {
+    transform: translateY(2px);
+    box-shadow:
+      0 2px 0 0 #041330,
+      0 5px 10px -4px rgba(7, 34, 87, 0.48);
+  }
+
+  .citizen-logo-3d {
+    background: linear-gradient(145deg, #FBBF24 0%, #F97316 62%, #EA4B0E 100%);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow:
+      0 2px 0 0 #7C2D12,
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  }
+
+  /* 3D Social Media Cards & Platform Icon Cubes */
+  .social-btn-3d {
+    position: relative;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+    border: 1px solid #cbd5e1;
+    box-shadow:
+      0 4px 0 0 rgba(15, 23, 42, 0.16),
+      0 8px 16px -6px rgba(11, 60, 140, 0.18),
+      inset 0 1px 0 #ffffff;
+    transform: translateY(0) translateZ(0);
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      border-color 160ms ease;
+  }
+
+  .social-btn-3d:hover {
+    border-color: #0B3C8C;
+    transform: translateY(-2.5px);
+    box-shadow:
+      0 6px 0 0 rgba(11, 60, 140, 0.25),
+      0 14px 24px -8px rgba(7, 34, 87, 0.28),
+      inset 0 1px 0 #ffffff;
+  }
+
+  .social-btn-3d:active {
+    transform: translateY(2px);
+    box-shadow:
+      0 1.5px 0 0 rgba(11, 60, 140, 0.22),
+      0 4px 8px -4px rgba(7, 34, 87, 0.2);
+  }
+
+  .social-btn-3d-dark {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(15, 59, 76, 0.65) 100%);
+    border: 1px solid rgba(103, 232, 249, 0.35);
+    box-shadow:
+      0 4px 0 0 rgba(3, 12, 20, 0.58),
+      0 10px 18px -6px rgba(3, 12, 20, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.28);
+  }
+
+  .social-btn-3d-dark:hover {
+    border-color: #FBBF24;
+    transform: translateY(-2.5px);
+    box-shadow:
+      0 6px 0 0 rgba(3, 12, 20, 0.62),
+      0 14px 22px -6px rgba(14, 116, 144, 0.45),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  }
+
+  .social-icon-3d {
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 3px 0 0 var(--social-depth, rgba(0, 0, 0, 0.32)),
+      inset 0 1px 1px rgba(255, 255, 255, 0.48);
+  }
+
+  /* 3D Notices Title Bar, Emblem & Active Tab */
+  .notice-title-3d {
+    background: linear-gradient(135deg, #071923 0%, #0F3B4C 54%, #0B4F6C 100%);
+    border: 1px solid rgba(34, 211, 238, 0.42);
+    border-bottom: 3px solid #EA4B0E;
+    box-shadow:
+      0 6px 0 0 rgba(7, 25, 35, 0.26),
+      0 16px 30px -10px rgba(7, 25, 35, 0.42),
+      inset 0 1px 1px rgba(165, 243, 252, 0.32);
+  }
+
+  .notice-heading-3d {
+    text-shadow:
+      0 1px 0 #072235,
+      0 2px 0 #041622,
+      0 5px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  .notice-icon-3d {
+    background: linear-gradient(145deg, #FBBF24 0%, #F97316 55%, #EA4B0E 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.6);
+    box-shadow:
+      0 4px 0 0 #7C2D12,
+      0 8px 18px -4px rgba(234, 75, 14, 0.55),
+      inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .notice-tab-3d-active {
+    background: linear-gradient(180deg, #F97316 0%, #EA4B0E 100%);
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    box-shadow:
+      0 3px 0 0 #7C2D12,
+      0 8px 14px -6px rgba(234, 75, 14, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.38);
   }
 }
 

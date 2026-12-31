@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
 import { AdminPortal } from './components/AdminPortal';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 import { ClientPortal, type ClientProfile } from './components/ClientPortal';
 import { ContactSection } from './components/ContactSection';
 import { DocumentBatchViewer } from './components/DocumentBatchViewer';
 import { Footer, type VisitorStats } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
+import { InfoMailStrip } from './components/InfoMailStrip';
 import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
-import { OfficialEmailsSection } from './components/OfficialEmailsSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ServicesHub, type ServicesHubTabId } from './components/ServicesHub';
 import { ShowcaseTabs, type ShowcaseTabId } from './components/ShowcaseTabs';
@@ -361,8 +362,8 @@ export default function App() {
               onRequestService={handleRequestService}
               onSelectCategoryFromOverview={handleSelectCategoryFromOverview}
             />
+            <InfoMailStrip lang={lang} />
             <AboutSection lang={lang} />
-            <OfficialEmailsSection lang={lang} />
             <ContactSection
               lang={lang}
               selectedServiceId={formServiceId}
@@ -384,6 +385,7 @@ export default function App() {
         onJumpSection={handleFooterJumpSection}
       />
       <OfflineIndicator lang={lang} />
+      {!isAdminRoute && <AiAssistantWidget lang={lang} />}
     </div>
   );
 }

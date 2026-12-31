@@ -36,14 +36,14 @@ export function Header({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-lg border-b border-slate-200/80 shadow-[0_1px_3px_rgba(11,60,140,0.08)] print:static print:shadow-none">
       <div className="h-1 w-full bg-gradient-to-r from-[#072257] via-[#0B3C8C] to-[#EA4B0E] print:hidden" aria-hidden="true" />
-      <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-[62px] flex items-center justify-between gap-3 sm:gap-6">
+      <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 xl:px-12 h-14 sm:h-[62px] flex items-center justify-between gap-3 sm:gap-6">
         <a
           href={`${prefix}#top`}
           aria-label={t.brandName}
           className="relative overflow-hidden inline-flex items-center shrink-0 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0B3C8C] rounded group"
         >
-          <div className="relative overflow-hidden rounded">
-            <BrandLogo className="h-8 sm:h-10 w-auto" />
+          <div className="brand-logo-3d relative overflow-hidden rounded-lg px-2 py-1">
+            <BrandLogo className="h-7 sm:h-9 w-auto" />
             {!shouldReduceMotion && (
               <motion.span
                 aria-hidden="true"
@@ -100,18 +100,22 @@ export function Header({
             <button
               type="button"
               onClick={() => onOpenClientPortal(clientProfile ? 'login' : 'login')}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-white bg-[#0B3C8C] hover:bg-[#072257] rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-[0_1px_2px_rgba(11,60,140,0.22)] print:hidden"
+              className="btn-3d-citizen inline-flex items-center gap-2 pl-2 pr-3 sm:pl-2 sm:pr-4 py-1.5 text-[11px] sm:text-xs font-bold text-white rounded-xl whitespace-nowrap shrink-0 cursor-pointer print:hidden"
             >
               {clientProfile ? (
                 <>
-                  <User className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  <span className="citizen-logo-3d w-6 h-6 rounded-lg flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5 text-white icon-blink" aria-hidden="true" />
+                  </span>
                   <span className="max-w-[84px] sm:max-w-[120px] truncate font-mono">
                     {clientProfile.userId}
                   </span>
                 </>
               ) : (
                 <>
-                  <LogIn className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  <span className="citizen-logo-3d w-6 h-6 rounded-lg flex items-center justify-center shrink-0">
+                    <LogIn className="w-3.5 h-3.5 text-white icon-blink" aria-hidden="true" />
+                  </span>
                   <span className="sm:hidden">
                     {lang === 'kn' ? 'ಲಾಗಿನ್' : 'Login'}
                   </span>
@@ -153,13 +157,6 @@ export function Header({
               className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
             >
               {lang === 'kn' ? 'ದಾಖಲೆ' : 'Docs'}
-            </a>
-            <span className="text-slate-300" aria-hidden="true">|</span>
-            <a
-              href="#official-emails"
-              className="px-2.5 py-1 rounded hover:bg-[#0B3C8C]/10 whitespace-nowrap"
-            >
-              {lang === 'kn' ? 'ಇಮೇಲ್' : 'Emails'}
             </a>
             <span className="text-slate-300" aria-hidden="true">|</span>
             <a

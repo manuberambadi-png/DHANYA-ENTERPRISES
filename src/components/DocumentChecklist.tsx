@@ -43,7 +43,7 @@ export function DocumentChecklist({
       id={embedded ? undefined : 'checklist'}
       className={embedded ? '' : 'py-10 sm:py-12 bg-[#F7F9FC] border-b border-slate-200'}
     >
-      <div className={embedded ? '' : 'max-w-6xl mx-auto px-4 sm:px-6'}>
+      <div className={embedded ? '' : 'w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12'}>
         {!embedded && (
           <div className="max-w-2xl mb-6">
             <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1.5 [text-wrap:balance]">

@@ -60,7 +60,7 @@ export function OfficialEmailsSection({ lang }: OfficialEmailsSectionProps) {
       id="official-emails"
       className="py-10 sm:py-12 bg-white border-b border-slate-200 scroll-mt-16"
     >
-      <div className="max-w-6xl mx-auto px-3.5 sm:px-6">
+      <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 xl:px-12">
         <div className="max-w-2xl mb-5">
           <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight leading-snug [text-wrap:balance]">
             {lang === 'kn'

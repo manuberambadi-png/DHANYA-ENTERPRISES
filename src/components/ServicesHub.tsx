@@ -50,7 +50,7 @@ export function ServicesHub({
       <span id="checklist" className="block -mt-16 pt-16 pointer-events-none" aria-hidden="true" />
       <span id="banking" className="block -mt-16 pt-16 pointer-events-none" aria-hidden="true" />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
           <div>
             <div className="text-[11px] font-semibold text-[#EA4B0E] tracking-wide mb-1">

@@ -213,7 +213,7 @@ export function ServicePostersGallery({
       id={embedded ? undefined : 'service-posters'}
       className={embedded ? '' : 'py-10 sm:py-12 bg-[#F7F9FC] border-b border-slate-200'}
     >
-      <div className={embedded ? '' : 'max-w-6xl mx-auto px-4 sm:px-6'}>
+      <div className={embedded ? '' : 'w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12'}>
         {/* Clean Section Header (hidden when embedded in ShowcaseTabs) */}
         {!embedded && (
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-5">
@@ -260,18 +260,18 @@ export function ServicePostersGallery({
           </div>
         </div>
 
-        {/* Sleek Interactive Spotlight Stage */}
+        {/* Sleek 3D Interactive Spotlight Stage */}
         <div
           onContextMenu={(e) => e.preventDefault()}
-          className="bg-white rounded-xl border border-slate-200 overflow-hidden mb-4 select-none shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+          className="poster-stage-3d rounded-2xl overflow-hidden mb-5 select-none"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            {/* Left: Large Protected Poster Frame */}
-            <div className="lg:col-span-6 bg-[#0B3C8C]/[0.03] border-b lg:border-b-0 lg:border-r border-slate-200 p-3.5 sm:p-5 flex flex-col justify-center print:hidden">
+            {/* Left: Large 3D Protected Poster Frame */}
+            <div className="lg:col-span-6 p-4 sm:p-6 lg:p-7 flex flex-col justify-center print:hidden border-b lg:border-b-0 lg:border-r border-[#CBD9EE]/70">
               <button
                 type="button"
                 onClick={() => setZoomedPoster(activeItem)}
-                className="group relative w-full rounded-xl overflow-hidden border border-slate-200 bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0B3C8C]"
+                className="poster-frame-3d group relative w-full rounded-xl overflow-hidden bg-white cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0B3C8C]"
               >
                 <ProtectedPosterFrame
                   className={isCustomActivePoster ? 'overflow-hidden' : ''}
@@ -411,10 +411,10 @@ export function ServicePostersGallery({
                   type="button"
                   onClick={() => selectPosterAt(idx)}
                   onContextMenu={(e) => e.preventDefault()}
-                  className={`w-40 sm:w-44 shrink-0 snap-start rounded-xl border text-left overflow-hidden flex flex-col cursor-pointer select-none transition-all ${
+                  className={`w-40 sm:w-44 shrink-0 snap-start rounded-xl border text-left overflow-hidden flex flex-col cursor-pointer select-none ${
                     isSelected
-                      ? 'border-[#0B3C8C] ring-2 ring-[#0B3C8C]/25 bg-[#0B3C8C] text-white'
-                      : 'border-slate-200 bg-[#F3F6FA] text-slate-900 hover:border-[#0B3C8C]/50'
+                      ? 'poster-thumb-3d-active border-[#F97316] ring-2 ring-[#F97316]/30 bg-[#0B3C8C] text-white'
+                      : 'poster-thumb-3d border-slate-200 bg-white text-slate-900 hover:border-[#0B3C8C]/60'
                   }`}
                 >
                   <div className="w-full bg-white overflow-hidden border-b border-slate-200">

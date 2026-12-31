@@ -25,7 +25,7 @@ export function ContactSection({ lang }: ContactSectionProps) {
 
   return (
     <section id="contact" className="py-8 sm:py-12 bg-digital-surface border-b border-slate-200 scroll-mt-16">
-      <div className="max-w-6xl mx-auto px-3.5 sm:px-6">
+      <div className="w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-10 xl:px-12">
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-7 shadow-[0_1px_4px_rgba(11,60,140,0.07)]">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             {/* Left: Official Gundlupet Office Address & Map */}
