@@ -790,7 +790,7 @@ export function CitizenInstantPrintDesk({
           ...(portalOtpInput.trim() ? { otpCode: portalOtpInput.trim() } : {}),
           payment: verifiedOnlinePayment
             ? {
-                method: 'razorpay',
+                method: verifiedOnlinePayment.method,
                 transactionId: verifiedOnlinePayment.paymentId,
                 receiptToken: verifiedOnlinePayment.receiptToken,
               }
@@ -841,7 +841,7 @@ export function CitizenInstantPrintDesk({
         applicationType: 'standard',
         paymentAmount: data.amount || verifiedOnlinePayment?.amount || currentFee,
         paymentUtr: cleanUtr,
-        paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
+        paymentMethod: verifiedOnlinePayment ? verifiedOnlinePayment.method : counterPayMode,
         fileNames: (data.files || []).filter((f) => !f.isPreviewOnly).map((f) => f.originalName),
       }).catch(() => undefined);
 

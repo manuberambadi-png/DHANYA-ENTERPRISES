@@ -52,46 +52,34 @@ export function ContactSection({ lang }: ContactSectionProps) {
                     </p>
                   </div>
                 </div>
-                <a
-                  href="https://www.google.com/maps/search/?api=1&query=Dhanya+Enterprises+Ooty+Mysore+Main+Road+Opposite+KSRTC+Bus+Stand+Gundlupet+571111"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-950" aria-hidden="true" />
-                  <span>
-                    {lang === 'kn'
-                      ? 'Google Maps ನಲ್ಲಿ ಕಚೇರಿ ಸ್ಥಳ ನೋಡಿ'
-                      : 'Open Location in Google Maps'}
-                  </span>
-                </a>
-              </div>
-            </div>
-
-            {/* Right: Email, Website, Timings & Social Links (Call/WhatsApp live only at top) */}
-            <div className="lg:col-span-5 space-y-4 lg:pt-1 text-xs sm:text-sm">
-              <div>
-                <div className="font-bold text-slate-800">{t.emailLabel}</div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-3">
                   <a
-                    href="mailto:dhanyaenterpris@gmail.com"
-                    className="text-blue-800 underline"
+                    href="https://www.google.com/maps/search/?api=1&query=Dhanya+Enterprises+Ooty+Mysore+Main+Road+Opposite+KSRTC+Bus+Stand+Gundlupet+571111"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-slate-950 transition-colors"
                   >
-                    dhanyaenterpris@gmail.com
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-950" aria-hidden="true" />
+                    <span>
+                      {lang === 'kn'
+                        ? 'Google Maps ನಲ್ಲಿ ಕಚೇರಿ ಸ್ಥಳ ನೋಡಿ'
+                        : 'Open Location in Google Maps'}
+                    </span>
                   </a>
-                  <span className="text-slate-400" aria-hidden="true">
-                    ·
-                  </span>
                   <a
                     href={WEBSITE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline font-medium text-slate-700 hover:text-blue-900"
+                    className="text-xs font-medium text-amber-200 underline hover:text-white"
                   >
                     {WEBSITE_DISPLAY}
                   </a>
-                </p>
+                </div>
               </div>
+            </div>
+
+            {/* Right: Working Hours & Official Social Links */}
+            <div className="lg:col-span-5 space-y-4 lg:pt-1 text-xs sm:text-sm">
               <div>
                 <div className="font-bold text-slate-800">{t.timingsLabel}</div>
                 <p className="text-slate-600 mt-1 leading-relaxed tabular-nums">

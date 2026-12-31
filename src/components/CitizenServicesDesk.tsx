@@ -446,7 +446,7 @@ export function CitizenServicesDesk({
             ? {
                 payment: verifiedOnlinePayment
                   ? {
-                      method: 'razorpay',
+                      method: verifiedOnlinePayment.method,
                       amount: verifiedOnlinePayment.amount,
                       transactionId: verifiedOnlinePayment.paymentId,
                       receiptToken: verifiedOnlinePayment.receiptToken,
@@ -493,7 +493,7 @@ export function CitizenServicesDesk({
           paymentAmount: hasPayment ? Math.round(numericAmt) : 0,
           paymentUtr: hasPayment ? cleanUtr : '',
           paymentMethod: verifiedOnlinePayment
-            ? 'razorpay'
+            ? verifiedOnlinePayment.method
             : includePayment
             ? counterPayMode
             : 'none',

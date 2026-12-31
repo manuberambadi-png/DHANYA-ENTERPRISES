@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Eye, Lock } from 'lucide-react';
 import {
   COPY,
   Language,
@@ -7,8 +7,14 @@ import {
 } from '../data/servicesData';
 import { BrandLogo } from './BrandLogo';
 
+export interface VisitorStats {
+  totalVisits: number;
+  todayVisits: number;
+}
+
 interface FooterProps {
   lang: Language;
+  visitorStats?: VisitorStats | null;
   onOpenAdmin?: () => void;
   onOpenPrivacy?: () => void;
   onOpenTerms?: () => void;
@@ -17,6 +23,7 @@ interface FooterProps {
 
 export function Footer({
   lang,
+  visitorStats,
   onOpenAdmin,
   onOpenPrivacy,
   onOpenTerms,
@@ -30,7 +37,7 @@ export function Footer({
     { href: '#service-posters', label: lang === 'kn' ? 'ಸೇವಾ ಪೋಸ್ಟರ್‌ಗಳು' : 'Service Posters' },
     { href: '#services', label: t.navServices },
     { href: '#checklist', label: t.navChecklist },
-    { href: '#banking', label: t.navBanking },
+    { href: '#official-emails', label: lang === 'kn' ? 'ಅಧಿಕೃತ ಇಮೇಲ್‌ಗಳು' : 'Official Emails' },
     { href: '#about', label: t.navAbout },
     { href: '#contact', label: t.navContact },
   ];
@@ -81,6 +88,33 @@ export function Footer({
             </ul>
           </nav>
         </div>
+
+        {/* Official Website Visitor Counter Row */}
+        {visitorStats && (
+          <div className="py-3 border-b border-slate-700/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="inline-flex items-center gap-2 text-slate-200 font-semibold">
+              <Eye className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>
+                {lang === 'kn' ? 'ವೆಬ್‌ಸೈಟ್ ಭೇಟಿ ಅಂಕಿಅಂಶಗಳು' : 'Website Visitor Counter'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums text-[12px]">
+              <span className="text-slate-300">
+                {lang === 'kn' ? 'ಒಟ್ಟು ಭೇಟಿಗಳು:' : 'Total Visits:'}{' '}
+                <strong className="text-amber-300 font-bold">
+                  {visitorStats.totalVisits.toLocaleString('en-IN')}
+                </strong>
+              </span>
+              <span className="text-slate-600" aria-hidden="true">|</span>
+              <span className="text-slate-300">
+                {lang === 'kn' ? 'ಇಂದಿನ ಭೇಟಿಗಳು:' : 'Today:'}{' '}
+                <strong className="text-white font-bold">
+                  {visitorStats.todayVisits.toLocaleString('en-IN')}
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
 
         <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-[11px] text-slate-400">
           <div>

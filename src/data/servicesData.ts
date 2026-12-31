@@ -183,6 +183,46 @@ export const LANDLINE_TEL = '08229450417';
 export const WEBSITE_URL = 'https://www.dhanyaenterprises.co.in';
 export const WEBSITE_DISPLAY = 'www.dhanyaenterprises.co.in';
 
+export interface OfficialEmailItem {
+  id: 'info' | 'support' | 'accounts' | 'insurance' | 'travels';
+  divisionKn: string;
+  divisionEn: string;
+  email: string;
+}
+
+export const OFFICIAL_EMAILS: OfficialEmailItem[] = [
+  {
+    id: 'info',
+    divisionKn: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (ಸಾಮಾನ್ಯ ಮಾಹಿತಿ)',
+    divisionEn: 'Dhanya Enterprises (General Info)',
+    email: 'info@dhanyaenterprises.co.in',
+  },
+  {
+    id: 'support',
+    divisionKn: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (ಸಹಾಯ / ಬೆಂಬಲ)',
+    divisionEn: 'Dhanya Enterprises (Support)',
+    email: 'support@dhanyaenterprises.co.in',
+  },
+  {
+    id: 'accounts',
+    divisionKn: 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ (ಖಾತೆಗಳು & ಪಾವತಿ)',
+    divisionEn: 'Dhanya Enterprises (Accounts)',
+    email: 'accounts@dhanyaenterprises.co.in',
+  },
+  {
+    id: 'insurance',
+    divisionKn: 'ಧನ್ಯ ವಿಮೆ (Dhanya Insurance)',
+    divisionEn: 'Dhanya Insurance',
+    email: 'insurance@dhanyaenterprises.co.in',
+  },
+  {
+    id: 'travels',
+    divisionKn: 'ಧನ್ಯ ಟ್ರಾವೆಲ್ಸ್ (Dhanya Travels)',
+    divisionEn: 'Dhanya Travels',
+    email: 'travels@dhanyaenterprises.co.in',
+  },
+];
+
 export interface SocialLinkItem {
   id: 'facebook' | 'instagram' | 'linkedin' | 'x' | 'whatsapp' | 'youtube';
   label: string;

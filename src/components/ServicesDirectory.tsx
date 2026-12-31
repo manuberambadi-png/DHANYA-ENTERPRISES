@@ -15,6 +15,7 @@ interface DepartmentMeta {
   titleEn: string;
   scopeKn: string;
   scopeEn: string;
+  officialEmail: string;
 }
 
 const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
@@ -25,6 +26,7 @@ const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
     titleEn: 'Government & e-Seva Services',
     scopeKn: 'GST ನೋಂದಣಿ · ITR ಫೈಲಿಂಗ್ · MSME · ಪ್ಯಾನ್ ಕಾರ್ಡ್ · ಪಾಸ್‌ಪೋರ್ಟ್ · ವೋಟರ್ ಐಡಿ',
     scopeEn: 'GST Registration · ITR Filing · MSME · PAN Card · Passport · Voter ID',
+    officialEmail: 'info@dhanyaenterprises.co.in',
   },
   {
     code: 'DEPT-02',
@@ -33,6 +35,7 @@ const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
     titleEn: 'Travels Tickets Booking',
     scopeKn: 'ರೈಲು · ವಿಮಾನ · ಬಸ್ · ಹೋಟೆಲ್ ಕೊಠಡಿ · ಕ್ಯಾಬ್ ಬುಕಿಂಗ್ · ವೀಸಾ ಸೇವೆಗಳು',
     scopeEn: 'Train · Flight · Bus · Hotel Rooms · Cab Booking · Visa Services',
+    officialEmail: 'travels@dhanyaenterprises.co.in',
   },
   {
     code: 'DEPT-03',
@@ -41,6 +44,7 @@ const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
     titleEn: 'Insurance Services',
     scopeKn: 'ಆರೋಗ್ಯ ವಿಮೆ · ಸಾಮಾನ್ಯ ವಿಮೆ · ವಾಹನ ವಿಮೆ & ನವೀಕರಣ',
     scopeEn: 'Health Insurance · General Insurance · Vehicle Insurance & Renewal',
+    officialEmail: 'insurance@dhanyaenterprises.co.in',
   },
   {
     code: 'DEPT-04',
@@ -49,6 +53,7 @@ const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
     titleEn: 'Banking & Financial Services',
     scopeKn: 'AEPS ನಗದು ಹಿಂಪಡೆಯುವಿಕೆ · ಹಣ ವರ್ಗಾವಣೆ · ಮಿನಿ-ATM · ಸಾಲ ಸೇವೆಗಳು',
     scopeEn: 'AEPS Cash Withdrawal · Money Transfer · Mini-ATM · Loan Facilitation',
+    officialEmail: 'accounts@dhanyaenterprises.co.in',
   },
   {
     code: 'DEPT-05',
@@ -57,6 +62,7 @@ const OFFICIAL_DEPARTMENTS: DepartmentMeta[] = [
     titleEn: 'Certificates & Land Records',
     scopeKn: 'ಜಾತಿ & ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ · ಭೂಮಿ RTC / ಪಹಣಿ · MR · EC · ಇ-ಖಾತಾ',
     scopeEn: 'Caste & Income · Bhoomi RTC · Mutation (MR) · EC · e-Khata',
+    officialEmail: 'support@dhanyaenterprises.co.in',
   },
 ];
 
@@ -216,6 +222,10 @@ export function ServicesDirectory({
                           <span className="text-slate-300" aria-hidden="true">·</span>
                           <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                             {count} {lang === 'kn' ? 'ಸೇವೆಗಳು' : 'services'}
+                          </span>
+                          <span className="text-slate-300 hidden sm:inline" aria-hidden="true">·</span>
+                          <span className="font-mono text-[11px] text-slate-500 hidden sm:inline">
+                            {dept.officialEmail}
                           </span>
                         </div>
                         <h3 className="text-[15px] font-bold text-slate-950 group-hover:text-[#0A1E3D] leading-snug mt-0.5">

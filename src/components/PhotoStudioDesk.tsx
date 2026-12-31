@@ -441,7 +441,7 @@ export function PhotoStudioDesk({
           notes: orderNotes,
           payment: verifiedOnlinePayment
             ? {
-                method: 'razorpay',
+                method: verifiedOnlinePayment.method,
                 amount: verifiedOnlinePayment.amount,
                 transactionId: verifiedOnlinePayment.paymentId,
                 receiptToken: verifiedOnlinePayment.receiptToken,
@@ -485,7 +485,7 @@ export function PhotoStudioDesk({
           applicationType: 'photo',
           paymentAmount: verifiedOnlinePayment?.amount || activeFee,
           paymentUtr: cleanUtr,
-          paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
+          paymentMethod: verifiedOnlinePayment ? verifiedOnlinePayment.method : counterPayMode,
           fileNames: filesPayload.map((f) => f.name),
         }).catch(() => undefined);
       }

@@ -117,7 +117,7 @@ interface AdminBatchItem {
     deliveredAt: string;
   };
   payment?: {
-    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
+    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree';
     amount: number;
     transactionId: string;
     status: 'submitted' | 'verified';
@@ -676,7 +676,8 @@ export function AdminPortal({
             : {}),
           ...(ca.paymentMethod === 'paytm_qr' ||
           ca.paymentMethod === 'paytm_swipe' ||
-          ca.paymentMethod === 'razorpay'
+          ca.paymentMethod === 'razorpay' ||
+          ca.paymentMethod === 'cashfree'
             ? {
                 payment: {
                   method: ca.paymentMethod,
@@ -939,7 +940,8 @@ export function AdminPortal({
                   : {}),
                 ...(ca.paymentMethod === 'paytm_qr' ||
                 ca.paymentMethod === 'paytm_swipe' ||
-                ca.paymentMethod === 'razorpay'
+                ca.paymentMethod === 'razorpay' ||
+                ca.paymentMethod === 'cashfree'
                   ? {
                       payment: {
                         method: ca.paymentMethod,
@@ -2973,12 +2975,12 @@ export function AdminPortal({
                   <p>
                     <span className="font-extrabold">
                       {lang === 'kn'
-                        ? 'ಆನ್‌ಲೈನ್ UPI + ಡೆಬಿಟ್/ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್ (Razorpay): '
-                        : 'Online UPI + Debit/Credit Card Gateway (Razorpay): '}
+                        ? 'ಆನ್‌ಲೈನ್ UPI + ಕಾರ್ಡ್ + ನೆಟ್‌ಬ್ಯಾಂಕಿಂಗ್ (Cashfree Payments): '
+                        : 'Online UPI + Card + NetBanking Gateway (Cashfree Payments): '}
                     </span>
                     {lang === 'kn'
-                      ? 'Visa, Mastercard, RuPay ಕಾರ್ಡ್ ಮತ್ತು UPI ಪಾವತಿಗಳನ್ನು ನೇರವಾಗಿ ಸ್ವೀಕರಿಸಲು Settings → Secrets ನಲ್ಲಿ RAZORPAY_KEY_ID ಮತ್ತು RAZORPAY_KEY_SECRET ಸೇರಿಸಿ.'
-                      : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Settings → Secrets for live online Card & UPI checkout.'}
+                      ? 'Cashfree ಆನ್‌ಲೈನ್ ಪಾವತಿಗಳನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಲು Settings → Secrets ನಲ್ಲಿ CASHFREE_APP_ID, CASHFREE_SECRET_KEY ಮತ್ತು CASHFREE_ENV (production ಅಥವಾ sandbox) ಸೇರಿಸಿ.'
+                      : 'Add CASHFREE_APP_ID, CASHFREE_SECRET_KEY, and CASHFREE_ENV (production or sandbox) in Settings → Secrets for live online Cashfree UPI, Card & NetBanking checkout.'}
                   </p>
                 </div>
 
@@ -3762,14 +3764,16 @@ export function AdminPortal({
                                 <span className="text-slate-400">·</span>
                                 <span
                                   className={`font-mono font-bold px-2 py-0.5 rounded border ${
-                                    batch.payment.method === 'razorpay'
+                                    batch.payment.method === 'razorpay' || batch.payment.method === 'cashfree'
                                       ? 'text-emerald-900 bg-emerald-100 border-emerald-300'
                                       : batch.payment.method === 'paytm_swipe'
                                       ? 'text-amber-950 bg-amber-100 border-amber-300'
                                       : 'text-[#002970] bg-sky-100 border-sky-300'
                                   }`}
                                 >
-                                  {batch.payment.method === 'razorpay'
+                                  {batch.payment.method === 'cashfree'
+                                    ? `Cashfree ✓ ₹${batch.payment.amount} · ID: ${batch.payment.transactionId}`
+                                    : batch.payment.method === 'razorpay'
                                     ? `UPI / Card ✓ ₹${batch.payment.amount} · ID: ${batch.payment.transactionId}`
                                     : batch.payment.method === 'paytm_swipe'
                                     ? `Paytm Swipe POS ₹${batch.payment.amount} · RRN: ${batch.payment.transactionId}`

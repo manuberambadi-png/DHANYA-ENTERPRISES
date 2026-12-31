@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AboutSection } from './components/AboutSection';
 import { AdminPortal } from './components/AdminPortal';
 import { ClientPortal, type ClientProfile } from './components/ClientPortal';
 import { ContactSection } from './components/ContactSection';
 import { DocumentBatchViewer } from './components/DocumentBatchViewer';
-import { Footer } from './components/Footer';
+import { Footer, type VisitorStats } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { LegalPages } from './components/LegalPages';
 import { LogoSplash } from './components/LogoSplash';
+import { OfficialEmailsSection } from './components/OfficialEmailsSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ServicesHub, type ServicesHubTabId } from './components/ServicesHub';
 import { ShowcaseTabs, type ShowcaseTabId } from './components/ShowcaseTabs';
@@ -89,6 +90,43 @@ export default function App() {
   const [servicesHubTab, setServicesHubTab] = useState<ServicesHubTabId>('directory');
   const [checklistServiceId, setChecklistServiceId] = useState<string>(SERVICES[0].id);
   const [formServiceId, setFormServiceId] = useState<string>(SERVICES[0].id);
+  const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
+  const visitTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (visitTrackedRef.current) return;
+    visitTrackedRef.current = true;
+    const sessionKey = 'de_visit_counted_v1';
+    let alreadyCounted = false;
+    try {
+      alreadyCounted = sessionStorage.getItem(sessionKey) === '1';
+      if (!alreadyCounted) sessionStorage.setItem(sessionKey, '1');
+    } catch {
+      alreadyCounted = false;
+    }
+
+    const request = alreadyCounted
+      ? fetch('/api/stats/visitors', { cache: 'no-store' })
+      : fetch('/api/stats/visitors/hit', { method: 'POST', cache: 'no-store' });
+
+    void request
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as Partial<VisitorStats>;
+        if (
+          typeof data.totalVisits === 'number' &&
+          Number.isFinite(data.totalVisits) &&
+          typeof data.todayVisits === 'number' &&
+          Number.isFinite(data.todayVisits)
+        ) {
+          setVisitorStats({
+            totalVisits: data.totalVisits,
+            todayVisits: data.todayVisits,
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const [checkedDocs, setCheckedDocs] = useState<Record<string, boolean[]>>(() => {
     try {
@@ -333,6 +371,7 @@ export default function App() {
               onSelectCategoryFromOverview={handleSelectCategoryFromOverview}
             />
             <AboutSection lang={lang} />
+            <OfficialEmailsSection lang={lang} />
             <ContactSection
               lang={lang}
               selectedServiceId={formServiceId}
@@ -348,6 +387,7 @@ export default function App() {
       </main>
       <Footer
         lang={lang}
+        visitorStats={visitorStats}
         onOpenAdmin={handleOpenAdmin}
         onOpenPrivacy={() => handleOpenLegal('privacy')}
         onOpenTerms={() => handleOpenLegal('terms')}

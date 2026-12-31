@@ -462,7 +462,7 @@ export function CitizenPanDesk({
           },
           payment: verifiedOnlinePayment
             ? {
-                method: 'razorpay',
+                method: verifiedOnlinePayment.method,
                 amount: verifiedOnlinePayment.amount,
                 transactionId: verifiedOnlinePayment.paymentId,
                 receiptToken: verifiedOnlinePayment.receiptToken,
@@ -510,7 +510,7 @@ export function CitizenPanDesk({
           correctionDetails: panType === 'correction' ? correctionDetails.trim() : '',
           paymentAmount: verifiedOnlinePayment?.amount || activeFee,
           paymentUtr: cleanUtr,
-          paymentMethod: verifiedOnlinePayment ? 'razorpay' : counterPayMode,
+          paymentMethod: verifiedOnlinePayment ? verifiedOnlinePayment.method : counterPayMode,
           fileNames: filesPayload.map((f) => f.name),
         }).catch(() => undefined);
       }

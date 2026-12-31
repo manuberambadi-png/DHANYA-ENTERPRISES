@@ -57,10 +57,35 @@ const SESSION_SIGNING_SECRET =
 
 const RAZORPAY_ORDER_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const RAZORPAY_RECEIPT_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CASHFREE_API_VERSION = '2023-08-01';
+const CASHFREE_ORDER_ID_RE = /^de_cf_[0-9]+_[a-f0-9]{8}$/;
+
 const razorpayOrderStore = new Map<
   string,
   { amountRupees: number; serviceId: string; createdAt: number }
 >();
+
+const cashfreeOrderStore = new Map<
+  string,
+  {
+    amountRupees: number;
+    serviceId: string;
+    env: 'production' | 'sandbox';
+    createdAt: number;
+  }
+>();
+
+function getCashfreeEnv(): 'production' | 'sandbox' {
+  return (process.env.CASHFREE_ENV || '').trim().toLowerCase() === 'sandbox'
+    ? 'sandbox'
+    : 'production';
+}
+
+function getCashfreeBaseUrl(env: 'production' | 'sandbox'): string {
+  return env === 'sandbox'
+    ? 'https://sandbox.cashfree.com/pg'
+    : 'https://api.cashfree.com/pg';
+}
 
 function pruneRazorpayOrders() {
   const cutoff = Date.now() - RAZORPAY_ORDER_TTL_MS;
@@ -69,7 +94,15 @@ function pruneRazorpayOrders() {
   }
 }
 
+function pruneCashfreeOrders() {
+  const cutoff = Date.now() - RAZORPAY_ORDER_TTL_MS;
+  for (const [id, entry] of cashfreeOrderStore.entries()) {
+    if (entry.createdAt < cutoff) cashfreeOrderStore.delete(id);
+  }
+}
+
 interface VerifiedRazorpayReceipt {
+  method?: 'razorpay' | 'cashfree';
   orderId: string;
   paymentId: string;
   amount: number;
@@ -107,12 +140,21 @@ function verifyRazorpayReceiptToken(token: string): VerifiedRazorpayReceipt | nu
   }
   try {
     const parsed = JSON.parse(Buffer.from(bodyB64, 'base64url').toString('utf8')) as VerifiedRazorpayReceipt;
+    const method: 'razorpay' | 'cashfree' =
+      parsed?.method === 'cashfree' ? 'cashfree' : 'razorpay';
+    const validOrderAndPayment =
+      method === 'cashfree'
+        ? typeof parsed.orderId === 'string' &&
+          CASHFREE_ORDER_ID_RE.test(parsed.orderId) &&
+          typeof parsed.paymentId === 'string' &&
+          /^[A-Za-z0-9_-]{4,64}$/.test(parsed.paymentId)
+        : typeof parsed.orderId === 'string' &&
+          /^order_[A-Za-z0-9]+$/.test(parsed.orderId) &&
+          typeof parsed.paymentId === 'string' &&
+          /^pay_[A-Za-z0-9]+$/.test(parsed.paymentId);
     if (
       !parsed ||
-      typeof parsed.orderId !== 'string' ||
-      !/^order_[A-Za-z0-9]+$/.test(parsed.orderId) ||
-      typeof parsed.paymentId !== 'string' ||
-      !/^pay_[A-Za-z0-9]+$/.test(parsed.paymentId) ||
+      !validOrderAndPayment ||
       typeof parsed.amount !== 'number' ||
       !Number.isFinite(parsed.amount) ||
       parsed.amount <= 0 ||
@@ -121,7 +163,7 @@ function verifyRazorpayReceiptToken(token: string): VerifiedRazorpayReceipt | nu
     ) {
       return null;
     }
-    return parsed;
+    return { ...parsed, method };
   } catch {
     return null;
   }
@@ -142,6 +184,68 @@ const PAN_PORTAL_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.pan-portal-config.jso
 const INSTANT_PORTALS_CONFIG_FILE = path.resolve(UPLOAD_ROOT, '.instant-portals.json');
 const ADMIN_BIOMETRIC_FILE = path.resolve(UPLOAD_ROOT, '.admin-biometric.json');
 const REVIEWS_FILE = path.resolve(UPLOAD_ROOT, '.reviews.json');
+const VISITOR_STATS_FILE = path.resolve(UPLOAD_ROOT, '.visitor-stats.json');
+
+interface StoredVisitorStats {
+  totalVisits: number;
+  todayVisits: number;
+  todayDate: string;
+  updatedAt: string;
+}
+
+const visitorIpCooldown = new Map<string, number>();
+let visitorWriteChain: Promise<void> = Promise.resolve();
+
+function getIstDateKey(): string {
+  const istMs = Date.now() + 5.5 * 60 * 60 * 1000;
+  return new Date(istMs).toISOString().slice(0, 10);
+}
+
+async function readVisitorStats(): Promise<StoredVisitorStats> {
+  const today = getIstDateKey();
+  try {
+    const raw = await fs.readFile(VISITOR_STATS_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredVisitorStats>;
+    const totalVisits =
+      typeof parsed.totalVisits === 'number' && Number.isFinite(parsed.totalVisits) && parsed.totalVisits >= 0
+        ? Math.floor(parsed.totalVisits)
+        : 0;
+    const todayDate = typeof parsed.todayDate === 'string' ? parsed.todayDate : today;
+    const todayVisits =
+      todayDate === today &&
+      typeof parsed.todayVisits === 'number' &&
+      Number.isFinite(parsed.todayVisits) &&
+      parsed.todayVisits >= 0
+        ? Math.floor(parsed.todayVisits)
+        : 0;
+    return {
+      totalVisits,
+      todayVisits,
+      todayDate: today,
+      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return {
+      totalVisits: 0,
+      todayVisits: 0,
+      todayDate: today,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+}
+
+async function writeVisitorStatsAtomic(stats: StoredVisitorStats): Promise<void> {
+  await fs.mkdir(UPLOAD_ROOT, { recursive: true });
+  const tmpFile = `${VISITOR_STATS_FILE}.tmp.${process.pid}.${Date.now()}`;
+  await fs.writeFile(tmpFile, JSON.stringify(stats), 'utf8');
+  await fs.rename(tmpFile, VISITOR_STATS_FILE);
+}
+
+function getClientIpKey(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0] : req.ip || 'unknown';
+  return raw.trim().slice(0, 64) || 'unknown';
+}
 
 const BATCH_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -231,7 +335,7 @@ interface PanApplicationDetails {
 }
 
 interface PaymentSubmissionInfo {
-  method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
+  method: 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree';
   amount: number;
   transactionId: string;
   orderId?: string;
@@ -2126,8 +2230,10 @@ async function createApp() {
 
       let parsedPayment: PaymentSubmissionInfo | undefined;
       if (body.payment && typeof body.payment === 'object') {
-        const payMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' =
-          body.payment.method === 'razorpay'
+        const payMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree' =
+          body.payment.method === 'cashfree'
+            ? 'cashfree'
+            : body.payment.method === 'razorpay'
             ? 'razorpay'
             : body.payment.method === 'paytm_swipe'
             ? 'paytm_swipe'
@@ -2137,9 +2243,11 @@ async function createApp() {
             ? (body.payment as { receiptToken: string }).receiptToken.trim()
             : '';
 
-        if (payMethod === 'razorpay') {
+        if (payMethod === 'razorpay' || payMethod === 'cashfree') {
           const verifiedReceipt = verifyRazorpayReceiptToken(receiptToken);
-          if (!verifiedReceipt) {
+          const resolvedMethod: 'razorpay' | 'cashfree' =
+            verifiedReceipt?.method === 'cashfree' ? 'cashfree' : 'razorpay';
+          if (!verifiedReceipt || resolvedMethod !== payMethod) {
             res.status(400).json({
               error: 'Unable to verify online payment receipt. Please retry payment.',
             });
@@ -2147,7 +2255,7 @@ async function createApp() {
             return;
           }
           parsedPayment = {
-            method: 'razorpay',
+            method: resolvedMethod,
             amount: verifiedReceipt.amount,
             transactionId: verifiedReceipt.paymentId,
             orderId: verifiedReceipt.orderId,
@@ -2403,20 +2511,308 @@ async function createApp() {
     });
   });
 
-  // Public payment gateway capabilities (NEVER returns RAZORPAY_KEY_SECRET)
+  // Shared server-side fee resolver for online payment orders
+  function resolveOrderAmountRupees(
+    serviceId: string,
+    customAmount: unknown,
+    panCfg: StoredPanPortalConfig
+  ): number {
+    const instantDefaultFee =
+      serviceId in INSTANT_SERVICE_DEFAULT_FEES
+        ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
+        : undefined;
+    const customFee = panCfg.serviceFees?.[serviceId];
+
+    if (serviceId === 'pan-correction') {
+      return panCfg.correctionPanFee;
+    }
+    if (serviceId === 'pan-new') {
+      return panCfg.newPanFee;
+    }
+    if (serviceId === 'photo-studio-digital') {
+      return panCfg.photoDigitalFee;
+    }
+    if (serviceId === 'photo-studio-print') {
+      return panCfg.photoPrintFee;
+    }
+    if (typeof customFee === 'number' && customFee > 0) {
+      return Math.round(customFee);
+    }
+    if (instantDefaultFee !== undefined) {
+      return instantDefaultFee;
+    }
+    if (
+      typeof customAmount === 'number' &&
+      Number.isFinite(customAmount) &&
+      customAmount >= 1 &&
+      customAmount <= 100000
+    ) {
+      return Math.round(customAmount);
+    }
+    return 0;
+  }
+
+  // Public payment gateway capabilities (NEVER returns secret keys or CASHFREE_APP_ID)
   app.get('/api/payments/config', async (_req: Request, res: Response) => {
+    const cashfreeAppId = (process.env.CASHFREE_APP_ID || '').trim();
+    const cashfreeSecret = (process.env.CASHFREE_SECRET_KEY || '').trim();
+    const cashfreeEnabled = Boolean(cashfreeAppId && cashfreeSecret);
+    const cashfreeEnv = getCashfreeEnv();
+
     const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
     const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const razorpayEnabled = Boolean(keyId && keySecret);
+
+    const activeGateway: 'cashfree' | 'razorpay' | null = cashfreeEnabled
+      ? 'cashfree'
+      : razorpayEnabled
+      ? 'razorpay'
+      : null;
+
     const panCfg = await readPanPortalConfig().catch(() => null);
-    const enabled = Boolean(keyId && keySecret);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
-      onlineGatewayEnabled: enabled,
-      razorpayKeyId: enabled ? keyId : null,
+      onlineGatewayEnabled: Boolean(activeGateway),
+      activeGateway,
+      cashfreeEnabled,
+      cashfreeEnv,
+      razorpayKeyId: razorpayEnabled ? keyId : null,
       methods: ['upi', 'card'],
       currency: 'INR',
       merchantName: panCfg?.merchantName || 'Dhanya Enterprises',
     });
+  });
+
+  // Create Cashfree PG order (API v2023-08-01 — UPI, Cards, NetBanking)
+  app.post('/api/payments/cashfree/order', async (req: Request, res: Response) => {
+    try {
+      pruneCashfreeOrders();
+      const appId = (process.env.CASHFREE_APP_ID || '').trim();
+      const secretKey = (process.env.CASHFREE_SECRET_KEY || '').trim();
+      if (!appId || !secretKey) {
+        res.status(503).json({
+          error: 'Cashfree online payment gateway is not configured yet. Please use UPI QR.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        serviceId?: unknown;
+        customAmount?: unknown;
+        description?: unknown;
+        customerName?: unknown;
+        customerPhone?: unknown;
+        customerEmail?: unknown;
+      };
+      const serviceId =
+        typeof body.serviceId === 'string' && body.serviceId.trim()
+          ? body.serviceId.trim().slice(0, 60)
+          : 'custom';
+      const panCfg = await readPanPortalConfig();
+      const amountRupees = resolveOrderAmountRupees(serviceId, body.customAmount, panCfg);
+
+      if (!amountRupees || amountRupees < 1 || amountRupees > 100000) {
+        res.status(400).json({ error: 'Please provide a valid amount between ₹1 and ₹1,00,000.' });
+        return;
+      }
+
+      const rawName =
+        typeof body.customerName === 'string'
+          ? body.customerName.trim().replace(/[^\p{L}\p{N}\s.'-]/gu, '').slice(0, 80)
+          : '';
+      const customerName = rawName.length >= 2 ? rawName : 'Citizen Customer';
+
+      const phoneDigits =
+        typeof body.customerPhone === 'string'
+          ? body.customerPhone.replace(/\D/g, '').slice(-10)
+          : '';
+      const customerPhone = phoneDigits.length === 10 ? phoneDigits : '9999999999';
+
+      const rawEmail =
+        typeof body.customerEmail === 'string' ? body.customerEmail.trim().slice(0, 120) : '';
+      const customerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : undefined;
+
+      const env = getCashfreeEnv();
+      const baseUrl = getCashfreeBaseUrl(env);
+      const orderId = `de_cf_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const customerId = `cust_${crypto.createHash('sha256').update(customerPhone).digest('hex').slice(0, 16)}`;
+      const description =
+        typeof body.description === 'string' && body.description.trim()
+          ? body.description.trim().slice(0, 120)
+          : `Dhanya Enterprises (${serviceId})`;
+
+      const cfRes = await fetch(`${baseUrl}/orders`, {
+        method: 'POST',
+        headers: {
+          'x-client-id': appId,
+          'x-client-secret': secretKey,
+          'x-api-version': CASHFREE_API_VERSION,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          order_amount: amountRupees,
+          order_currency: 'INR',
+          customer_details: {
+            customer_id: customerId,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            ...(customerEmail ? { customer_email: customerEmail } : {}),
+          },
+          order_note: description,
+        }),
+      });
+
+      const cfData = (await cfRes.json().catch(() => ({}))) as {
+        order_id?: string;
+        payment_session_id?: string;
+        order_currency?: string;
+        message?: string;
+      };
+
+      if (!cfRes.ok || !cfData.payment_session_id || !cfData.order_id) {
+        res.status(502).json({
+          error: cfData.message || 'Unable to create Cashfree payment order.',
+        });
+        return;
+      }
+
+      cashfreeOrderStore.set(orderId, {
+        amountRupees,
+        serviceId,
+        env,
+        createdAt: Date.now(),
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        orderId,
+        paymentSessionId: cfData.payment_session_id,
+        amountRupees,
+        currency: cfData.order_currency || 'INR',
+        env,
+        merchantName: panCfg.merchantName || 'Dhanya Enterprises',
+        description,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to start Cashfree online payment.' });
+    }
+  });
+
+  // Verify Cashfree PG order & payment status server-to-server
+  app.post('/api/payments/cashfree/verify', async (req: Request, res: Response) => {
+    try {
+      pruneCashfreeOrders();
+      const appId = (process.env.CASHFREE_APP_ID || '').trim();
+      const secretKey = (process.env.CASHFREE_SECRET_KEY || '').trim();
+      if (!appId || !secretKey) {
+        res.status(503).json({ error: 'Cashfree online payment gateway is not configured.' });
+        return;
+      }
+
+      const body = (req.body || {}) as { orderId?: unknown };
+      const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+      if (!CASHFREE_ORDER_ID_RE.test(orderId)) {
+        res.status(400).json({ error: 'Invalid Cashfree order reference.' });
+        return;
+      }
+
+      const tracked = cashfreeOrderStore.get(orderId);
+      if (!tracked || tracked.amountRupees <= 0) {
+        res.status(400).json({
+          error: 'Order record expired or already verified. Please contact support.',
+        });
+        return;
+      }
+
+      const baseUrl = getCashfreeBaseUrl(tracked.env);
+      const cfHeaders = {
+        'x-client-id': appId,
+        'x-client-secret': secretKey,
+        'x-api-version': CASHFREE_API_VERSION,
+      };
+
+      const [orderRes, paymentsRes] = await Promise.all([
+        fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}`, { headers: cfHeaders }),
+        fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}/payments`, { headers: cfHeaders }),
+      ]);
+
+      const orderData = (await orderRes.json().catch(() => ({}))) as {
+        order_status?: string;
+        order_amount?: number;
+        order_currency?: string;
+      };
+      const paymentsData = (await paymentsRes.json().catch(() => [])) as Array<{
+        cf_payment_id?: string | number;
+        payment_status?: string;
+        payment_amount?: number;
+        payment_currency?: string;
+      }>;
+
+      if (!orderRes.ok || !paymentsRes.ok) {
+        res.status(502).json({ error: 'Unable to confirm payment status with Cashfree.' });
+        return;
+      }
+
+      const isPaid = orderData.order_status === 'PAID';
+      const currencyOk = (orderData.order_currency || '').toUpperCase() === 'INR';
+      const amountOk = Math.round(Number(orderData.order_amount || 0)) === tracked.amountRupees;
+
+      if (!isPaid || !currencyOk || !amountOk) {
+        res.status(400).json({
+          error: 'Payment is not completed yet or amount mismatch detected.',
+        });
+        return;
+      }
+
+      const successPayment = Array.isArray(paymentsData)
+        ? paymentsData.find(
+            (p) =>
+              p &&
+              p.payment_status === 'SUCCESS' &&
+              (!p.payment_currency || p.payment_currency.toUpperCase() === 'INR') &&
+              (p.payment_amount === undefined ||
+                Math.round(Number(p.payment_amount)) === tracked.amountRupees)
+          )
+        : undefined;
+
+      const rawPaymentId = successPayment?.cf_payment_id;
+      const paymentId =
+        rawPaymentId !== undefined && rawPaymentId !== null
+          ? String(rawPaymentId).trim()
+          : '';
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(paymentId)) {
+        res.status(400).json({
+          error: 'Payment confirmation ID missing from gateway. Please contact support.',
+        });
+        return;
+      }
+
+      // Single-use order consumption blocks replay attacks
+      cashfreeOrderStore.delete(orderId);
+
+      const verifiedAt = new Date().toISOString();
+      const receiptToken = signRazorpayReceiptToken({
+        method: 'cashfree',
+        orderId,
+        paymentId,
+        amount: tracked.amountRupees,
+        verifiedAt,
+      });
+
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        verified: true,
+        method: 'cashfree',
+        orderId,
+        paymentId,
+        amount: tracked.amountRupees,
+        verifiedAt,
+        receiptToken,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to verify Cashfree online payment.' });
+    }
   });
 
   // Create Razorpay order (UPI, Visa/Mastercard/RuPay Debit & Credit Cards, NetBanking)
@@ -2442,33 +2838,7 @@ async function createApp() {
           ? body.serviceId.trim().slice(0, 60)
           : 'custom';
       const panCfg = await readPanPortalConfig();
-      const instantDefaultFee =
-        serviceId in INSTANT_SERVICE_DEFAULT_FEES
-          ? INSTANT_SERVICE_DEFAULT_FEES[serviceId as InstantServiceKey]
-          : undefined;
-      const customFee = panCfg.serviceFees?.[serviceId];
-
-      let amountRupees = 0;
-      if (serviceId === 'pan-correction') {
-        amountRupees = panCfg.correctionPanFee;
-      } else if (serviceId === 'pan-new') {
-        amountRupees = panCfg.newPanFee;
-      } else if (serviceId === 'photo-studio-digital') {
-        amountRupees = panCfg.photoDigitalFee;
-      } else if (serviceId === 'photo-studio-print') {
-        amountRupees = panCfg.photoPrintFee;
-      } else if (typeof customFee === 'number' && customFee > 0) {
-        amountRupees = Math.round(customFee);
-      } else if (instantDefaultFee !== undefined) {
-        amountRupees = instantDefaultFee;
-      } else if (
-        typeof body.customAmount === 'number' &&
-        Number.isFinite(body.customAmount) &&
-        body.customAmount >= 1 &&
-        body.customAmount <= 100000
-      ) {
-        amountRupees = Math.round(body.customAmount);
-      }
+      const amountRupees = resolveOrderAmountRupees(serviceId, body.customAmount, panCfg);
 
       if (!amountRupees || amountRupees < 1 || amountRupees > 100000) {
         res.status(400).json({ error: 'Please provide a valid amount between ₹1 and ₹1,00,000.' });
@@ -2587,6 +2957,7 @@ async function createApp() {
 
       const verifiedAt = new Date().toISOString();
       const receiptToken = signRazorpayReceiptToken({
+        method: 'razorpay',
         orderId,
         paymentId,
         amount: verifiedAmount,
@@ -5872,8 +6243,10 @@ pollLoop();
       }
 
       const rawInstantPayMethod = (body.payment as { method?: unknown } | undefined)?.method;
-      const instantPayMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' =
-        rawInstantPayMethod === 'razorpay'
+      const instantPayMethod: 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree' =
+        rawInstantPayMethod === 'cashfree'
+          ? 'cashfree'
+          : rawInstantPayMethod === 'razorpay'
           ? 'razorpay'
           : rawInstantPayMethod === 'paytm_swipe'
           ? 'paytm_swipe'
@@ -5883,11 +6256,15 @@ pollLoop();
           ? (body.payment as { receiptToken: string }).receiptToken.trim()
           : '';
       const verifiedInstantReceipt =
-        instantPayMethod === 'razorpay'
+        instantPayMethod === 'razorpay' || instantPayMethod === 'cashfree'
           ? verifyRazorpayReceiptToken(instantReceiptToken)
           : null;
 
-      if (instantPayMethod === 'razorpay' && !verifiedInstantReceipt) {
+      if (
+        (instantPayMethod === 'razorpay' || instantPayMethod === 'cashfree') &&
+        (!verifiedInstantReceipt ||
+          (verifiedInstantReceipt.method || 'razorpay') !== instantPayMethod)
+      ) {
         res.status(400).json({
           error: 'Unable to verify online UPI/Card payment receipt. Please retry payment.',
         });
@@ -6040,7 +6417,7 @@ pollLoop();
             : {}),
           payment: verifiedInstantReceipt
             ? {
-                method: 'razorpay',
+                method: verifiedInstantReceipt.method === 'cashfree' ? 'cashfree' : 'razorpay',
                 amount: verifiedInstantReceipt.amount,
                 transactionId: verifiedInstantReceipt.paymentId,
                 orderId: verifiedInstantReceipt.orderId,
@@ -6221,6 +6598,65 @@ pollLoop();
       }
     }
   );
+
+  // ---------------- WEBSITE VISITOR COUNTER API ----------------
+
+  app.get('/api/stats/visitors', async (_req: Request, res: Response) => {
+    try {
+      const stats = await readVisitorStats();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        totalVisits: stats.totalVisits,
+        todayVisits: stats.todayVisits,
+        todayDate: stats.todayDate,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to load visitor count.' });
+    }
+  });
+
+  app.post('/api/stats/visitors/hit', async (req: Request, res: Response) => {
+    try {
+      const ipKey = getClientIpKey(req);
+      const nowMs = Date.now();
+      // Clean stale IP cooldown entries periodically
+      if (visitorIpCooldown.size > 2000) {
+        for (const [k, ts] of visitorIpCooldown.entries()) {
+          if (nowMs - ts > 60_000) visitorIpCooldown.delete(k);
+        }
+      }
+      const lastHit = visitorIpCooldown.get(ipKey) || 0;
+      const shouldIncrement = nowMs - lastHit >= 30_000;
+
+      let resultStats: StoredVisitorStats = await readVisitorStats();
+
+      if (shouldIncrement) {
+        visitorIpCooldown.set(ipKey, nowMs);
+        const task = visitorWriteChain.then(async () => {
+          const current = await readVisitorStats();
+          const updated: StoredVisitorStats = {
+            totalVisits: current.totalVisits + 1,
+            todayVisits: current.todayVisits + 1,
+            todayDate: getIstDateKey(),
+            updatedAt: new Date().toISOString(),
+          };
+          await writeVisitorStatsAtomic(updated);
+          resultStats = updated;
+        });
+        visitorWriteChain = task.catch(() => undefined);
+        await task;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        totalVisits: resultStats.totalVisits,
+        todayVisits: resultStats.todayVisits,
+        todayDate: resultStats.todayDate,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to update visitor count.' });
+    }
+  });
 
   // ---------------- CUSTOMER REVIEWS API ----------------
 

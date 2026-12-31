@@ -44,7 +44,7 @@ export interface CloudApplicationRecord {
   correctionDetails: string;
   paymentAmount: number;
   paymentUtr: string;
-  paymentMethod: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay';
+  paymentMethod: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree';
   fileNames: string[];
   status: 'pending' | 'completed';
   createdAt: string;
@@ -228,7 +228,7 @@ export async function saveApplicationToCloud(input: {
   correctionDetails?: string;
   paymentAmount?: number;
   paymentUtr?: string;
-  paymentMethod?: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay';
+  paymentMethod?: 'none' | 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree';
   fileNames?: string[];
 }): Promise<void> {
   const user = auth.currentUser;
@@ -282,7 +282,9 @@ export async function saveApplicationToCloud(input: {
         : 0,
     paymentUtr: (input.paymentUtr || '').trim().slice(0, 64),
     paymentMethod:
-      input.paymentMethod === 'razorpay'
+      input.paymentMethod === 'cashfree'
+        ? 'cashfree'
+        : input.paymentMethod === 'razorpay'
         ? 'razorpay'
         : input.paymentMethod === 'paytm_swipe'
         ? 'paytm_swipe'
@@ -340,7 +342,9 @@ export async function listMyApplicationsFromCloud(
         paymentAmount: Number(data.paymentAmount || 0),
         paymentUtr: String(data.paymentUtr || ''),
         paymentMethod:
-          data.paymentMethod === 'razorpay'
+          data.paymentMethod === 'cashfree'
+            ? 'cashfree'
+            : data.paymentMethod === 'razorpay'
             ? 'razorpay'
             : data.paymentMethod === 'paytm_swipe'
             ? 'paytm_swipe'
@@ -417,7 +421,9 @@ export async function listAllApplicationsForAdmin(): Promise<CloudApplicationRec
           paymentAmount: Number(data.paymentAmount || 0),
           paymentUtr: String(data.paymentUtr || ''),
           paymentMethod:
-            data.paymentMethod === 'razorpay'
+            data.paymentMethod === 'cashfree'
+              ? 'cashfree'
+              : data.paymentMethod === 'razorpay'
               ? 'razorpay'
               : data.paymentMethod === 'paytm_swipe'
               ? 'paytm_swipe'
@@ -542,7 +548,9 @@ function mapDocToCloudApplication(
     paymentAmount: Number(data.paymentAmount || 0),
     paymentUtr: String(data.paymentUtr || ''),
     paymentMethod:
-      data.paymentMethod === 'razorpay'
+      data.paymentMethod === 'cashfree'
+        ? 'cashfree'
+        : data.paymentMethod === 'razorpay'
         ? 'razorpay'
         : data.paymentMethod === 'paytm_swipe'
         ? 'paytm_swipe'

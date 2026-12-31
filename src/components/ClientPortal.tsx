@@ -97,7 +97,7 @@ interface ClientSubmissionItem {
     deliveredAt: string;
   };
   payment?: {
-    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay';
+    method: 'paytm_qr' | 'paytm_swipe' | 'razorpay' | 'cashfree';
     amount: number;
     transactionId: string;
     status: 'submitted' | 'verified';
@@ -304,7 +304,8 @@ export function ClientPortal({
               : {}),
             ...(rec.paymentMethod === 'paytm_qr' ||
             rec.paymentMethod === 'paytm_swipe' ||
-            rec.paymentMethod === 'razorpay'
+            rec.paymentMethod === 'razorpay' ||
+            rec.paymentMethod === 'cashfree'
               ? {
                   payment: {
                     method: rec.paymentMethod,
@@ -445,7 +446,8 @@ export function ClientPortal({
                   : {}),
                 ...(rec.paymentMethod === 'paytm_qr' ||
                 rec.paymentMethod === 'paytm_swipe' ||
-                rec.paymentMethod === 'razorpay'
+                rec.paymentMethod === 'razorpay' ||
+                rec.paymentMethod === 'cashfree'
                   ? {
                       payment: {
                         method: rec.paymentMethod,
@@ -2715,14 +2717,16 @@ export function ClientPortal({
                           {sub.payment && (
                             <span
                               className={`px-2 py-0.5 rounded font-bold border ${
-                                sub.payment.method === 'razorpay'
+                                sub.payment.method === 'razorpay' || sub.payment.method === 'cashfree'
                                   ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
                                   : sub.payment.method === 'paytm_swipe'
                                   ? 'bg-amber-50 text-amber-950 border-amber-300'
                                   : 'bg-sky-50 text-sky-900 border-sky-200'
                               }`}
                             >
-                              {sub.payment.method === 'razorpay'
+                              {sub.payment.method === 'cashfree'
+                                ? `Cashfree UPI / Card ₹${sub.payment.amount} · ID: ${sub.payment.transactionId}`
+                                : sub.payment.method === 'razorpay'
                                 ? `UPI / Card ₹${sub.payment.amount} · ID: ${sub.payment.transactionId}`
                                 : sub.payment.method === 'paytm_swipe'
                                 ? `Paytm Swipe POS ₹${sub.payment.amount} · RRN: ${sub.payment.transactionId}`

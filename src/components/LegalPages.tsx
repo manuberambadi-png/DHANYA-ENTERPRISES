@@ -41,7 +41,7 @@ export function LegalPages({
           },
           {
             title: '4. ದಾಖಲೆ ಅಳಿಸುವಿಕೆ ಮತ್ತು ಸಂಪರ್ಕ',
-            body: `ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ತಕ್ಷಣ ಅಳಿಸಲು ಅಥವಾ ತಿದ್ದುಪಡಿ ಮಾಡಲು 8971691220 (${MOBILE_DISPLAY}) ಗೆ ಕರೆ ಮಾಡಿ ಅಥವಾ dhanyaenterpris@gmail.com ಗೆ ಇಮೇಲ್ ಕಳುಹಿಸಿ.`,
+            body: `ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ತಕ್ಷಣ ಅಳಿಸಲು ಅಥವಾ ತಿದ್ದುಪಡಿ ಮಾಡಲು 8971691220 (${MOBILE_DISPLAY}) ಗೆ ಕರೆ ಮಾಡಿ ಅಥವಾ support@dhanyaenterprises.co.in ಗೆ ಇಮೇಲ್ ಕಳುಹಿಸಿ.`,
           },
         ]
       : [
@@ -59,7 +59,7 @@ export function LegalPages({
           },
           {
             title: '4. Deletion Requests & Contact',
-            body: `To request immediate deletion of your uploaded documents or account data, contact our Gundlupet office at ${MOBILE_DISPLAY} or email dhanyaenterpris@gmail.com.`,
+            body: `To request immediate deletion of your uploaded documents or account data, contact our Gundlupet office at ${MOBILE_DISPLAY} or email support@dhanyaenterprises.co.in.`,
           },
         ];
 

@@ -33,13 +33,17 @@ export function OnlinePayButton({
   onClearVerified,
 }: OnlinePayButtonProps) {
   const [gatewayEnabled, setGatewayEnabled] = useState<boolean | null>(null);
+  const [activeGateway, setActiveGateway] = useState<'cashfree' | 'razorpay' | null>(null);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
 
   useEffect(() => {
     let active = true;
     void fetchPaymentGatewayConfig().then((cfg) => {
-      if (active) setGatewayEnabled(cfg.onlineGatewayEnabled);
+      if (active) {
+        setGatewayEnabled(cfg.onlineGatewayEnabled);
+        setActiveGateway(cfg.activeGateway);
+      }
     });
     return () => {
       active = false;
@@ -89,7 +93,11 @@ export function OnlinePayButton({
           <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" aria-hidden="true" />
           <div className="min-w-0 text-left">
             <p className="text-xs font-extrabold text-emerald-950">
-              {lang === 'kn'
+              {verifiedPayment.method === 'cashfree'
+                ? lang === 'kn'
+                  ? `Cashfree ಪಾವತಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ — ₹${verifiedPayment.amount}`
+                  : `Cashfree Payment Verified — ₹${verifiedPayment.amount}`
+                : lang === 'kn'
                 ? `UPI / ಕಾರ್ಡ್ ಪಾವತಿ ದೃಢೀಕರಿಸಲಾಗಿದೆ — ₹${verifiedPayment.amount}`
                 : `UPI / Card Payment Verified — ₹${verifiedPayment.amount}`}
             </p>
@@ -148,8 +156,8 @@ export function OnlinePayButton({
           )}
           <span>
             {lang === 'kn'
-              ? `UPI / ಡೆಬಿಟ್-ಕ್ರೆಡಿಟ್ ಕಾರ್ಡ್‌ನಲ್ಲಿ ಪಾವತಿಸಿ${validAmount ? ` (₹${validAmount})` : ''}`
-              : `Pay via UPI / Card${validAmount ? ` (₹${validAmount})` : ''}`}
+              ? `${activeGateway === 'cashfree' ? 'Cashfree ' : ''}UPI / ಕಾರ್ಡ್ / ನೆಟ್‌ಬ್ಯಾಂಕಿಂಗ್ ಪಾವತಿಸಿ${validAmount ? ` (₹${validAmount})` : ''}`
+              : `Pay via ${activeGateway === 'cashfree' ? 'Cashfree ' : ''}UPI / Card / NetBanking${validAmount ? ` (₹${validAmount})` : ''}`}
           </span>
         </button>
       ) : (
@@ -159,8 +167,8 @@ export function OnlinePayButton({
               ? 'ಪಾವತಿ ವಿಧಾನಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...'
               : 'Checking payment options...'
             : lang === 'kn'
-            ? 'ಕಾರ್ಡ್ / ಆನ್‌ಲೈನ್ ಪಾವತಿ ಗೇಟ್‌ವೇ (Razorpay) ಶೀಘ್ರದಲ್ಲೇ ಸಕ್ರಿಯವಾಗುತ್ತದೆ — ಈಗ ಕೆಳಗಿನ UPI / Paytm QR ಮೂಲಕ ತಕ್ಷಣ ಪಾವತಿಸಬಹುದು.'
-            : 'Card & online gateway (Razorpay) activates once keys are added by owner — you can pay right now using the UPI / Paytm QR below.'}
+            ? 'Cashfree ಆನ್‌ಲೈನ್ ಪಾವತಿ ಗೇಟ್‌ವೇ (UPI / ಕಾರ್ಡ್ / ನೆಟ್‌ಬ್ಯಾಂಕಿಂಗ್) API ಕೀಗಳನ್ನು Settings → Secrets ನಲ್ಲಿ ಸೇರಿಸಿದ ತಕ್ಷಣ ಸಕ್ರಿಯವಾಗುತ್ತದೆ — ಈಗ ಕೆಳಗಿನ UPI / Paytm QR ಮೂಲಕ ತಕ್ಷಣ ಪಾವತಿಸಬಹುದು.'
+            : 'Cashfree online gateway (UPI / Card / NetBanking) activates as soon as CASHFREE_APP_ID & CASHFREE_SECRET_KEY are added in Settings → Secrets — you can pay right now using the UPI / Paytm QR below.'}
         </p>
       )}
 

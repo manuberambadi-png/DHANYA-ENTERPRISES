@@ -97,7 +97,7 @@ service cloud.firestore {
         && data.correctionDetails is string && data.correctionDetails.size() <= 240
         && data.paymentAmount is number && data.paymentAmount >= 0 && data.paymentAmount <= 100000
         && data.paymentUtr is string && data.paymentUtr.size() <= 64
-        && data.paymentMethod in ['none', 'paytm_qr', 'paytm_swipe', 'razorpay']
+        && data.paymentMethod in ['none', 'paytm_qr', 'paytm_swipe', 'razorpay', 'cashfree']
         && data.fileNames is list
         && data.fileNames.size() <= 6
         && (data.fileNames.size() == 0 || (data.fileNames[0] is string && data.fileNames[0].size() <= 120))
