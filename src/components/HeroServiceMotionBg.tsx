@@ -60,25 +60,22 @@ export function HeroServiceMotionBg() {
       aria-hidden="true"
       className="hero-motion-bg pointer-events-none select-none absolute inset-0 overflow-hidden"
     >
-      {/* Top gliding translucent 3D service icon stream */}
-      <div className="absolute top-3 sm:top-5 left-0 right-0 opacity-[0.34] sm:opacity-[0.42] overflow-hidden">
-        <div className="hero-marquee-track gap-4 sm:gap-6 px-2">
+      {/* Top gliding 3D service icon stream */}
+      <div className="absolute top-3 sm:top-5 left-0 right-0 opacity-50 sm:opacity-[0.46] overflow-hidden">
+        <div className="hero-marquee-track gap-3.5 sm:gap-6 px-2">
           {[...BACKDROP_ROW_1, ...BACKDROP_ROW_1].map((item, idx) => {
             const Icon = item.Icon;
             const isOrange = item.accent === 'orange';
             return (
               <div
                 key={`top-${item.id}-${idx}`}
-                style={{ animationDelay: `${(idx % 5) * 0.6}s` }}
                 className={`${
                   isOrange ? 'hero-glass-tile-orange' : 'hero-glass-tile'
-                } ${
-                  idx % 2 === 0 ? 'hero-float-slow' : 'hero-float-alt'
-                } w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0`}
+                } w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0`}
               >
                 <Icon
-                  className={`w-6 h-6 sm:w-7 sm:h-7 ${
-                    isOrange ? 'text-[#FBBF24]' : 'text-sky-200'
+                  className={`w-5 h-5 sm:w-7 sm:h-7 ${
+                    isOrange ? 'text-[#FBBF24]' : 'text-cyan-200'
                   }`}
                 />
               </div>
@@ -87,25 +84,22 @@ export function HeroServiceMotionBg() {
         </div>
       </div>
 
-      {/* Middle counter-gliding translucent 3D service icon stream */}
-      <div className="absolute top-[42%] -translate-y-1/2 left-0 right-0 opacity-[0.26] sm:opacity-[0.34] overflow-hidden">
-        <div className="hero-marquee-track-reverse gap-5 sm:gap-7 px-2">
+      {/* Middle counter-gliding 3D service icon stream */}
+      <div className="absolute top-[36%] sm:top-[42%] -translate-y-1/2 left-0 right-0 opacity-40 sm:opacity-[0.38] overflow-hidden">
+        <div className="hero-marquee-track-reverse gap-4 sm:gap-7 px-2">
           {[...BACKDROP_ROW_2, ...BACKDROP_ROW_2].map((item, idx) => {
             const Icon = item.Icon;
             const isOrange = item.accent === 'orange';
             return (
               <div
                 key={`mid-${item.id}-${idx}`}
-                style={{ animationDelay: `${(idx % 4) * 0.7}s` }}
                 className={`${
                   isOrange ? 'hero-glass-tile-orange' : 'hero-glass-tile'
-                } ${
-                  idx % 2 === 0 ? 'hero-float-alt' : 'hero-float-slow'
-                } w-12 h-12 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0`}
+                } w-12 h-12 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0`}
               >
                 <Icon
                   className={`w-5 h-5 sm:w-7 sm:h-7 ${
-                    isOrange ? 'text-[#FDE68A]' : 'text-sky-100'
+                    isOrange ? 'text-[#FDE68A]' : 'text-cyan-100'
                   }`}
                 />
               </div>
@@ -114,9 +108,9 @@ export function HeroServiceMotionBg() {
         </div>
       </div>
 
-      {/* Bottom ambient gliding 3D service icon stream */}
-      <div className="hidden sm:block absolute bottom-16 left-0 right-0 opacity-[0.32] overflow-hidden">
-        <div className="hero-marquee-track gap-6 px-2">
+      {/* Bottom ambient gliding 3D service icon stream (visible on mobile & desktop) */}
+      <div className="absolute bottom-20 sm:bottom-16 left-0 right-0 opacity-45 sm:opacity-[0.38] overflow-hidden">
+        <div className="hero-marquee-track gap-4 sm:gap-6 px-2">
           {[...HERO_SERVICE_ITEMS.slice(4, 13), ...HERO_SERVICE_ITEMS.slice(4, 13)].map(
             (item, idx) => {
               const Icon = item.Icon;
@@ -124,14 +118,13 @@ export function HeroServiceMotionBg() {
               return (
                 <div
                   key={`bot-${item.id}-${idx}`}
-                  style={{ animationDelay: `${(idx % 6) * 0.5}s` }}
                   className={`${
                     isOrange ? 'hero-glass-tile-orange' : 'hero-glass-tile'
-                  } w-14 h-14 rounded-2xl flex items-center justify-center shrink-0`}
+                  } w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0`}
                 >
                   <Icon
-                    className={`w-6 h-6 ${
-                      isOrange ? 'text-[#FBBF24]' : 'text-sky-200'
+                    className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                      isOrange ? 'text-[#FBBF24]' : 'text-cyan-200'
                     }`}
                   />
                 </div>
@@ -141,12 +134,12 @@ export function HeroServiceMotionBg() {
         </div>
       </div>
 
-      {/* Readability veil protecting foreground hero typography */}
+      {/* Balanced readability veil protecting foreground hero typography */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 68% 82% at 22% 50%, rgba(7, 25, 35, 0.74) 0%, rgba(7, 25, 35, 0.36) 55%, rgba(7, 25, 35, 0.14) 100%)',
+            'radial-gradient(ellipse 68% 82% at 22% 50%, rgba(7, 25, 35, 0.58) 0%, rgba(7, 25, 35, 0.28) 58%, rgba(7, 25, 35, 0.10) 100%)',
         }}
       />
     </div>

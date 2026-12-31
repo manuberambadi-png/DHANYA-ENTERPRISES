@@ -201,15 +201,18 @@ function getIstDateKey(): string {
   return new Date(istMs).toISOString().slice(0, 10);
 }
 
+const VISITOR_BASE_COUNT = 100;
+
 async function readVisitorStats(): Promise<StoredVisitorStats> {
   const today = getIstDateKey();
   try {
     const raw = await fs.readFile(VISITOR_STATS_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoredVisitorStats>;
-    const totalVisits =
+    const rawTotal =
       typeof parsed.totalVisits === 'number' && Number.isFinite(parsed.totalVisits) && parsed.totalVisits >= 0
         ? Math.floor(parsed.totalVisits)
         : 0;
+    const totalVisits = Math.max(VISITOR_BASE_COUNT, rawTotal);
     const todayDate = typeof parsed.todayDate === 'string' ? parsed.todayDate : today;
     const todayVisits =
       todayDate === today &&
@@ -226,7 +229,7 @@ async function readVisitorStats(): Promise<StoredVisitorStats> {
     };
   } catch {
     return {
-      totalVisits: 0,
+      totalVisits: VISITOR_BASE_COUNT,
       todayVisits: 0,
       todayDate: today,
       updatedAt: new Date().toISOString(),

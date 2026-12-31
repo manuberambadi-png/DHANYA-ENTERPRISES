@@ -36,8 +36,6 @@
     *,
     *::before,
     *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
@@ -325,104 +323,117 @@
   }
 }
 
-/* Video-like Animated Hero Service Icons Background */
+/* Video-like Animated Hero Service Icons Background (Mobile Chrome GPU-optimized) */
 @layer components {
   .hero-marquee-track {
     display: flex;
+    flex-wrap: nowrap;
     width: max-content;
-    animation: heroServiceMarquee 32s linear infinite;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-animation: heroServiceMarquee 22s linear infinite;
+    animation: heroServiceMarquee 22s linear infinite;
     will-change: transform;
   }
 
   .hero-marquee-track-reverse {
     display: flex;
+    flex-wrap: nowrap;
     width: max-content;
-    animation: heroServiceMarqueeReverse 40s linear infinite;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-animation: heroServiceMarqueeReverse 28s linear infinite;
+    animation: heroServiceMarqueeReverse 28s linear infinite;
     will-change: transform;
   }
 
   .hero-marquee-reel {
     display: flex;
+    flex-wrap: nowrap;
     width: max-content;
-    animation: heroServiceMarquee 24s linear infinite;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-animation: heroServiceMarquee 18s linear infinite;
+    animation: heroServiceMarquee 18s linear infinite;
     will-change: transform;
   }
 
   .hero-reel-wrap:hover .hero-marquee-reel {
+    -webkit-animation-play-state: paused;
     animation-play-state: paused;
   }
 
   .hero-glass-tile {
+    flex-shrink: 0;
     background: linear-gradient(
       145deg,
-      rgba(56, 189, 248, 0.22) 0%,
-      rgba(11, 60, 140, 0.48) 55%,
-      rgba(6, 26, 64, 0.65) 100%
+      rgba(34, 211, 238, 0.28) 0%,
+      rgba(15, 59, 76, 0.56) 55%,
+      rgba(7, 25, 35, 0.72) 100%
     );
-    border: 1px solid rgba(125, 211, 252, 0.32);
+    border: 1px solid rgba(103, 232, 249, 0.42);
     box-shadow:
-      0 6px 0 0 rgba(5, 22, 54, 0.45),
-      0 12px 24px -6px rgba(5, 22, 54, 0.55),
-      inset 0 1px 1px rgba(255, 255, 255, 0.28);
-    transform: perspective(500px) rotateX(8deg);
+      0 5px 0 0 rgba(4, 15, 22, 0.52),
+      0 10px 20px -6px rgba(4, 15, 22, 0.58),
+      inset 0 1px 1px rgba(255, 255, 255, 0.30);
   }
 
   .hero-glass-tile-orange {
+    flex-shrink: 0;
     background: linear-gradient(
       145deg,
-      rgba(251, 191, 36, 0.26) 0%,
-      rgba(234, 75, 14, 0.46) 58%,
-      rgba(124, 45, 18, 0.62) 100%
+      rgba(251, 191, 36, 0.30) 0%,
+      rgba(234, 75, 14, 0.50) 58%,
+      rgba(124, 45, 18, 0.68) 100%
     );
-    border: 1px solid rgba(251, 191, 36, 0.42);
+    border: 1px solid rgba(251, 191, 36, 0.50);
     box-shadow:
-      0 6px 0 0 rgba(67, 20, 7, 0.45),
-      0 12px 24px -6px rgba(234, 75, 14, 0.35),
-      inset 0 1px 1px rgba(255, 255, 255, 0.32);
-    transform: perspective(500px) rotateX(8deg);
+      0 5px 0 0 rgba(67, 20, 7, 0.5),
+      0 10px 20px -6px rgba(234, 75, 14, 0.4),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
   }
+}
 
-  .hero-float-slow {
-    animation: heroTileFloat 5.5s ease-in-out infinite;
+@-webkit-keyframes heroServiceMarquee {
+  0% {
+    -webkit-transform: translate3d(0%, 0, 0);
+    transform: translate3d(0%, 0, 0);
   }
-
-  .hero-float-alt {
-    animation: heroTileFloatAlt 6.5s ease-in-out infinite;
+  100% {
+    -webkit-transform: translate3d(-50%, 0, 0);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
 @keyframes heroServiceMarquee {
   0% {
-    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0%, 0, 0);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
+    -webkit-transform: translate3d(-50%, 0, 0);
     transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@-webkit-keyframes heroServiceMarqueeReverse {
+  0% {
+    -webkit-transform: translate3d(-50%, 0, 0);
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    -webkit-transform: translate3d(0%, 0, 0);
+    transform: translate3d(0%, 0, 0);
   }
 }
 
 @keyframes heroServiceMarqueeReverse {
   0% {
+    -webkit-transform: translate3d(-50%, 0, 0);
     transform: translate3d(-50%, 0, 0);
   }
   100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes heroTileFloat {
-  0%, 100% {
-    transform: perspective(500px) rotateX(8deg) translateY(0px);
-  }
-  50% {
-    transform: perspective(500px) rotateX(2deg) translateY(-10px);
-  }
-}
-
-@keyframes heroTileFloatAlt {
-  0%, 100% {
-    transform: perspective(500px) rotateX(8deg) translateY(-8px);
-  }
-  50% {
-    transform: perspective(500px) rotateX(2deg) translateY(6px);
+    -webkit-transform: translate3d(0%, 0, 0);
+    transform: translate3d(0%, 0, 0);
   }
 }
