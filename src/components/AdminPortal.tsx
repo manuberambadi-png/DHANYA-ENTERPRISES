@@ -94,6 +94,10 @@ interface AdminBatchItem {
     serviceKey: InstantServiceKey;
     lookupNumber: string;
     extraInfo?: string;
+    dob?: string;
+    aadhaarNumber?: string;
+    email?: string;
+    creditConsent?: boolean;
   };
   portalOtp?: {
     required: boolean;
@@ -447,6 +451,11 @@ export function AdminPortal({
   );
   const [birthPortalUrl, setBirthPortalUrl] = useState('https://ejanma.karnataka.gov.in/');
   const [deathPortalUrl, setDeathPortalUrl] = useState('https://ejanma.karnataka.gov.in/');
+  const [cibilPortalUrl, setCibilPortalUrl] = useState('https://cir.crifhighmark.com/free-credit-report/freeflow');
+  const [rtcPortalUrl, setRtcPortalUrl] = useState('https://landrecords.karnataka.gov.in/Service2/');
+  const [ecPortalUrl, setEcPortalUrl] = useState('https://kaveri.karnataka.gov.in/');
+  const [mrPortalUrl, setMrPortalUrl] = useState('https://landrecords.karnataka.gov.in/Service2/');
+  const [abhaPortalUrl, setAbhaPortalUrl] = useState('https://abha.abdm.gov.in/abha/v3/');
   const [autoFulfillWebhookUrl, setAutoFulfillWebhookUrl] = useState('');
   const [autoFulfillApiKeyInput, setAutoFulfillApiKeyInput] = useState('');
   const [hasAutoFulfillApiKey, setHasAutoFulfillApiKey] = useState(false);
@@ -852,6 +861,11 @@ export function AdminPortal({
           panFindPortalUrl?: string;
           birthPortalUrl?: string;
           deathPortalUrl?: string;
+          cibilPortalUrl?: string;
+          rtcPortalUrl?: string;
+          ecPortalUrl?: string;
+          mrPortalUrl?: string;
+          abhaPortalUrl?: string;
           autoFulfillWebhookUrl?: string;
           hasAutoFulfillApiKey?: boolean;
           relayOnline?: boolean;
@@ -862,6 +876,11 @@ export function AdminPortal({
         if (ipData.panFindPortalUrl) setPanFindPortalUrl(ipData.panFindPortalUrl);
         if (ipData.birthPortalUrl) setBirthPortalUrl(ipData.birthPortalUrl);
         if (ipData.deathPortalUrl) setDeathPortalUrl(ipData.deathPortalUrl);
+        if (ipData.cibilPortalUrl) setCibilPortalUrl(ipData.cibilPortalUrl);
+        if (ipData.rtcPortalUrl) setRtcPortalUrl(ipData.rtcPortalUrl);
+        if (ipData.ecPortalUrl) setEcPortalUrl(ipData.ecPortalUrl);
+        if (ipData.mrPortalUrl) setMrPortalUrl(ipData.mrPortalUrl);
+        if (ipData.abhaPortalUrl) setAbhaPortalUrl(ipData.abhaPortalUrl);
         setAutoFulfillWebhookUrl(ipData.autoFulfillWebhookUrl || '');
         setHasAutoFulfillApiKey(Boolean(ipData.hasAutoFulfillApiKey));
         setRelayOnline(Boolean(ipData.relayOnline));
@@ -1217,6 +1236,11 @@ export function AdminPortal({
           panFindPortalUrl: panFindPortalUrl.trim(),
           birthPortalUrl: birthPortalUrl.trim(),
           deathPortalUrl: deathPortalUrl.trim(),
+          cibilPortalUrl: cibilPortalUrl.trim(),
+          rtcPortalUrl: rtcPortalUrl.trim(),
+          ecPortalUrl: ecPortalUrl.trim(),
+          mrPortalUrl: mrPortalUrl.trim(),
+          abhaPortalUrl: abhaPortalUrl.trim(),
           autoFulfillWebhookUrl: autoFulfillWebhookUrl.trim(),
           ...(autoFulfillApiKeyInput.trim()
             ? { autoFulfillApiKey: autoFulfillApiKeyInput.trim() }
@@ -3457,6 +3481,62 @@ export function AdminPortal({
                     </div>
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'CIBIL / Credit Score ಪೋರ್ಟಲ್ (ಖಾಸಗಿ - CRIF)' : 'Private CIBIL / Credit Score Portal URL (Owner Only)'}
+                      </label>
+                      <input
+                        type="url"
+                        value={cibilPortalUrl}
+                        onChange={(e) => setCibilPortalUrl(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'ಭೂಮಿ RTC & MR ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Bhoomi RTC & MR Portal URLs'}
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="url"
+                          value={rtcPortalUrl}
+                          onChange={(e) => setRtcPortalUrl(e.target.value)}
+                          placeholder="Bhoomi RTC URL"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                        />
+                        <input
+                          type="url"
+                          value={mrPortalUrl}
+                          onChange={(e) => setMrPortalUrl(e.target.value)}
+                          placeholder="Bhoomi MR URL"
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'ಕಾವೇರಿ 2.0 EC ಪೋರ್ಟಲ್ (ಖಾಸಗಿ)' : 'Private Kaveri 2.0 EC Portal URL'}
+                      </label>
+                      <input
+                        type="url"
+                        value={ecPortalUrl}
+                        onChange={(e) => setEcPortalUrl(e.target.value)}
+                        placeholder="https://kaveri.karnataka.gov.in/"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        {lang === 'kn' ? 'ABHA ಹೆಲ್ತ್ ಕಾರ್ಡ್ ಪೋರ್ಟಲ್ (ಖಾಸಗಿ - ABDM)' : 'Private ABHA Health Card Portal URL (Owner Only)'}
+                      </label>
+                      <input
+                        type="url"
+                        value={abhaPortalUrl}
+                        onChange={(e) => setAbhaPortalUrl(e.target.value)}
+                        placeholder="https://abha.abdm.gov.in/abha/v3/"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
                         {lang === 'kn'
                           ? 'ಸ್ವಯಂಚಾಲಿತ Print API Webhook URL (ಐಚ್ಛಿಕ — ಸರ್ವರ್ ಮಾತ್ರ)'
                           : 'Automatic Print Fulfillment Webhook URL (Optional — Server-Side)'}
@@ -4001,6 +4081,11 @@ export function AdminPortal({
                         batch.serviceId === 'aadhaar-pan-find' ||
                         batch.serviceId === 'birth-cert' ||
                         batch.serviceId === 'death-cert' ||
+                        batch.serviceId === 'cibil-score' ||
+                        batch.serviceId === 'rtc-print' ||
+                        batch.serviceId === 'ec-print' ||
+                        batch.serviceId === 'mr-print' ||
+                        batch.serviceId === 'abha-card' ||
                         batch.serviceId === 'pan-new' ||
                         batch.serviceId === 'pan-correction') && (
                         <div className="px-5 py-3.5 bg-emerald-50/70 border-b border-emerald-200 space-y-3">
@@ -4072,6 +4157,16 @@ export function AdminPortal({
                                       ? panFindPortalUrl
                                       : batch.serviceId === 'birth-cert'
                                       ? birthPortalUrl
+                                      : batch.serviceId === 'cibil-score'
+                                      ? cibilPortalUrl
+                                      : batch.serviceId === 'rtc-print'
+                                      ? rtcPortalUrl
+                                      : batch.serviceId === 'ec-print'
+                                      ? ecPortalUrl
+                                      : batch.serviceId === 'mr-print'
+                                      ? mrPortalUrl
+                                      : batch.serviceId === 'abha-card'
+                                      ? abhaPortalUrl
                                       : deathPortalUrl
                                   }
                                   target="_blank"
@@ -4088,6 +4183,110 @@ export function AdminPortal({
                               </div>
                             )}
                           </div>
+
+                          {batch.instantDetails &&
+                            (batch.instantDetails.dob ||
+                              batch.instantDetails.aadhaarNumber ||
+                              batch.instantDetails.email) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+                                <div className="bg-white border border-emerald-300 rounded-lg px-2.5 py-1.5 text-[11px]">
+                                  <span className="text-[10px] font-semibold text-slate-500 block">
+                                    Full Name / Mobile
+                                  </span>
+                                  <span className="font-bold text-slate-900 block truncate">
+                                    {batch.name}
+                                  </span>
+                                  <span className="font-mono text-slate-700">{batch.phone}</span>
+                                </div>
+                                {batch.instantDetails.dob && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(
+                                        batch.instantDetails?.dob || ''
+                                      );
+                                      const ck = `${batch.batchId}:dob`;
+                                      setCopiedKey(ck);
+                                      setTimeout(
+                                        () => setCopiedKey((p) => (p === ck ? null : p)),
+                                        1800
+                                      );
+                                    }}
+                                    className="bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg px-2.5 py-1.5 text-left text-[11px] cursor-pointer"
+                                  >
+                                    <span className="text-[10px] font-semibold text-slate-500 flex items-center justify-between">
+                                      <span>DOB</span>
+                                      {copiedKey === `${batch.batchId}:dob` ? (
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-blue-700" />
+                                      )}
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-950">
+                                      {batch.instantDetails.dob}
+                                    </span>
+                                  </button>
+                                )}
+                                {batch.instantDetails.aadhaarNumber && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(
+                                        batch.instantDetails?.aadhaarNumber || ''
+                                      );
+                                      const ck = `${batch.batchId}:aadhaar`;
+                                      setCopiedKey(ck);
+                                      setTimeout(
+                                        () => setCopiedKey((p) => (p === ck ? null : p)),
+                                        1800
+                                      );
+                                    }}
+                                    className="bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg px-2.5 py-1.5 text-left text-[11px] cursor-pointer"
+                                  >
+                                    <span className="text-[10px] font-semibold text-slate-500 flex items-center justify-between">
+                                      <span>Aadhaar No</span>
+                                      {copiedKey === `${batch.batchId}:aadhaar` ? (
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-blue-700" />
+                                      )}
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-950">
+                                      {batch.instantDetails.aadhaarNumber}
+                                    </span>
+                                  </button>
+                                )}
+                                {batch.instantDetails.email && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(
+                                        batch.instantDetails?.email || ''
+                                      );
+                                      const ck = `${batch.batchId}:email`;
+                                      setCopiedKey(ck);
+                                      setTimeout(
+                                        () => setCopiedKey((p) => (p === ck ? null : p)),
+                                        1800
+                                      );
+                                    }}
+                                    className="bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg px-2.5 py-1.5 text-left text-[11px] cursor-pointer min-w-0"
+                                  >
+                                    <span className="text-[10px] font-semibold text-slate-500 flex items-center justify-between">
+                                      <span>Email ID</span>
+                                      {copiedKey === `${batch.batchId}:email` ? (
+                                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                                      ) : (
+                                        <Copy className="w-3 h-3 text-blue-700" />
+                                      )}
+                                    </span>
+                                    <span className="font-medium text-slate-950 block truncate">
+                                      {batch.instantDetails.email}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
                           {batch.autoFetchMessage && batch.status !== 'completed' && (
                             <p className="text-[11px] font-medium text-amber-950 bg-amber-100/70 border border-amber-300 rounded-lg px-3 py-1.5">

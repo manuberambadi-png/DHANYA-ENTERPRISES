@@ -107,12 +107,12 @@ export function Footer({
               </div>
 
               <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 font-mono tabular-nums">
-                <div className="counter-digit-3d rounded-lg px-3.5 py-2 text-center min-w-[116px]">
+                <div className="counter-digit-3d rounded-lg px-3.5 py-2 text-center min-w-[126px]">
                   <div className="relative z-10 text-[10px] font-sans font-semibold uppercase tracking-wider text-cyan-200">
-                    {lang === 'kn' ? 'ಒಟ್ಟು ಭೇಟಿಗಳು' : 'Total Visits'}
+                    {lang === 'kn' ? 'ಒಟ್ಟು ಭೇಟಿಗಳು (100+)' : 'Total Visits (100+)'}
                   </div>
-                  <div className="relative z-10 text-lg sm:text-xl font-bold text-[#FBBF24] tracking-widest mt-0.5 drop-shadow-[0_2px_6px_rgba(251,191,36,0.45)]">
-                    {String(visitorStats.totalVisits).padStart(5, '0')}
+                  <div className="relative z-10 text-lg sm:text-xl font-extrabold text-[#FBBF24] tracking-widest mt-0.5 drop-shadow-[0_2px_6px_rgba(251,191,36,0.45)]">
+                    {String(Math.max(100, visitorStats.totalVisits)).padStart(4, '0')}+
                   </div>
                 </div>
 

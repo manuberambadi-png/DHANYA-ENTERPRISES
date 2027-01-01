@@ -72,6 +72,16 @@ export function ServiceIcon({ serviceId, className = 'w-5 h-5' }: ServiceIconPro
       return <Baby {...props} />;
     case 'death-cert':
       return <FileText {...props} />;
+    case 'cibil-score':
+      return <ReceiptIndianRupee {...props} />;
+    case 'rtc-print':
+      return <MapPinned {...props} />;
+    case 'ec-print':
+      return <FileCheck2 {...props} />;
+    case 'mr-print':
+      return <FileSpreadsheet {...props} />;
+    case 'abha-card':
+      return <HeartPulse {...props} />;
     case 'msme':
       return <Building2 {...props} />;
     case 'gst-registration':

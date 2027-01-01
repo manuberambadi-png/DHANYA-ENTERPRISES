@@ -97,20 +97,8 @@ export default function App() {
   useEffect(() => {
     if (visitTrackedRef.current) return;
     visitTrackedRef.current = true;
-    const sessionKey = 'de_visit_counted_v1';
-    let alreadyCounted = false;
-    try {
-      alreadyCounted = sessionStorage.getItem(sessionKey) === '1';
-      if (!alreadyCounted) sessionStorage.setItem(sessionKey, '1');
-    } catch {
-      alreadyCounted = false;
-    }
 
-    const request = alreadyCounted
-      ? fetch('/api/stats/visitors', { cache: 'no-store' })
-      : fetch('/api/stats/visitors/hit', { method: 'POST', cache: 'no-store' });
-
-    void request
+    void fetch('/api/stats/visitors/hit', { method: 'POST', cache: 'no-store' })
       .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as Partial<VisitorStats>;

@@ -21,6 +21,7 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Upload,
   User,
   UserPlus,
@@ -39,6 +40,7 @@ import { CitizenInstantPrintDesk } from './CitizenInstantPrintDesk';
 import { CitizenPanDesk } from './CitizenPanDesk';
 import { CitizenServicesDesk } from './CitizenServicesDesk';
 import { PhotoStudioDesk } from './PhotoStudioDesk';
+import { AutoToolsDesk } from './AutoToolsDesk';
 
 export interface ClientProfile {
   clientId: string;
@@ -77,6 +79,10 @@ interface ClientSubmissionItem {
     serviceKey: string;
     lookupNumber: string;
     extraInfo?: string;
+    dob?: string;
+    aadhaarNumber?: string;
+    email?: string;
+    creditConsent?: boolean;
   };
   portalOtp?: {
     required: boolean;
@@ -193,7 +199,7 @@ export function ClientPortal({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   // Logged-in dashboard state & submissions
-  const [dashboardTab, setDashboardTab] = useState<'instant' | 'pan' | 'services' | 'photo'>('instant');
+  const [dashboardTab, setDashboardTab] = useState<'instant' | 'cibil' | 'pan' | 'services' | 'photo' | 'tools'>('instant');
   const [submissions, setSubmissions] = useState<ClientSubmissionItem[]>([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [submissionErr, setSubmissionErr] = useState<string | null>(null);
@@ -1414,8 +1420,8 @@ export function ClientPortal({
   const missingEmailProvider = otpConfig && !otpConfig.emailConfigured;
 
   return (
-    <section className="py-10 sm:py-14 bg-[#F3F6FA] min-h-[78vh]">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-10 sm:py-14 bg-digital-surface min-h-[78vh]">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <button
@@ -1475,14 +1481,14 @@ export function ClientPortal({
 
         {/* Auth Form OR Logged-in Citizen Dashboard */}
         {!clientToken || !clientProfile ? (
-          <div className="max-w-xl mx-auto bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            <div className="bg-[#0A1E3D] text-white px-6 py-5 border-b-2 border-amber-400">
+          <div className="citizen-card-3d max-w-xl mx-auto rounded-2xl overflow-hidden">
+            <div className="citizen-header-3d text-white px-6 py-5">
               <p className="text-xs font-bold text-amber-300 mb-1">
                 {lang === 'kn'
                   ? 'ಧನ್ಯ ಎಂಟರ್ಪ್ರೈಸಸ್ · ನಾಗರಿಕ ಇ-ಸೇವಾ ಪೋರ್ಟಲ್'
                   : 'DHANYA ENTERPRISES · CITIZEN E-SEVA PORTAL'}
               </p>
-              <h1 className="text-xl font-bold">
+              <h1 className="hero-title-3d text-xl sm:text-2xl font-extrabold">
                 {mode === 'register'
                   ? lang === 'kn'
                     ? 'ನಾಗರಿಕ ಇ-ಸೇವಾ ಖಾತೆ ನೋಂದಣಿ'
@@ -2409,19 +2415,21 @@ export function ClientPortal({
           </div>
         ) : (
           <div className="space-y-6">
-            {/* Client Profile Header Card */}
-            <div className="bg-[#0A1E3D] text-white rounded-2xl p-6 sm:p-7 border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            {/* 3D Client Profile Header Card */}
+            <div className="citizen-header-3d text-white rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-300">
-                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  <ShieldCheck className="w-4 h-4 icon-blink" aria-hidden="true" />
                   <span>
                     {lang === 'kn'
                       ? 'ಅಧಿಕೃತ ನಾಗರಿಕ ಇ-ಸೇವಾ ಖಾತೆ · ಸ್ವಾಗತ'
                       : 'OFFICIAL CITIZEN E-SEVA ACCOUNT'}
                   </span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2.5">
-                  <User className="w-6 h-6 text-amber-300 shrink-0" aria-hidden="true" />
+                <h1 className="hero-title-3d text-2xl sm:text-3xl font-extrabold flex items-center gap-2.5">
+                  <span className="citizen-logo-3d w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5 text-white" aria-hidden="true" />
+                  </span>
                   <span>{clientProfile.name}</span>
                 </h1>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-200 pt-1">
@@ -2459,30 +2467,46 @@ export function ClientPortal({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setDashboardTab('instant')}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
                     dashboardTab === 'instant'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
                   }`}
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" />
                   <span>
                     {lang === 'kn'
-                      ? 'ತ್ವರಿತ ಪ್ರಿಂಟ್ (Ration/Voter/PAN/Birth/Death)'
-                      : 'Instant Print (Ration/Voter/PAN/Birth/Death)'}
+                      ? 'ತ್ವರಿತ ಪ್ರಿಂಟ್ ಸೇವೆಗಳು'
+                      : 'Instant Print Services'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('cibil')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
+                    dashboardTab === 'cibil'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4 icon-blink" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn'
+                      ? 'ಸಿಬಿಲ್ / ಕ್ರೆಡಿಟ್ ಸ್ಕೋರ್ (₹100)'
+                      : 'CIBIL Score PDF (₹100)'}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDashboardTab('pan')}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
                     dashboardTab === 'pan'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
                   }`}
                 >
                   <CreditCard className="w-4 h-4" aria-hidden="true" />
@@ -2491,10 +2515,10 @@ export function ClientPortal({
                 <button
                   type="button"
                   onClick={() => setDashboardTab('services')}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
                     dashboardTab === 'services'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
                   }`}
                 >
                   <ClipboardList className="w-4 h-4" aria-hidden="true" />
@@ -2505,10 +2529,10 @@ export function ClientPortal({
                 <button
                   type="button"
                   onClick={() => setDashboardTab('photo')}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
                     dashboardTab === 'photo'
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
                   }`}
                 >
                   <Camera className="w-4 h-4" aria-hidden="true" />
@@ -2516,6 +2540,22 @@ export function ClientPortal({
                     {lang === 'kn'
                       ? 'ಫೋಟೋ ಸ್ಟುಡಿಯೋ'
                       : 'Photo Studio'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardTab('tools')}
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap cursor-pointer ${
+                    dashboardTab === 'tools'
+                      ? 'citizen-tab-3d-active text-slate-950'
+                      : 'citizen-tab-3d text-white'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {lang === 'kn'
+                      ? 'ಆಟೋ ಟೂಲ್ಸ್ (8)'
+                      : 'Auto Tools (8)'}
                   </span>
                 </button>
               </div>
@@ -2573,9 +2613,19 @@ export function ClientPortal({
 
             {dashboardTab === 'instant' ? (
               <CitizenInstantPrintDesk
+                key="instant"
                 lang={lang}
                 clientToken={clientToken}
                 clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
+            ) : dashboardTab === 'cibil' ? (
+              <CitizenInstantPrintDesk
+                key="cibil"
+                lang={lang}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                initialServiceId="cibil-score"
                 onSubmitted={() => void fetchSubmissions(clientToken)}
               />
             ) : dashboardTab === 'pan' ? (
@@ -2592,6 +2642,13 @@ export function ClientPortal({
                 clientProfile={clientProfile}
                 onSubmitted={() => void fetchSubmissions(clientToken)}
               />
+            ) : dashboardTab === 'tools' ? (
+              <AutoToolsDesk
+                lang={lang}
+                clientToken={clientToken}
+                clientProfile={clientProfile}
+                onSubmitted={() => void fetchSubmissions(clientToken)}
+              />
             ) : (
               <PhotoStudioDesk
                 lang={lang}
@@ -2602,8 +2659,8 @@ export function ClientPortal({
               />
             )}
 
-            {/* Client Own Submissions List */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+            {/* 3D Client Own Submissions List */}
+            <div className="citizen-card-3d rounded-2xl p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-5">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">
@@ -2711,7 +2768,23 @@ export function ClientPortal({
                           {sub.village ? <span>· {sub.village}</span> : null}
                           {sub.instantDetails?.lookupNumber ? (
                             <span className="bg-white border border-slate-300 px-2 py-0.5 rounded font-bold text-slate-800">
-                              No: {sub.instantDetails.lookupNumber}
+                              {sub.serviceId === 'cibil-score' ? 'PAN: ' : 'No: '}
+                              {sub.instantDetails.lookupNumber}
+                            </span>
+                          ) : null}
+                          {sub.instantDetails?.dob ? (
+                            <span className="bg-white border border-slate-300 px-2 py-0.5 rounded font-semibold text-slate-700">
+                              DOB: {sub.instantDetails.dob}
+                            </span>
+                          ) : null}
+                          {sub.instantDetails?.aadhaarNumber ? (
+                            <span className="bg-white border border-slate-300 px-2 py-0.5 rounded font-semibold text-slate-700">
+                              Aadhaar: {sub.instantDetails.aadhaarNumber}
+                            </span>
+                          ) : null}
+                          {sub.instantDetails?.email ? (
+                            <span className="bg-white border border-slate-300 px-2 py-0.5 rounded font-medium text-slate-700 font-sans break-all">
+                              {sub.instantDetails.email}
                             </span>
                           ) : null}
                           {sub.payment && (
@@ -2800,77 +2873,114 @@ export function ClientPortal({
                         )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                          {sub.files.map((file, idx) => (
-                            <div
-                              key={file.fileId}
-                              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
-                                file.isDeliveredResult
-                                  ? 'bg-emerald-50 border-emerald-400'
-                                  : file.isPreviewOnly
-                                  ? 'bg-amber-50 border-amber-300'
-                                  : 'bg-white border-slate-200'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {file.isPreviewOnly ? (
-                                  <Lock className="w-4 h-4 shrink-0 text-amber-700" aria-hidden="true" />
-                                ) : (
-                                  <FileText
-                                    className={`w-4 h-4 shrink-0 ${
-                                      file.isDeliveredResult ? 'text-emerald-700' : 'text-blue-900'
-                                    }`}
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-slate-900 truncate">
-                                    {file.isPreviewOnly
-                                      ? lang === 'kn'
-                                        ? `ವಾಟರ್‌ಮಾರ್ಕ್ ಪ್ರಿವ್ಯೂ: ${file.originalName}`
-                                        : `Watermarked Preview: ${file.originalName}`
-                                      : file.isDeliveredResult
-                                      ? lang === 'kn'
-                                        ? `ಪ್ರಿಂಟ್ ಸಿದ್ಧ: ${file.originalName}`
-                                        : `Ready Print: ${file.originalName}`
-                                      : `${idx + 1}. ${file.originalName}`}
-                                  </p>
-                                  <p className="text-[10px] font-mono text-slate-500 tabular-nums">
-                                    {file.isPreviewOnly
-                                      ? lang === 'kn'
-                                        ? 'ಪಾವತಿ ನಂತರ ಡೌನ್‌ಲೋಡ್'
-                                        : 'Pay to unlock clean file'
-                                      : file.sizeBytes > 0
-                                      ? formatBytes(file.sizeBytes)
-                                      : lang === 'kn'
-                                      ? 'Cloud ದಾಖಲೆ'
-                                      : 'Cloud Record'}
-                                  </p>
+                          {sub.files.map((file, idx) => {
+                            const resultUnlocked =
+                              !file.isDeliveredResult ||
+                              (isCompleted && Boolean(sub.payment));
+                            return (
+                              <div
+                                key={file.fileId}
+                                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                                  file.isDeliveredResult && resultUnlocked
+                                    ? 'bg-emerald-50 border-emerald-400'
+                                    : file.isPreviewOnly || !resultUnlocked
+                                    ? 'bg-amber-50 border-amber-300'
+                                    : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {file.isPreviewOnly || !resultUnlocked ? (
+                                    <Lock className="w-4 h-4 shrink-0 text-amber-700" aria-hidden="true" />
+                                  ) : (
+                                    <FileText
+                                      className={`w-4 h-4 shrink-0 ${
+                                        file.isDeliveredResult ? 'text-emerald-700' : 'text-blue-900'
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-900 truncate">
+                                      {file.isPreviewOnly
+                                        ? lang === 'kn'
+                                          ? `ವಾಟರ್‌ಮಾರ್ಕ್ ಪ್ರಿವ್ಯೂ: ${file.originalName}`
+                                          : `Watermarked Preview: ${file.originalName}`
+                                        : file.isDeliveredResult
+                                        ? resultUnlocked
+                                          ? lang === 'kn'
+                                            ? `ಪ್ರಿಂಟ್ ಸಿದ್ಧ: ${file.originalName}`
+                                            : `Ready Print: ${file.originalName}`
+                                          : lang === 'kn'
+                                          ? `ಡೌನ್‌ಲೋಡ್ ಬಾಕಿ: ${file.originalName}`
+                                          : `Download Pending: ${file.originalName}`
+                                        : `${idx + 1}. ${file.originalName}`}
+                                    </p>
+                                    <p className="text-[10px] font-mono text-slate-500 tabular-nums">
+                                      {file.isPreviewOnly || !resultUnlocked
+                                        ? lang === 'kn'
+                                          ? 'ಪಾವತಿ ದೃಢೀಕರಣದ ನಂತರ ಡೌನ್‌ಲೋಡ್'
+                                          : 'Pay & verify to unlock PDF'
+                                        : file.sizeBytes > 0
+                                        ? formatBytes(file.sizeBytes)
+                                        : lang === 'kn'
+                                        ? 'Cloud ದಾಖಲೆ'
+                                        : 'Cloud Record'}
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
-                              {!file.fileId.startsWith('cloud-') && !file.isPreviewOnly && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {file.isDeliveredResult && (
+                                {!file.fileId.startsWith('cloud-') &&
+                                !file.isPreviewOnly &&
+                                resultUnlocked ? (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {file.isDeliveredResult && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleClientPrint(sub.batchId, file)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-md cursor-pointer"
+                                      >
+                                        <Printer className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                                        <span>{lang === 'kn' ? 'ಪ್ರಿಂಟ್' : 'Print'}</span>
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
-                                      onClick={() => void handleClientPrint(sub.batchId, file)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-[#0A1E3D] hover:bg-blue-900 rounded-md cursor-pointer"
+                                      onClick={() => void handleClientDownload(sub.batchId, file)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md cursor-pointer"
                                     >
-                                      <Printer className="w-3 h-3 text-amber-300" aria-hidden="true" />
-                                      <span>{lang === 'kn' ? 'ಪ್ರಿಂಟ್' : 'Print'}</span>
+                                      <Download className="w-3 h-3" aria-hidden="true" />
+                                      <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleClientDownload(sub.batchId, file)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-blue-900 bg-[#F3F6FA] hover:bg-blue-100 border border-slate-200 rounded-md cursor-pointer"
-                                  >
-                                    <Download className="w-3 h-3" aria-hidden="true" />
-                                    <span>{lang === 'kn' ? 'ಸೇವ್' : 'Save'}</span>
-                                  </button>
+                                  </div>
+                                ) : file.isDeliveredResult && !resultUnlocked ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-amber-950 bg-amber-100 border border-amber-300 rounded-md shrink-0">
+                                    <Lock className="w-3 h-3" aria-hidden="true" />
+                                    <span>{lang === 'kn' ? 'ಪೆಂಡಿಂಗ್' : 'Pending'}</span>
+                                  </span>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                          {sub.serviceId === 'cibil-score' &&
+                            !sub.files.some((f) => f.isDeliveredResult) &&
+                            !isCompleted && (
+                              <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-amber-300 bg-amber-50">
+                                <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+                                  <Lock className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                                  <span>
+                                    {sub.payment
+                                      ? lang === 'kn'
+                                        ? 'ಪಾವತಿ ದಾಖಲಾಗಿದೆ — PDF ವರದಿ ಪ್ರಕ್ರಿಯೆಯಲ್ಲಿದೆ (ಸಿದ್ಧವಾದ ತಕ್ಷಣ ಇಲ್ಲಿ ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ)'
+                                        : 'Payment submitted — PDF download pending verification & upload'
+                                      : lang === 'kn'
+                                      ? 'ಡೌನ್‌ಲೋಡ್ ಪೆಂಡಿಂಗ್ — ₹100 ಪಾವತಿ ಮಾಡಿದ ನಂತರ PDF ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ'
+                                      : 'Download Pending — Complete ₹100 payment to unlock PDF'}
+                                  </span>
                                 </div>
-                              )}
-                            </div>
-                          ))}
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950 shrink-0">
+                                  {lang === 'kn' ? 'ಪೆಂಡಿಂಗ್' : 'Pending'}
+                                </span>
+                              </div>
+                            )}
                         </div>
                       </div>
                     );

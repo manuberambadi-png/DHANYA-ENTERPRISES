@@ -9,6 +9,7 @@ import { GoogleGenAI } from '@google/genai';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth as getFirebaseAdminAuth } from 'firebase-admin/auth';
 import nodemailer from 'nodemailer';
+import PDFDocument from 'pdfkit';
 
 // Audio TTS requires v1beta (SDK 3.0+ defaults to v1).
 const audioAi = new GoogleGenAI({
@@ -274,14 +275,20 @@ type OtpPurpose =
   | 'client_login'
   | 'client_forgot'
   | 'owner_login'
-  | 'owner_setup';
+  | 'owner_setup'
+  | 'cibil_verify';
 
 type InstantServiceKey =
   | 'ration-print'
   | 'voter-print'
   | 'aadhaar-pan-find'
   | 'birth-cert'
-  | 'death-cert';
+  | 'death-cert'
+  | 'cibil-score'
+  | 'rtc-print'
+  | 'ec-print'
+  | 'mr-print'
+  | 'abha-card';
 
 const INSTANT_SERVICE_DEFAULT_FEES: Record<InstantServiceKey, number> = {
   'ration-print': 30,
@@ -289,6 +296,11 @@ const INSTANT_SERVICE_DEFAULT_FEES: Record<InstantServiceKey, number> = {
   'aadhaar-pan-find': 50,
   'birth-cert': 40,
   'death-cert': 40,
+  'cibil-score': 100,
+  'rtc-print': 30,
+  'ec-print': 50,
+  'mr-print': 40,
+  'abha-card': 30,
 };
 
 const INSTANT_SERVICE_LABELS: Record<InstantServiceKey, string> = {
@@ -297,6 +309,11 @@ const INSTANT_SERVICE_LABELS: Record<InstantServiceKey, string> = {
   'aadhaar-pan-find': 'Aadhaar to PAN Find (ಆಧಾರ್‌ನಿಂದ ಪ್ಯಾನ್ ಪತ್ತೆ)',
   'birth-cert': 'Birth Certificate (ಜನನ ಪ್ರಮಾಣ ಪತ್ರ)',
   'death-cert': 'Death Certificate (ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ)',
+  'cibil-score': 'Credit / CIBIL Score Report PDF (ಕ್ರೆಡಿಟ್ ಸ್ಕೋರ್ ವರದಿ)',
+  'rtc-print': 'Bhoomi RTC / Pahani Print (ಭೂಮಿ ಪಹಣಿ / RTC)',
+  'ec-print': 'Encumbrance Certificate EC (ಇಸಿ / ಋಣಭಾರ ಪ್ರಮಾಣ ಪತ್ರ)',
+  'mr-print': 'Mutation Register Extract MR (ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ ಪ್ರತಿ)',
+  'abha-card': 'ABHA Health Card PDF (ABHA ಹೆಲ್ತ್ ಕಾರ್ಡ್)',
 };
 
 interface StoredFileMeta {
@@ -314,6 +331,50 @@ interface InstantServiceDetails {
   serviceKey: InstantServiceKey;
   lookupNumber: string;
   extraInfo?: string;
+  dob?: string;
+  aadhaarNumber?: string;
+  email?: string;
+  creditConsent?: boolean;
+}
+
+function maskAadhaarNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 12) return raw ? 'XXXX-XXXX-XXXX' : '';
+  return `XXXX-XXXX-${digits.slice(-4)}`;
+}
+
+function sanitizeInstantDetailsForClient(
+  details?: InstantServiceDetails
+): InstantServiceDetails | undefined {
+  if (!details) return undefined;
+  return {
+    ...details,
+    ...(details.serviceKey === 'abha-card' && details.lookupNumber
+      ? { lookupNumber: maskAadhaarNumber(details.lookupNumber) }
+      : {}),
+    ...(details.aadhaarNumber
+      ? { aadhaarNumber: maskAadhaarNumber(details.aadhaarNumber) }
+      : {}),
+  };
+}
+
+const EMAIL_SIMPLE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const DOB_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidDob(dob: string): boolean {
+  if (!DOB_ISO_RE.test(dob)) return false;
+  const parsed = new Date(`${dob}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const [y, m, d] = dob.split('-').map(Number);
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() + 1 !== m ||
+    parsed.getUTCDate() !== d
+  ) {
+    return false;
+  }
+  const today = new Date();
+  return parsed.getTime() <= today.getTime() && y >= 1900;
 }
 
 interface InstantPortalOtpState {
@@ -376,6 +437,11 @@ interface StoredInstantPortalsConfig {
   panFindPortalUrl: string;
   birthPortalUrl: string;
   deathPortalUrl: string;
+  cibilPortalUrl: string;
+  rtcPortalUrl: string;
+  ecPortalUrl: string;
+  mrPortalUrl: string;
+  abhaPortalUrl: string;
   autoFulfillWebhookUrl: string;
   autoFulfillApiKey: string;
   relayToken?: string;
@@ -967,6 +1033,91 @@ async function dispatchEmailOtp(toEmail: string, code: string, label: string): P
   });
 }
 
+function escapeHtmlServer(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function sendClientPortalEmail(params: {
+  toEmail: string;
+  subject: string;
+  textBody: string;
+  htmlBody: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  const toEmail = params.toEmail.trim().toLowerCase();
+  if (!EMAIL_RE.test(toEmail)) {
+    return { sent: false, reason: 'Invalid recipient email address.' };
+  }
+
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  const brevoSender =
+    process.env.BREVO_SENDER_EMAIL?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    process.env.OWNER_EMAIL?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    '';
+
+  if (brevoKey && brevoSender && EMAIL_RE.test(brevoSender)) {
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'Dhanya Enterprises e-Seva', email: brevoSender },
+          to: [{ email: toEmail }],
+          subject: params.subject,
+          textContent: params.textBody,
+          htmlContent: params.htmlBody,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        return { sent: false, reason: `Brevo HTTP ${res.status}` };
+      }
+      return { sent: true };
+    } catch {
+      return { sent: false, reason: 'Brevo request failed.' };
+    }
+  }
+
+  const host = resolveSmtpHost();
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const user = process.env.SMTP_USER?.trim() || '';
+  const pass = process.env.SMTP_PASS?.trim() || '';
+  const from = process.env.SMTP_FROM?.trim() || user;
+
+  if (!host || !user || !pass) {
+    return { sent: false, reason: 'Email provider not configured.' };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+    });
+    await transporter.sendMail({
+      from: `"Dhanya Enterprises e-Seva" <${from}>`,
+      to: toEmail,
+      subject: params.subject,
+      text: params.textBody,
+      html: params.htmlBody,
+    });
+    return { sent: true };
+  } catch {
+    return { sent: false, reason: 'SMTP send failed.' };
+  }
+}
+
 async function sendFast2SmsRequest(
   fast2SmsKey: string,
   route: 'otp' | 'q',
@@ -1381,6 +1532,11 @@ const DEFAULT_INSTANT_PORTALS: StoredInstantPortalsConfig = {
   panFindPortalUrl: 'https://eportal.incometax.gov.in/iec/foservices/#/pre-login/verifyYourPAN',
   birthPortalUrl: 'https://ejanma.karnataka.gov.in/',
   deathPortalUrl: 'https://ejanma.karnataka.gov.in/',
+  cibilPortalUrl: 'https://cir.crifhighmark.com/free-credit-report/freeflow',
+  rtcPortalUrl: 'https://landrecords.karnataka.gov.in/Service2/',
+  ecPortalUrl: 'https://kaveri.karnataka.gov.in/',
+  mrPortalUrl: 'https://landrecords.karnataka.gov.in/Service2/',
+  abhaPortalUrl: 'https://abha.abdm.gov.in/abha/v3/',
   autoFulfillWebhookUrl: '',
   autoFulfillApiKey: '',
 };
@@ -1432,6 +1588,11 @@ async function readInstantPortalsConfig(): Promise<StoredInstantPortalsConfig> {
       panFindPortalUrl: sanitizePortalUrl(parsed.panFindPortalUrl) || DEFAULT_INSTANT_PORTALS.panFindPortalUrl,
       birthPortalUrl: sanitizePortalUrl(parsed.birthPortalUrl) || DEFAULT_INSTANT_PORTALS.birthPortalUrl,
       deathPortalUrl: sanitizePortalUrl(parsed.deathPortalUrl) || DEFAULT_INSTANT_PORTALS.deathPortalUrl,
+      cibilPortalUrl: sanitizePortalUrl(parsed.cibilPortalUrl) || DEFAULT_INSTANT_PORTALS.cibilPortalUrl,
+      rtcPortalUrl: sanitizePortalUrl(parsed.rtcPortalUrl) || DEFAULT_INSTANT_PORTALS.rtcPortalUrl,
+      ecPortalUrl: sanitizePortalUrl(parsed.ecPortalUrl) || DEFAULT_INSTANT_PORTALS.ecPortalUrl,
+      mrPortalUrl: sanitizePortalUrl(parsed.mrPortalUrl) || DEFAULT_INSTANT_PORTALS.mrPortalUrl,
+      abhaPortalUrl: sanitizePortalUrl(parsed.abhaPortalUrl) || DEFAULT_INSTANT_PORTALS.abhaPortalUrl,
       autoFulfillWebhookUrl: isSafeExternalWebhookUrl(parsed.autoFulfillWebhookUrl),
       autoFulfillApiKey:
         typeof parsed.autoFulfillApiKey === 'string'
@@ -1463,6 +1624,327 @@ async function writeInstantPortalsConfig(config: StoredInstantPortalsConfig): Pr
     mode: 0o600,
   });
   await fs.rename(tempPath, INSTANT_PORTALS_CONFIG_FILE);
+}
+
+// ---------------- AUTHORIZED CREDIT BUREAU API (DECENTRO) & PDF BUILDER ----------------
+
+function isCreditBureauApiConfigured(): boolean {
+  return Boolean(
+    process.env.DECENTRO_CLIENT_ID?.trim() &&
+      process.env.DECENTRO_CLIENT_SECRET?.trim() &&
+      process.env.DECENTRO_MODULE_SECRET?.trim()
+  );
+}
+
+function buildCreditScoreHoldPdfBuffer(data: {
+  referenceId: string;
+  name: string;
+  dob: string;
+  phone: string;
+  pan: string;
+  aadhaarMasked: string;
+  email: string;
+  fee: number;
+  otpSubmitted?: boolean;
+  createdAt: string;
+}): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 48 });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    // Header band
+    doc.rect(0, 0, doc.page.width, 98).fill('#071923');
+    doc.fillColor('#FBBF24').fontSize(11).font('Helvetica-Bold').text('DHANYA ENTERPRISES', 48, 26);
+    doc
+      .fillColor('#FFFFFF')
+      .fontSize(17)
+      .font('Helvetica-Bold')
+      .text('Credit Score Request Verification Dossier', 48, 44);
+    doc
+      .fillColor('#93C5FD')
+      .fontSize(9)
+      .font('Helvetica')
+      .text(
+        'Ooty-Mysore Main Road, Opp. KSRTC Bus Stand, Gundlupet - 571111  |  Tel: 08229-450417',
+        48,
+        72
+      );
+
+    // Status banner
+    doc.rect(48, 122, doc.page.width - 96, 44).fillAndStroke('#FEF3C7', '#D97706');
+    doc
+      .fillColor('#92400E')
+      .fontSize(11)
+      .font('Helvetica-Bold')
+      .text('REQUEST STATUS: REGISTERED — REPORT HELD PENDING VERIFICATION & PAYMENT', 62, 134);
+    doc
+      .fillColor('#78350F')
+      .fontSize(9)
+      .font('Helvetica')
+      .text(
+        `Service Fee: Rs. ${data.fee}  |  Reference ID: ${data.referenceId}  |  Submitted: ${new Date(
+          data.createdAt
+        ).toLocaleString('en-IN')}`,
+        62,
+        150
+      );
+
+    // Applicant details table
+    const rows: Array<[string, string]> = [
+      ['Reference ID', data.referenceId],
+      ['Applicant Full Name', data.name],
+      ['Date of Birth (DOB)', data.dob],
+      ['PAN Card Number', data.pan],
+      ['Aadhaar Number (Masked)', data.aadhaarMasked],
+      ['Mobile Number', data.phone],
+      ['Email ID', data.email],
+      ['Applicant Consent', 'YES — Explicit consent recorded online'],
+      ['OTP Verification', data.otpSubmitted ? 'OTP Submitted by Applicant' : 'Pending / As Required'],
+      ['Credit Score Status', 'Awaiting Authorized Credit Bureau API / Operator Verification'],
+    ];
+
+    let y = 192;
+    rows.forEach(([label, val], idx) => {
+      doc.rect(48, y, doc.page.width - 96, 30).fill(idx % 2 === 0 ? '#F8FAFC' : '#FFFFFF');
+      doc.rect(48, y, doc.page.width - 96, 30).stroke('#CBD5E1');
+      doc.fillColor('#334155').fontSize(9.5).font('Helvetica-Bold').text(label, 60, y + 10);
+      doc.fillColor('#0F172A').fontSize(9.5).font('Helvetica').text(val, 240, y + 10, {
+        width: doc.page.width - 300,
+      });
+      y += 30;
+    });
+
+    doc.moveDown(2);
+    doc
+      .fillColor('#475569')
+      .fontSize(8.5)
+      .font('Helvetica')
+      .text(
+        'Important Notice: This document confirms your official request submission at Dhanya Enterprises. It does not display a credit score until verified through an authorized credit bureau response or operator-uploaded report.',
+        48,
+        y + 26,
+        { width: doc.page.width - 96 }
+      );
+    doc
+      .fillColor('#64748B')
+      .fontSize(8)
+      .text('Dhanya Enterprises — Digital Citizen e-Seva Portal | Gundlupet', 48, 760, {
+        align: 'center',
+        width: doc.page.width - 96,
+      });
+
+    doc.end();
+  });
+}
+
+function buildCreditScorePdfBuffer(data: {
+  referenceId: string;
+  name: string;
+  phone: string;
+  pan: string;
+  bureau: string;
+  score: string;
+  summaryLines: string[];
+  fetchedAt: string;
+}): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 48 });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    // Header band
+    doc.rect(0, 0, doc.page.width, 96).fill('#071923');
+    doc.fillColor('#FBBF24').fontSize(11).font('Helvetica-Bold').text('DHANYA ENTERPRISES', 48, 28);
+    doc.fillColor('#FFFFFF').fontSize(19).font('Helvetica-Bold').text('Official Credit Score Report', 48, 46);
+    doc.fillColor('#93C5FD').fontSize(9).font('Helvetica').text(
+      'Ooty-Mysore Main Road, Opp. KSRTC Bus Stand, Gundlupet - 571111  |  Tel: 08229-450417',
+      48,
+      73
+    );
+
+    doc.moveDown(2.6);
+    doc.fillColor('#0F172A').fontSize(11).font('Helvetica-Bold').text(`Reference ID: ${data.referenceId}`);
+    doc.fontSize(9.5).font('Helvetica').fillColor('#475569').text(`Generated At: ${data.fetchedAt}`);
+    doc.text(`Bureau Source: ${data.bureau}`);
+
+    doc.moveDown(1);
+    doc.rect(48, doc.y, doc.page.width - 96, 84).fill('#EFF6FF');
+    const boxTop = doc.y + 14;
+    doc.fillColor('#0B3C8C').fontSize(10).font('Helvetica-Bold').text('CREDIT SCORE', 68, boxTop);
+    doc.fillColor('#072257').fontSize(34).font('Helvetica-Bold').text(data.score, 68, boxTop + 16);
+    doc.fillColor('#1E293B').fontSize(10).font('Helvetica-Bold').text(`Applicant: ${data.name}`, 250, boxTop + 6);
+    doc.font('Helvetica').fontSize(9.5).text(`PAN: ${data.pan}`, 250, boxTop + 24);
+    doc.text(`Mobile: ${data.phone}`, 250, boxTop + 40);
+
+    doc.y = boxTop + 86;
+    doc.moveDown(0.8);
+    doc.fillColor('#0B3C8C').fontSize(12).font('Helvetica-Bold').text('Bureau Report Summary');
+    doc.moveTo(48, doc.y + 4).lineTo(doc.page.width - 48, doc.y + 4).strokeColor('#CBD5E1').stroke();
+    doc.moveDown(0.9);
+
+    doc.fillColor('#1E293B').fontSize(10).font('Helvetica');
+    for (const line of data.summaryLines) {
+      doc.text(`• ${line}`, { lineGap: 4 });
+    }
+
+    doc.moveDown(2);
+    doc.fillColor('#64748B').fontSize(8.5).font('Helvetica').text(
+      'This PDF summary was generated directly from an authorized RBI-licensed credit bureau API response with explicit applicant consent. For full dispute or correction inquiries, contact info@dhanyaenterprises.co.in.',
+      { align: 'left' }
+    );
+
+    doc.end();
+  });
+}
+
+async function fetchCreditReportFromDecentro(params: {
+  referenceId: string;
+  name: string;
+  phone: string;
+  pan: string;
+  dob?: string;
+  aadhaarNumber?: string;
+  email?: string;
+  extraInfo?: string;
+}): Promise<
+  | {
+      ok: true;
+      score: string;
+      bureau: string;
+      summaryText: string;
+      pdfBuffer: Buffer;
+    }
+  | { ok: false; message: string }
+> {
+  const clientId = process.env.DECENTRO_CLIENT_ID?.trim() || '';
+  const clientSecret = process.env.DECENTRO_CLIENT_SECRET?.trim() || '';
+  const moduleSecret = process.env.DECENTRO_MODULE_SECRET?.trim() || '';
+  if (!clientId || !clientSecret || !moduleSecret) {
+    return { ok: false, message: 'Credit bureau API credentials are not configured yet.' };
+  }
+
+  const isStaging = (process.env.DECENTRO_ENV || 'production').trim().toLowerCase() === 'staging';
+  const endpoint = isStaging
+    ? 'https://in.staging.decentro.tech/v2/credit/report/summary'
+    : 'https://in.decentro.tech/v2/credit/report/summary';
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        client_id: clientId,
+        client_secret: clientSecret,
+        module_secret: moduleSecret,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        reference_id: params.referenceId,
+        consent: true,
+        consent_purpose: 'Consumer requested personal credit score and summary report via Dhanya Enterprises.',
+        name: params.name,
+        mobile: params.phone,
+        id_number: params.pan,
+        id_type: 'PAN',
+        ...(params.dob ? { date_of_birth: params.dob } : {}),
+        ...(params.email ? { email: params.email } : {}),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!response.ok || !json) {
+      const apiErr =
+        typeof json?.message === 'string' && json.message.trim()
+          ? json.message.trim()
+          : `Bureau API returned status ${response.status}.`;
+      return { ok: false, message: apiErr };
+    }
+
+    const dataObj = (json.data && typeof json.data === 'object'
+      ? json.data
+      : json) as Record<string, unknown>;
+    const scoreRaw =
+      dataObj.creditScore ??
+      dataObj.credit_score ??
+      dataObj.score ??
+      (dataObj.cCRResponse && typeof dataObj.cCRResponse === 'object'
+        ? (dataObj.cCRResponse as Record<string, unknown>).score
+        : undefined);
+
+    const scoreStr =
+      typeof scoreRaw === 'number' || (typeof scoreRaw === 'string' && scoreRaw.trim())
+        ? String(scoreRaw).trim()
+        : '';
+
+    if (!scoreStr) {
+      return {
+        ok: false,
+        message: 'Bureau API responded without a credit score value. Queued for operator verification.',
+      };
+    }
+
+    const bureau =
+      typeof dataObj.bureau === 'string' && dataObj.bureau.trim()
+        ? dataObj.bureau.trim()
+        : 'Authorized Credit Bureau (via Decentro)';
+
+    const summaryLines: string[] = [
+      `Credit Score: ${scoreStr}`,
+      `Bureau: ${bureau}`,
+      `Applicant Name: ${params.name}`,
+      ...(params.dob ? [`Date of Birth: ${params.dob}`] : []),
+      `PAN Number: ${params.pan}`,
+      ...(params.aadhaarNumber
+        ? [`Aadhaar Number: ${maskAadhaarNumber(params.aadhaarNumber)}`]
+        : []),
+      `Mobile Number: ${params.phone}`,
+      ...(params.email ? [`Email ID: ${params.email}`] : []),
+    ];
+    if (params.extraInfo) summaryLines.push(`Submitted Details: ${params.extraInfo}`);
+
+    const summaryKeys = [
+      ['activeAccounts', 'Active Accounts'],
+      ['totalAccounts', 'Total Accounts'],
+      ['closedAccounts', 'Closed Accounts'],
+      ['overdueAccounts', 'Overdue Accounts'],
+      ['enquiries', 'Recent Enquiries'],
+    ] as const;
+    for (const [key, label] of summaryKeys) {
+      const val = dataObj[key];
+      if (typeof val === 'number' || (typeof val === 'string' && val.trim())) {
+        summaryLines.push(`${label}: ${String(val)}`);
+      }
+    }
+
+    const fetchedAt = new Date().toISOString();
+    const pdfBuffer = await buildCreditScorePdfBuffer({
+      referenceId: params.referenceId,
+      name: params.name,
+      phone: params.phone,
+      pan: params.pan,
+      bureau,
+      score: scoreStr,
+      summaryLines,
+      fetchedAt,
+    });
+
+    return {
+      ok: true,
+      score: scoreStr,
+      bureau,
+      summaryText: `Credit Score: ${scoreStr} (${bureau})`,
+      pdfBuffer,
+    };
+  } catch (err) {
+    console.error('[credit-bureau] Decentro request failed:', err);
+    return { ok: false, message: 'Unable to reach credit bureau API right now.' };
+  }
 }
 
 async function tryAutoFulfillInstantBatch(
@@ -3243,6 +3725,11 @@ async function createApp() {
         panFindPortalUrl: cfg.panFindPortalUrl,
         birthPortalUrl: cfg.birthPortalUrl,
         deathPortalUrl: cfg.deathPortalUrl,
+        cibilPortalUrl: cfg.cibilPortalUrl,
+        rtcPortalUrl: cfg.rtcPortalUrl,
+        ecPortalUrl: cfg.ecPortalUrl,
+        mrPortalUrl: cfg.mrPortalUrl,
+        abhaPortalUrl: cfg.abhaPortalUrl,
         autoFulfillWebhookUrl: cfg.autoFulfillWebhookUrl,
         hasAutoFulfillApiKey: Boolean(cfg.autoFulfillApiKey),
         relayOnline: isRelayOnline(cfg),
@@ -3296,6 +3783,26 @@ async function createApp() {
           req.body?.deathPortalUrl !== undefined
             ? sanitizePortalUrl(req.body.deathPortalUrl) || DEFAULT_INSTANT_PORTALS.deathPortalUrl
             : current.deathPortalUrl,
+        cibilPortalUrl:
+          req.body?.cibilPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.cibilPortalUrl) || DEFAULT_INSTANT_PORTALS.cibilPortalUrl
+            : current.cibilPortalUrl,
+        rtcPortalUrl:
+          req.body?.rtcPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.rtcPortalUrl) || DEFAULT_INSTANT_PORTALS.rtcPortalUrl
+            : current.rtcPortalUrl,
+        ecPortalUrl:
+          req.body?.ecPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.ecPortalUrl) || DEFAULT_INSTANT_PORTALS.ecPortalUrl
+            : current.ecPortalUrl,
+        mrPortalUrl:
+          req.body?.mrPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.mrPortalUrl) || DEFAULT_INSTANT_PORTALS.mrPortalUrl
+            : current.mrPortalUrl,
+        abhaPortalUrl:
+          req.body?.abhaPortalUrl !== undefined
+            ? sanitizePortalUrl(req.body.abhaPortalUrl) || DEFAULT_INSTANT_PORTALS.abhaPortalUrl
+            : current.abhaPortalUrl,
         autoFulfillWebhookUrl: rawWebhook ? isSafeExternalWebhookUrl(rawWebhook) : '',
         autoFulfillApiKey: clearApiKey ? '' : incomingKey || current.autoFulfillApiKey,
         relayToken: regenerateRelayToken
@@ -3312,6 +3819,11 @@ async function createApp() {
         panFindPortalUrl: nextCfg.panFindPortalUrl,
         birthPortalUrl: nextCfg.birthPortalUrl,
         deathPortalUrl: nextCfg.deathPortalUrl,
+        cibilPortalUrl: nextCfg.cibilPortalUrl,
+        rtcPortalUrl: nextCfg.rtcPortalUrl,
+        ecPortalUrl: nextCfg.ecPortalUrl,
+        mrPortalUrl: nextCfg.mrPortalUrl,
+        abhaPortalUrl: nextCfg.abhaPortalUrl,
         autoFulfillWebhookUrl: nextCfg.autoFulfillWebhookUrl,
         hasAutoFulfillApiKey: Boolean(nextCfg.autoFulfillApiKey),
         relayOnline: isRelayOnline(nextCfg),
@@ -3524,6 +4036,16 @@ pollLoop();
               ? cfg.panFindPortalUrl
               : meta.instantDetails.serviceKey === 'birth-cert'
               ? cfg.birthPortalUrl
+              : meta.instantDetails.serviceKey === 'cibil-score'
+              ? cfg.cibilPortalUrl
+              : meta.instantDetails.serviceKey === 'rtc-print'
+              ? cfg.rtcPortalUrl
+              : meta.instantDetails.serviceKey === 'ec-print'
+              ? cfg.ecPortalUrl
+              : meta.instantDetails.serviceKey === 'mr-print'
+              ? cfg.mrPortalUrl
+              : meta.instantDetails.serviceKey === 'abha-card'
+              ? cfg.abhaPortalUrl
               : cfg.deathPortalUrl;
 
           jobs.push({
@@ -4648,6 +5170,17 @@ pollLoop();
         meta.status = 'completed';
         await fs.writeFile(metaPath, JSON.stringify(meta, null, 2), 'utf8');
 
+        if (meta.serviceId === 'cibil-score' && meta.email && EMAIL_RE.test(meta.email)) {
+          const safeName = escapeHtmlServer(meta.name || 'Customer');
+          const safeRef = escapeHtmlServer(meta.referenceId);
+          void sendClientPortalEmail({
+            toEmail: meta.email,
+            subject: `Your Official Credit Score PDF is Ready (${meta.referenceId}) - Dhanya Enterprises`,
+            textBody: `Dear ${meta.name || 'Customer'},\n\nYour Official Credit Score PDF report for Reference ID ${meta.referenceId} is now READY to download.\n\nPlease sign in to your Citizen Portal account on Dhanya Enterprises to print or save your PDF.\n\n- Dhanya Enterprises e-Seva, Gundlupet`,
+            htmlBody: `<div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;"><div style="background:#0A1E3D;color:#fff;padding:18px 22px;"><div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#fde68a;font-weight:bold;">Dhanya Enterprises e-Seva</div><div style="font-size:18px;font-weight:bold;margin-top:4px;">Your Credit Score PDF is Ready!</div></div><div style="padding:20px;color:#0f172a;font-size:14px;line-height:1.5;"><p>Dear <strong>${safeName}</strong>,</p><p>Your official Credit Score report for Reference ID <strong>${safeRef}</strong> is now unlocked and ready to print/download inside your Citizen Portal account.</p><p style="margin-top:16px;font-size:12px;color:#475569;">Dhanya Enterprises · Gundlupet</p></div></div>`,
+          }).catch(() => undefined);
+        }
+
         res.setHeader('Cache-Control', 'private, no-store');
         res.json({
           batchId,
@@ -5749,7 +6282,9 @@ pollLoop();
               village: meta.village,
               notes: meta.notes,
               ...(meta.panDetails ? { panDetails: meta.panDetails } : {}),
-              ...(meta.instantDetails ? { instantDetails: meta.instantDetails } : {}),
+              ...(meta.instantDetails
+                ? { instantDetails: sanitizeInstantDetailsForClient(meta.instantDetails) }
+                : {}),
               ...(meta.portalOtp ? { portalOtp: meta.portalOtp } : {}),
               ...(meta.autoFetchStatus ? { autoFetchStatus: meta.autoFetchStatus } : {}),
               ...(meta.autoFetchMessage ? { autoFetchMessage: meta.autoFetchMessage } : {}),
@@ -5807,6 +6342,11 @@ pollLoop();
         phone?: unknown;
         lookupNumber?: unknown;
         extraInfo?: unknown;
+        dob?: unknown;
+        aadhaarNumber?: unknown;
+        email?: unknown;
+        creditConsent?: unknown;
+        otpCode?: unknown;
         existingBatchId?: unknown;
       };
 
@@ -5837,14 +6377,53 @@ pollLoop();
         typeof body.lookupNumber === 'string' ? body.lookupNumber.trim().slice(0, 100) : '';
       const extraInfo =
         typeof body.extraInfo === 'string' ? body.extraInfo.trim().slice(0, 240) : '';
+      const cleanDob = typeof body.dob === 'string' ? body.dob.trim().slice(0, 20) : '';
+      const cleanAadhaar =
+        typeof body.aadhaarNumber === 'string'
+          ? body.aadhaarNumber.replace(/\D/g, '').slice(0, 12)
+          : '';
+      const cleanEmail =
+        typeof body.email === 'string' && body.email.trim()
+          ? body.email.trim().toLowerCase().slice(0, 160)
+          : '';
+      const inlineOtp =
+        typeof body.otpCode === 'string' ? body.otpCode.trim().slice(0, 16) : '';
 
       if (cleanName.length < 2 || cleanPhone.length !== 10) {
         res.status(400).json({ error: 'Valid applicant name and 10-digit mobile are required.' });
         return;
       }
-      if (serviceId === 'aadhaar-pan-find') {
+      if (serviceId === 'aadhaar-pan-find' || serviceId === 'abha-card') {
         if (lookupNumber.replace(/\D/g, '').length !== 12) {
           res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+      } else if (serviceId === 'cibil-score') {
+        const panUpper = lookupNumber.replace(/\s+/g, '').toUpperCase();
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panUpper)) {
+          res.status(400).json({ error: 'Please enter a valid 10-character PAN number (e.g. ABCDE1234F).' });
+          return;
+        }
+        if (!isValidDob(cleanDob)) {
+          res.status(400).json({ error: 'Please enter a valid Date of Birth (DOB).' });
+          return;
+        }
+        if (cleanAadhaar.length !== 12) {
+          res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+        if (!EMAIL_SIMPLE_RE.test(cleanEmail)) {
+          res.status(400).json({ error: 'Please enter a valid Email ID.' });
+          return;
+        }
+        if (body.creditConsent !== true) {
+          res.status(400).json({
+            error: 'Explicit applicant consent is required before submitting a Credit Score request.',
+          });
+          return;
+        }
+        if (inlineOtp && !/^[A-Za-z0-9]{3,12}$/.test(inlineOtp)) {
+          res.status(400).json({ error: 'Please enter a valid 4–8 digit OTP.' });
           return;
         }
       } else if (lookupNumber.length < 3) {
@@ -5899,7 +6478,29 @@ pollLoop();
         const now = new Date();
         const expiresAt = new Date(now.getTime() + BATCH_TTL_MS);
         const normalizedLookup =
-          serviceId === 'aadhaar-pan-find' ? lookupNumber.replace(/\D/g, '') : lookupNumber;
+          serviceId === 'aadhaar-pan-find' || serviceId === 'abha-card'
+            ? lookupNumber.replace(/\D/g, '')
+            : serviceId === 'cibil-score'
+            ? lookupNumber.replace(/\s+/g, '').toUpperCase()
+            : lookupNumber;
+
+        const formattedInstantDetails: InstantServiceDetails = {
+          serviceKey: serviceId,
+          lookupNumber: normalizedLookup,
+          ...(extraInfo ? { extraInfo } : {}),
+          ...(serviceId === 'cibil-score'
+            ? {
+                dob: cleanDob,
+                aadhaarNumber: cleanAadhaar,
+                email: cleanEmail,
+                creditConsent: true,
+              }
+            : {}),
+        };
+        const formattedNotes =
+          serviceId === 'cibil-score'
+            ? `PAN: ${normalizedLookup} · DOB: ${cleanDob} · Aadhaar: ${maskAadhaarNumber(cleanAadhaar)} · Email: ${cleanEmail}${extraInfo ? ` · ${extraInfo}` : ''}`
+            : `${normalizedLookup}${extraInfo ? ` · ${extraInfo}` : ''}`;
 
         const batchMeta: StoredBatchMeta = existingMeta || {
           batchId,
@@ -5907,16 +6508,12 @@ pollLoop();
           clientUserId: verifiedClient.userId,
           name: cleanName,
           phone: cleanPhone,
-          email: clientAccount?.email || '',
+          email: cleanEmail || clientAccount?.email || '',
           serviceId,
           serviceLabel: INSTANT_SERVICE_LABELS[serviceId],
           village: '',
-          notes: `${normalizedLookup}${extraInfo ? ` · ${extraInfo}` : ''}`,
-          instantDetails: {
-            serviceKey: serviceId,
-            lookupNumber: normalizedLookup,
-            ...(extraInfo ? { extraInfo } : {}),
-          },
+          notes: formattedNotes,
+          instantDetails: formattedInstantDetails,
           status: 'pending',
           createdAt: now.toISOString(),
           expiresAt: expiresAt.toISOString(),
@@ -5927,12 +6524,17 @@ pollLoop();
         batchMeta.serviceLabel = INSTANT_SERVICE_LABELS[serviceId];
         batchMeta.name = cleanName;
         batchMeta.phone = cleanPhone;
-        batchMeta.notes = `${normalizedLookup}${extraInfo ? ` · ${extraInfo}` : ''}`;
-        batchMeta.instantDetails = {
-          serviceKey: serviceId,
-          lookupNumber: normalizedLookup,
-          ...(extraInfo ? { extraInfo } : {}),
-        };
+        if (cleanEmail) batchMeta.email = cleanEmail;
+        batchMeta.notes = formattedNotes;
+        batchMeta.instantDetails = formattedInstantDetails;
+        if (inlineOtp) {
+          batchMeta.portalOtp = {
+            ...(batchMeta.portalOtp || { required: true }),
+            required: true,
+            citizenOtp: inlineOtp,
+            submittedAt: now.toISOString(),
+          };
+        }
 
         const instantPortals = await readInstantPortalsConfig();
         const lookupOutcome = await tryAutoFulfillInstantBatch(instantPortals, {
@@ -5996,6 +6598,90 @@ pollLoop();
           };
         }
 
+        let clientEmailSent = false;
+        let pdfHoldReady = false;
+
+        if (serviceId === 'cibil-score') {
+          // Auto-generate PDF immediately on data submit, held strictly ON HOLD (isDeliveredResult: true, status: pending) until payment!
+          let holdPdfBuffer: Buffer | null = null;
+          let holdFileName = `Credit-Request-Dossier-${referenceId}.pdf`;
+          let holdSummary = `Official request registered (${referenceId}) — PDF auto-generated and ON HOLD until ₹${serverFee} payment is completed.`;
+
+          if (isCreditBureauApiConfigured()) {
+            const bureauPreview = await fetchCreditReportFromDecentro({
+              referenceId,
+              name: cleanName,
+              phone: cleanPhone,
+              pan: normalizedLookup,
+              dob: cleanDob,
+              aadhaarNumber: cleanAadhaar,
+              email: cleanEmail,
+              ...(extraInfo ? { extraInfo } : {}),
+            });
+            if (bureauPreview.ok) {
+              holdPdfBuffer = bureauPreview.pdfBuffer;
+              holdFileName = `Credit-Score-Report-${referenceId}.pdf`;
+              holdSummary = `Credit Score PDF generated (${referenceId}) — ON HOLD 🔒 until ₹${serverFee} payment is completed.`;
+              batchMeta.autoFetchStatus = 'completed';
+              batchMeta.autoFetchMessage = 'PDF generated and held pending payment.';
+            }
+          }
+
+          if (!holdPdfBuffer) {
+            holdPdfBuffer = await buildCreditScoreHoldPdfBuffer({
+              referenceId,
+              name: cleanName,
+              dob: cleanDob,
+              phone: cleanPhone,
+              pan: normalizedLookup,
+              aadhaarMasked: maskAadhaarNumber(cleanAadhaar),
+              email: cleanEmail,
+              fee: serverFee,
+              otpSubmitted: Boolean(batchMeta.portalOtp?.citizenOtp),
+              createdAt: batchMeta.createdAt,
+            });
+          }
+
+          const heldFileId = crypto.randomBytes(10).toString('base64url');
+          const heldStoredName = `${heldFileId}.pdf`;
+          const heldFilePath = resolveInsideUploadRoot(batchId, heldStoredName);
+          if (heldFilePath) {
+            await fs.writeFile(heldFilePath, holdPdfBuffer);
+            batchMeta.files = [
+              {
+                fileId: heldFileId,
+                originalName: holdFileName,
+                storedName: heldStoredName,
+                mimeType: 'application/pdf',
+                sizeBytes: holdPdfBuffer.length,
+                slotIndex: 0,
+                isDeliveredResult: true,
+              },
+              ...(batchMeta.files || []).filter((f) => !f.isDeliveredResult),
+            ];
+            pdfHoldReady = true;
+          }
+
+          batchMeta.previewResult = {
+            summaryText: holdSummary,
+            generatedAt: now.toISOString(),
+          };
+          batchMeta.status = 'pending';
+
+          const safeName = escapeHtmlServer(cleanName);
+          const safeRef = escapeHtmlServer(referenceId);
+          const safePan = escapeHtmlServer(normalizedLookup);
+          const safeDob = escapeHtmlServer(cleanDob);
+          const safeAadhaar = escapeHtmlServer(maskAadhaarNumber(cleanAadhaar));
+          const mailResult = await sendClientPortalEmail({
+            toEmail: cleanEmail,
+            subject: `Credit Score Request Registered (${referenceId}) — PDF On Hold Pending Payment`,
+            textBody: `Dear ${cleanName},\n\nYour official Credit Score request has been registered at Dhanya Enterprises.\n\nReference ID: ${referenceId}\nName: ${cleanName}\nDOB: ${cleanDob}\nPAN: ${normalizedLookup}\nAadhaar: ${maskAadhaarNumber(cleanAadhaar)}\nMobile: ${cleanPhone}\nStatus: PDF GENERATED — ON HOLD (Payment Pending Rs. ${serverFee})\n\nPlease complete the Rs. ${serverFee} payment on the website to unlock your PDF download.\n\n- Dhanya Enterprises e-Seva, Gundlupet`,
+            htmlBody: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;"><div style="background:#0A1E3D;color:#fff;padding:18px 22px;"><div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#fde68a;font-weight:bold;">Dhanya Enterprises e-Seva · Form CR-100</div><div style="font-size:18px;font-weight:bold;margin-top:4px;">Request Registered — PDF On Hold</div></div><div style="padding:20px;color:#0f172a;font-size:13.5px;line-height:1.55;"><p style="margin-top:0;">Dear <strong>${safeName}</strong>,</p><p>Your official Credit Score request details have been received and your PDF file has been prepared in <strong>ON HOLD</strong> status.</p><div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:12px 14px;margin:14px 0;font-size:13px;color:#78350f;"><strong>Download Locked:</strong> Complete payment of <strong>₹${serverFee}</strong> on our website to unlock your PDF download.</div><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tr><td style="padding:5px 0;color:#475569;">Reference ID</td><td style="padding:5px 0;font-weight:bold;font-family:monospace;">${safeRef}</td></tr><tr><td style="padding:5px 0;color:#475569;">PAN Number</td><td style="padding:5px 0;font-weight:bold;font-family:monospace;">${safePan}</td></tr><tr><td style="padding:5px 0;color:#475569;">DOB</td><td style="padding:5px 0;font-family:monospace;">${safeDob}</td></tr><tr><td style="padding:5px 0;color:#475569;">Aadhaar (Masked)</td><td style="padding:5px 0;font-family:monospace;">${safeAadhaar}</td></tr><tr><td style="padding:5px 0;color:#475569;">Mobile</td><td style="padding:5px 0;font-family:monospace;">${escapeHtmlServer(cleanPhone)}</td></tr></table><p style="margin-top:16px;font-size:11.5px;color:#64748b;">Dhanya Enterprises · Ooty-Mysore Main Road, Gundlupet</p></div></div>`,
+          });
+          clientEmailSent = mailResult.sent;
+        }
+
         await fs.writeFile(metaPath, JSON.stringify(batchMeta, null, 2), 'utf8');
         res.setHeader('Cache-Control', 'private, no-store');
         res.status(200).json({
@@ -6004,11 +6690,12 @@ pollLoop();
           serviceId: batchMeta.serviceId,
           serviceLabel: batchMeta.serviceLabel,
           fee: serverFee,
-          instantDetails: batchMeta.instantDetails,
+          instantDetails: sanitizeInstantDetailsForClient(batchMeta.instantDetails),
           autoFetchStatus: batchMeta.autoFetchStatus,
           ...(batchMeta.autoFetchMessage ? { autoFetchMessage: batchMeta.autoFetchMessage } : {}),
           ...(batchMeta.portalOtp ? { portalOtp: batchMeta.portalOtp } : {}),
           ...(batchMeta.previewResult ? { previewResult: batchMeta.previewResult } : {}),
+          ...(serviceId === 'cibil-score' ? { emailSent: clientEmailSent, pdfHoldReady } : {}),
           files: (batchMeta.files || []).map((f, idx) => ({
             fileId: f.fileId,
             originalName: f.originalName,
@@ -6197,7 +6884,11 @@ pollLoop();
         phone?: unknown;
         lookupNumber?: unknown;
         extraInfo?: unknown;
+        dob?: unknown;
+        aadhaarNumber?: unknown;
+        email?: unknown;
         otpCode?: unknown;
+        creditConsent?: unknown;
         payment?: {
           transactionId?: unknown;
           screenshot?: UploadFilePayload;
@@ -6233,6 +6924,15 @@ pollLoop();
           : '';
       const extraInfo =
         typeof body.extraInfo === 'string' ? body.extraInfo.trim().slice(0, 240) : '';
+      const cleanDob = typeof body.dob === 'string' ? body.dob.trim().slice(0, 20) : '';
+      const cleanAadhaar =
+        typeof body.aadhaarNumber === 'string'
+          ? body.aadhaarNumber.replace(/\D/g, '').slice(0, 12)
+          : '';
+      const cleanEmail =
+        typeof body.email === 'string' && body.email.trim()
+          ? body.email.trim().toLowerCase().slice(0, 160)
+          : '';
       const inlineOtp =
         typeof body.otpCode === 'string' ? body.otpCode.trim().slice(0, 16) : '';
 
@@ -6241,10 +6941,38 @@ pollLoop();
         return;
       }
 
-      if (serviceId === 'aadhaar-pan-find') {
+      if (serviceId === 'aadhaar-pan-find' || serviceId === 'abha-card') {
         const digitsOnly = lookupNumber.replace(/\D/g, '');
         if (digitsOnly.length !== 12) {
           res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+      } else if (serviceId === 'cibil-score') {
+        const panUpper = lookupNumber.replace(/\s+/g, '').toUpperCase();
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panUpper)) {
+          res.status(400).json({ error: 'Please enter a valid 10-character PAN number (e.g. ABCDE1234F).' });
+          return;
+        }
+        if (!isValidDob(cleanDob)) {
+          res.status(400).json({ error: 'Please enter a valid Date of Birth (DOB).' });
+          return;
+        }
+        if (cleanAadhaar.length !== 12) {
+          res.status(400).json({ error: 'Please enter a valid 12-digit Aadhaar number.' });
+          return;
+        }
+        if (!EMAIL_SIMPLE_RE.test(cleanEmail)) {
+          res.status(400).json({ error: 'Please enter a valid Email ID.' });
+          return;
+        }
+        if (body.creditConsent !== true) {
+          res.status(400).json({
+            error: 'Explicit applicant consent is required before fetching a Credit / CIBIL Score report.',
+          });
+          return;
+        }
+        if (inlineOtp && !/^[A-Za-z0-9]{3,12}$/.test(inlineOtp)) {
+          res.status(400).json({ error: 'Please enter a valid 4–8 digit OTP.' });
           return;
         }
       } else if (lookupNumber.length < 3) {
@@ -6396,11 +7124,26 @@ pollLoop();
         const instantDetails: InstantServiceDetails = {
           serviceKey: serviceId,
           lookupNumber:
-            serviceId === 'aadhaar-pan-find'
+            serviceId === 'aadhaar-pan-find' || serviceId === 'abha-card'
               ? lookupNumber.replace(/\D/g, '')
+              : serviceId === 'cibil-score'
+              ? lookupNumber.replace(/\s+/g, '').toUpperCase()
               : lookupNumber,
           ...(extraInfo ? { extraInfo } : {}),
+          ...(serviceId === 'cibil-score'
+            ? {
+                dob: cleanDob,
+                aadhaarNumber: cleanAadhaar,
+                email: cleanEmail,
+                creditConsent: true,
+              }
+            : {}),
         };
+
+        const submitNotes =
+          serviceId === 'cibil-score'
+            ? `PAN: ${instantDetails.lookupNumber} · DOB: ${cleanDob} · Aadhaar: ${maskAadhaarNumber(cleanAadhaar)} · Email: ${cleanEmail}${extraInfo ? ` · ${extraInfo}` : ''}`
+            : `${instantDetails.lookupNumber}${extraInfo ? ` · ${extraInfo}` : ''}`;
 
         const batchMeta: StoredBatchMeta = {
           ...(existingPreviewMeta || {}),
@@ -6409,11 +7152,11 @@ pollLoop();
           clientUserId: verifiedClient.userId,
           name: cleanName,
           phone: cleanPhone,
-          email: clientAccount?.email || existingPreviewMeta?.email || '',
+          email: cleanEmail || clientAccount?.email || existingPreviewMeta?.email || '',
           serviceId,
           serviceLabel: INSTANT_SERVICE_LABELS[serviceId],
           village: '',
-          notes: `${instantDetails.lookupNumber}${extraInfo ? ` · ${extraInfo}` : ''}`,
+          notes: submitNotes,
           instantDetails,
           ...(inlineOtp
             ? {
@@ -6451,19 +7194,54 @@ pollLoop();
 
         // Optional server-side private automatic fulfillment API (never exposed to clients)
         const instantPortals = await readInstantPortalsConfig();
-        const autoResult = await tryAutoFulfillInstantBatch(instantPortals, {
-          action: 'fulfill',
-          serviceId,
-          lookupNumber: instantDetails.lookupNumber,
-          ...(extraInfo ? { extraInfo } : {}),
-          applicantName: cleanName,
-          phone: cleanPhone,
-          referenceId,
-          ...(batchMeta.portalOtp?.citizenOtp ? { otpCode: batchMeta.portalOtp.citizenOtp } : {}),
-          ...(batchMeta.portalOtp?.otpSessionId
-            ? { otpSessionId: batchMeta.portalOtp.otpSessionId }
-            : {}),
-        });
+        let autoResult: Awaited<ReturnType<typeof tryAutoFulfillInstantBatch>>;
+
+        if (serviceId === 'cibil-score' && batchMeta.payment && isCreditBureauApiConfigured()) {
+          const bureauResult = await fetchCreditReportFromDecentro({
+            referenceId,
+            name: cleanName,
+            phone: cleanPhone,
+            pan: instantDetails.lookupNumber,
+            dob: cleanDob,
+            aadhaarNumber: cleanAadhaar,
+            email: cleanEmail,
+            ...(extraInfo ? { extraInfo } : {}),
+          });
+          if (bureauResult.ok) {
+            autoResult = {
+              status: 'completed',
+              autoFetchStatus: 'completed',
+              autoFetchMessage: 'Official Credit Score PDF generated from authorized bureau API.',
+              completed: true,
+              resultText: bureauResult.summaryText,
+              file: {
+                originalName: `Credit-Score-Report-${referenceId}.pdf`,
+                mimeType: 'application/pdf',
+                buffer: bureauResult.pdfBuffer,
+              },
+            };
+          } else {
+            autoResult = {
+              autoFetchStatus: 'operator_required',
+              autoFetchMessage: bureauResult.message,
+              completed: false,
+            };
+          }
+        } else {
+          autoResult = await tryAutoFulfillInstantBatch(instantPortals, {
+            action: 'fulfill',
+            serviceId,
+            lookupNumber: instantDetails.lookupNumber,
+            ...(extraInfo ? { extraInfo } : {}),
+            applicantName: cleanName,
+            phone: cleanPhone,
+            referenceId,
+            ...(batchMeta.portalOtp?.citizenOtp ? { otpCode: batchMeta.portalOtp.citizenOtp } : {}),
+            ...(batchMeta.portalOtp?.otpSessionId
+              ? { otpSessionId: batchMeta.portalOtp.otpSessionId }
+              : {}),
+          });
+        }
 
         batchMeta.autoFetchStatus = autoResult.autoFetchStatus;
         if (autoResult.autoFetchMessage) {
@@ -6490,15 +7268,18 @@ pollLoop();
             if (filePath) {
               await fs.writeFile(filePath, autoResult.file.buffer);
               deliveredFileId = fileId;
-              batchMeta.files.unshift({
-                fileId,
-                originalName: autoResult.file.originalName,
-                storedName,
-                mimeType: autoResult.file.mimeType,
-                sizeBytes: autoResult.file.buffer.length,
-                slotIndex: 0,
-                isDeliveredResult: true,
-              });
+              batchMeta.files = [
+                {
+                  fileId,
+                  originalName: autoResult.file.originalName,
+                  storedName,
+                  mimeType: autoResult.file.mimeType,
+                  sizeBytes: autoResult.file.buffer.length,
+                  slotIndex: 0,
+                  isDeliveredResult: true,
+                },
+                ...batchMeta.files.filter((f) => !f.isDeliveredResult),
+              ];
             }
           }
           batchMeta.deliveredResult = {
@@ -6513,6 +7294,24 @@ pollLoop();
         if (!metaPath) throw new Error('Invalid meta path');
         await fs.writeFile(metaPath, JSON.stringify(batchMeta, null, 2), 'utf8');
 
+        let paymentEmailSent = false;
+        if (serviceId === 'cibil-score' && batchMeta.email && EMAIL_RE.test(batchMeta.email)) {
+          const safeName = escapeHtmlServer(cleanName);
+          const safeRef = escapeHtmlServer(referenceId);
+          const isUnlockedNow = batchMeta.status === 'completed';
+          const mailRes = await sendClientPortalEmail({
+            toEmail: batchMeta.email,
+            subject: isUnlockedNow
+              ? `Payment Confirmed — Credit Score PDF Unlocked (${referenceId})`
+              : `Payment Received (${referenceId}) — Credit Score PDF Verification Underway`,
+            textBody: isUnlockedNow
+              ? `Dear ${cleanName},\n\nPayment of Rs. ${serverFee} (Txn ID: ${txnId}) is confirmed for Reference ID ${referenceId}.\n\nYour Credit Score PDF is now unlocked and ready to download in your Citizen Portal account.\n\n- Dhanya Enterprises e-Seva, Gundlupet`
+              : `Dear ${cleanName},\n\nWe received your payment submission of Rs. ${serverFee} (Txn ID: ${txnId}) for Reference ID ${referenceId}.\n\nYour request is now under verification. Once your final Credit Score PDF is uploaded and approved, download will unlock inside your Citizen Portal account.\n\n- Dhanya Enterprises e-Seva, Gundlupet`,
+            htmlBody: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;"><div style="background:${isUnlockedNow ? '#065f46' : '#0A1E3D'};color:#fff;padding:18px 22px;"><div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#fde68a;font-weight:bold;">Dhanya Enterprises e-Seva</div><div style="font-size:18px;font-weight:bold;margin-top:4px;">${isUnlockedNow ? 'Payment Confirmed — PDF Unlocked!' : 'Payment Received — Verifying Report'}</div></div><div style="padding:20px;color:#0f172a;font-size:13.5px;line-height:1.55;"><p style="margin-top:0;">Dear <strong>${safeName}</strong>,</p><p>Payment details recorded for Reference ID <strong>${safeRef}</strong>: <strong>₹${serverFee}</strong> (Txn ID: <code>${escapeHtmlServer(txnId)}</code>).</p><p>${isUnlockedNow ? 'Your Credit Score PDF is unlocked and ready to download inside your Citizen Portal account.' : 'Your final Credit Score PDF is being verified. As soon as approved, you will receive an email and your download will unlock automatically.'}</p></div></div>`,
+          });
+          paymentEmailSent = mailRes.sent;
+        }
+
         res.status(201).json({
           batchId: batchMeta.batchId,
           referenceId: batchMeta.referenceId,
@@ -6520,12 +7319,13 @@ pollLoop();
           serviceLabel: batchMeta.serviceLabel,
           amount: serverFee,
           status: batchMeta.status,
-          instantDetails: batchMeta.instantDetails,
+          instantDetails: sanitizeInstantDetailsForClient(batchMeta.instantDetails),
           autoFetchStatus: batchMeta.autoFetchStatus,
           ...(batchMeta.autoFetchMessage ? { autoFetchMessage: batchMeta.autoFetchMessage } : {}),
           ...(batchMeta.portalOtp ? { portalOtp: batchMeta.portalOtp } : {}),
           ...(batchMeta.previewResult ? { previewResult: batchMeta.previewResult } : {}),
           ...(batchMeta.deliveredResult ? { deliveredResult: batchMeta.deliveredResult } : {}),
+          ...(serviceId === 'cibil-score' ? { emailSent: paymentEmailSent } : {}),
           payment: batchMeta.payment,
           createdAt: batchMeta.createdAt,
           expiresAt: batchMeta.expiresAt,
@@ -6585,7 +7385,11 @@ pollLoop();
           return;
         }
         // Delivered clean results require completed payment + completed status
-        if (fileMeta.isDeliveredResult && meta.status !== 'completed') {
+        if (
+          fileMeta.isDeliveredResult &&
+          (meta.status !== 'completed' ||
+            (meta.serviceId === 'cibil-score' && !meta.payment))
+        ) {
           res.status(403).send('Complete payment to unlock download.');
           return;
         }
@@ -6607,6 +7411,125 @@ pollLoop();
         res.sendFile(filePath);
       } catch {
         res.status(404).send('File not found');
+      }
+    }
+  );
+
+  // Non-secret Credit Bureau API readiness indicator for Citizen Portal
+  app.get('/api/client/credit-bureau/status', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ apiConfigured: isCreditBureauApiConfigured() });
+  });
+
+  // Real Email / SMS OTP send & verify for Credit Score Form CR-100
+  app.post(
+    '/api/client/cibil/otp/send',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const clientIp = req.ip || 'unknown';
+      if (!checkClientAuthRateLimit(clientIp)) {
+        res.status(429).json({ error: 'Too many OTP requests. Please wait a few minutes.' });
+        return;
+      }
+
+      const rawChannel = req.body?.channel === 'mobile' ? 'mobile' : 'email';
+      const cleanEmail =
+        typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 160) : '';
+      const cleanPhone = normalizeTenDigitPhone(req.body?.mobile);
+
+      const smsActive = await isSmsOtpEffectivelyActive();
+      let actualChannel: OtpChannel = rawChannel;
+      let smsPausedNotice = false;
+
+      if (rawChannel === 'mobile' && !smsActive) {
+        if (!isEmailOtpConfigured()) {
+          res.status(503).json({
+            error: 'SMS OTP is currently paused and Email OTP is not configured.',
+          });
+          return;
+        }
+        actualChannel = 'email';
+        smsPausedNotice = true;
+      }
+
+      if (actualChannel === 'email' && !EMAIL_RE.test(cleanEmail)) {
+        res.status(400).json({ error: 'Please enter a valid Email ID first.' });
+        return;
+      }
+      if (actualChannel === 'mobile' && cleanPhone.length !== 10) {
+        res.status(400).json({ error: 'Please enter a valid 10-digit mobile number first.' });
+        return;
+      }
+
+      try {
+        const sent = await createAndSendOtpChallenge({
+          purpose: 'cibil_verify',
+          channel: actualChannel,
+          target: actualChannel === 'email' ? cleanEmail : cleanPhone,
+          userIdNormalized: req.verifiedClient?.userIdNormalized,
+          emailSubjectLabel: 'Credit Score Verification OTP',
+        });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          ...sent,
+          channel: actualChannel,
+          smsPausedNotice,
+        });
+      } catch (err) {
+        const status =
+          err instanceof Error && err.name === 'OtpProviderMissingError'
+            ? 503
+            : err instanceof Error &&
+              (err.name === 'OtpCooldownError' || err.name === 'OtpRateLimitError')
+            ? 429
+            : 500;
+        res.status(status).json({
+          error: err instanceof Error ? err.message : 'Unable to send OTP right now.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/client/cibil/otp/verify',
+    requireClient,
+    async (req: ClientAuthedRequest, res: Response) => {
+      const clientIp = req.ip || 'unknown';
+      if (!checkClientAuthRateLimit(clientIp)) {
+        res.status(429).json({ error: 'Too many OTP attempts. Please try again shortly.' });
+        return;
+      }
+
+      const challengeId =
+        typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      if (!challengeId || !code) {
+        res.status(400).json({ error: 'Challenge ID and 6-digit OTP code are required.' });
+        return;
+      }
+
+      try {
+        const verifiedChallenge = verifyOtpChallengeCode(challengeId, code);
+        if (
+          verifiedChallenge.purpose !== 'cibil_verify' ||
+          (verifiedChallenge.userIdNormalized &&
+            verifiedChallenge.userIdNormalized !== req.verifiedClient?.userIdNormalized)
+        ) {
+          res.status(403).json({ error: 'Invalid OTP challenge.' });
+          return;
+        }
+        const verificationToken = issueOtpProofToken(verifiedChallenge);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          verified: true,
+          channel: verifiedChallenge.channel,
+          target: verifiedChallenge.target,
+          verificationToken,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Invalid or expired OTP.',
+        });
       }
     }
   );
@@ -6637,8 +7560,8 @@ pollLoop();
           if (nowMs - ts > 60_000) visitorIpCooldown.delete(k);
         }
       }
-      const lastHit = visitorIpCooldown.get(ipKey) || 0;
-      const shouldIncrement = nowMs - lastHit >= 30_000;
+      const shouldIncrement = true;
+      visitorIpCooldown.set(ipKey, nowMs);
 
       let resultStats: StoredVisitorStats = await readVisitorStats();
 

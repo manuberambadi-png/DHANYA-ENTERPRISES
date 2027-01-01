@@ -47,7 +47,12 @@ export type InstantServiceKey =
   | 'voter-print'
   | 'aadhaar-pan-find'
   | 'birth-cert'
-  | 'death-cert';
+  | 'death-cert'
+  | 'cibil-score'
+  | 'rtc-print'
+  | 'ec-print'
+  | 'mr-print'
+  | 'abha-card';
 
 export const INSTANT_PRINT_DEFAULTS: Record<InstantServiceKey, number> = {
   'ration-print': 30,
@@ -55,6 +60,11 @@ export const INSTANT_PRINT_DEFAULTS: Record<InstantServiceKey, number> = {
   'aadhaar-pan-find': 50,
   'birth-cert': 40,
   'death-cert': 40,
+  'cibil-score': 100,
+  'rtc-print': 30,
+  'ec-print': 50,
+  'mr-print': 40,
+  'abha-card': 30,
 };
 
 export interface InstantPrintServiceMeta {
@@ -172,6 +182,101 @@ export const INSTANT_PRINT_SERVICES: InstantPrintServiceMeta[] = [
     extraPlaceholderEn: 'e.g. 04-08-2024 · Gundlupet',
     resultHeadingKn: 'ಮರಣ ಪ್ರಮಾಣ ಪತ್ರ ಸಿದ್ಧವಾಗಿದೆ',
     resultHeadingEn: 'Death Certificate Ready',
+  },
+  {
+    id: 'cibil-score',
+    code: 'DE-48',
+    defaultFee: 100,
+    titleKn: 'ಸಿಬಿಲ್ / ಕ್ರೆಡಿಟ್ ಸ್ಕೋರ್ ವರದಿ PDF (Credit / CIBIL Score)',
+    titleEn: 'CIBIL / Credit Score Official Report (PDF)',
+    subtitleKn: 'ಪ್ಯಾನ್ ನಂಬರ್ & ವಿವರ ನೀಡಿ ₹100 ಪಾವತಿಸಿ — ಪರಿಶೀಲನೆಯ ನಂತರ PDF ವರದಿ ಇಲ್ಲಿಯೇ ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ.',
+    subtitleEn: 'Submit your PAN & details and pay ₹100 — your official Credit Score PDF unlocks right here after verification.',
+    numberLabelKn: '10 ಅಕ್ಷರದ ಪ್ಯಾನ್ ನಂಬರ್ (PAN Number) *',
+    numberLabelEn: '10-Character PAN Number *',
+    numberPlaceholderKn: 'ಉದಾ: ABCDE1234F',
+    numberPlaceholderEn: 'e.g. ABCDE1234F',
+    extraLabelKn: 'ಜನ್ಮ ದಿನಾಂಕ (DOB), ಇಮೇಲ್ & ವಿಳಾಸ / ಪಿನ್‌ಕೋಡ್ *',
+    extraLabelEn: 'Date of Birth (DOB), Email & Address / Pincode *',
+    extraPlaceholderKn: 'ಉದಾ: 15-06-1992 · name@gmail.com · Gundlupet 571111',
+    extraPlaceholderEn: 'e.g. 15-06-1992 · name@gmail.com · Gundlupet 571111',
+    resultHeadingKn: 'ನಿಮ್ಮ ಕ್ರೆಡಿಟ್ ಸ್ಕೋರ್ PDF ವರದಿ ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Your Credit Score PDF Report is Ready',
+  },
+  {
+    id: 'rtc-print',
+    code: 'DE-49',
+    defaultFee: 30,
+    titleKn: 'ಭೂಮಿ ಪಹಣಿ / RTC (Pahani Print)',
+    titleEn: 'Bhoomi RTC / Pahani Printout',
+    subtitleKn: 'ಗ್ರಾಮ, ಸರ್ವೆ ನಂಬರ್ & ಹಿಸ್ಸಾ ವಿವರ ನೀಡಿ ಪಾವತಿಸಿ — ಅಧಿಕೃತ RTC ಪಹಣಿ PDF ಇಲ್ಲಿಯೇ ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ.',
+    subtitleEn: 'Enter Village, Survey & Hissa details and pay — your official Bhoomi RTC PDF unlocks right here.',
+    numberLabelKn: 'ಜಿಲ್ಲೆ, ತಾಲ್ಲೂಕು, ಹೋಬಳಿ, ಗ್ರಾಮ & ಸರ್ವೆ ನಂಬರ್ *',
+    numberLabelEn: 'District, Taluk, Hobli, Village & Survey No *',
+    numberPlaceholderKn: 'ಉದಾ: ಚಾಮರಾಜನಗರ, ಗುಂಡ್ಲುಪೇಟೆ, ಹಂಗಳ, Sy No. 124',
+    numberPlaceholderEn: 'e.g. Chamarajanagar, Gundlupet, Hangala, Sy No. 124',
+    extraLabelKn: 'ಹಿಸ್ಸಾ (Hissa), ಸೂರ್ನೋಕ್ & ವರ್ಷ / ಅವಧಿ (ಐಚ್ಛಿಕ)',
+    extraLabelEn: 'Hissa, Surnoc & Year / Period (Optional)',
+    extraPlaceholderKn: 'ಉದಾ: Hissa 2, Surnoc *, Current Year 2026-27',
+    extraPlaceholderEn: 'e.g. Hissa 2, Surnoc *, Current Year 2026-27',
+    resultHeadingKn: 'ಭೂಮಿ ಪಹಣಿ (RTC) PDF ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Bhoomi RTC (Pahani) PDF Ready',
+  },
+  {
+    id: 'ec-print',
+    code: 'DE-50',
+    defaultFee: 50,
+    titleKn: 'ಇಸಿ / ಋಣಭಾರ ಪ್ರಮಾಣ ಪತ್ರ (EC — Form 15/16)',
+    titleEn: 'Encumbrance Certificate (EC — Kaveri 2.0)',
+    subtitleKn: 'ಆಸ್ತಿ / ಸರ್ವೆ ನಂಬರ್ & ವರ್ಷ ಅವಧಿ ನೀಡಿ ಪಾವತಿಸಿ — ಕಾವೇರಿ 2.0 ಅಧಿಕೃತ EC PDF ಇಲ್ಲಿಯೇ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.',
+    subtitleEn: 'Enter Property / Survey No & period and pay — your official Kaveri 2.0 EC PDF unlocks here.',
+    numberLabelKn: 'ಸಬ್-ರಿಜಿಸ್ಟ್ರಾರ್ ಕಚೇರಿ, ಗ್ರಾಮ & ಸರ್ವೆ / ಆಸ್ತಿ ಸಂಖ್ಯೆ *',
+    numberLabelEn: 'Sub-Registrar Office, Village & Survey / Property No *',
+    numberPlaceholderKn: 'ಉದಾ: SRO Gundlupet, ಗ್ರಾಮ, Sy No. 124/2 ಅಥವಾ Khata No',
+    numberPlaceholderEn: 'e.g. SRO Gundlupet, Village, Sy No. 124/2 or Khata No',
+    extraLabelKn: 'EC ಅವಧಿ (ವರ್ಷಗಳು), ಮಾಲೀಕರ ಹೆಸರು & ಬೌಂಡರಿ ವಿವರ *',
+    extraLabelEn: 'EC Period (From–To Year), Owner Name & Boundaries *',
+    extraPlaceholderKn: 'ಉದಾ: 01-04-2004 ರಿಂದ ಇಂದಿನವರೆಗೆ · ಮಾಲೀಕರ ಹೆಸರು',
+    extraPlaceholderEn: 'e.g. 01-04-2004 to today · Owner Name',
+    resultHeadingKn: 'ಋಣಭಾರ ಪ್ರಮಾಣ ಪತ್ರ (EC) PDF ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Encumbrance Certificate (EC) PDF Ready',
+  },
+  {
+    id: 'mr-print',
+    code: 'DE-51',
+    defaultFee: 40,
+    titleKn: 'ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ ಪ್ರತಿ (MR Extract)',
+    titleEn: 'Mutation Register Extract (MR — Bhoomi)',
+    subtitleKn: 'ಸರ್ವೆ ನಂಬರ್ & MR ಸಂಖ್ಯೆ / ವರ್ಷ ನೀಡಿ ಪಾವತಿಸಿ — ಭೂಮಿ MR Extract PDF ಇಲ್ಲಿಯೇ ಅನ್‌ಲಾಕ್ ಆಗುತ್ತದೆ.',
+    subtitleEn: 'Enter Survey No & MR Number/Year and pay — your Bhoomi MR Extract PDF unlocks right here.',
+    numberLabelKn: 'ಗ್ರಾಮ, ಸರ್ವೆ ನಂಬರ್ & MR ಸಂಖ್ಯೆ (ತಿಳಿದಿದ್ದರೆ) *',
+    numberLabelEn: 'Village, Survey No & MR Number (if known) *',
+    numberPlaceholderKn: 'ಉದಾ: ಗ್ರಾಮ, Sy No. 124/2, MR No. H12/2023-24',
+    numberPlaceholderEn: 'e.g. Village, Sy No. 124/2, MR No. H12/2023-24',
+    extraLabelKn: 'ತಾಲ್ಲೂಕು, ಹೋಬಳಿ, ಹಿಸ್ಸಾ & ಖಾತಾ ವಿಧ / ವರ್ಷ',
+    extraLabelEn: 'Taluk, Hobli, Hissa & Khata Type / Year',
+    extraPlaceholderKn: 'ಉದಾ: ಗುಂಡ್ಲುಪೇಟೆ, ಪೌತಿ ಖಾತೆ / ಕ್ರಯಪತ್ರ 2023-24',
+    extraPlaceholderEn: 'e.g. Gundlupet, Pauthi Khata / Sale Deed 2023-24',
+    resultHeadingKn: 'ಮ್ಯುಟೇಶನ್ ರಿಜಿಸ್ಟರ್ (MR) PDF ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Mutation Register (MR) PDF Ready',
+  },
+  {
+    id: 'abha-card',
+    code: 'DE-52',
+    defaultFee: 30,
+    titleKn: 'ABHA ಹೆಲ್ತ್ ಕಾರ್ಡ್ (ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಹೆಲ್ತ್ ಐಡಿ)',
+    titleEn: 'ABHA Health Card (Ayushman Bharat Health ID)',
+    subtitleKn: '12 ಅಂಕಿಯ ಆಧಾರ್ ನಂಬರ್ & ಮೊಬೈಲ್ ನಂಬರ್ ನಮೂದಿಸಿ ₹30 ಪಾವತಿಸಿ — ABHA ಕಾರ್ಡ್ PDF ಇಲ್ಲಿಯೇ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.',
+    subtitleEn: 'Enter 12-digit Aadhaar No & Aadhaar-linked Mobile No and pay ₹30 — your ABHA Health Card PDF unlocks here after verification.',
+    numberLabelKn: '12 ಅಂಕಿಯ ಆಧಾರ್ ನಂಬರ್ (Aadhaar Number) *',
+    numberLabelEn: '12-Digit Aadhaar Number *',
+    numberPlaceholderKn: 'ಉದಾ: 123456789012 (ಆಧಾರ್ ಗೌಪ್ಯವಾಗಿ ಮಾಸ್ಕ್ ಆಗುತ್ತದೆ)',
+    numberPlaceholderEn: 'e.g. 123456789012 (masked safely for privacy)',
+    extraLabelKn: 'ಆಧಾರ್‌ಗೆ ಲಿಂಕ್ ಆಗಿರುವ ಮೊಬೈಲ್ / ಪೂರ್ಣ ಹೆಸರು (ಐಚ್ಛಿಕ)',
+    extraLabelEn: 'Aadhaar-Linked Mobile Note / Full Name (Optional)',
+    extraPlaceholderKn: 'ಉದಾ: 9876543210 · ಪೂರ್ಣ ಹೆಸರು (OTP ಬೇಕಾದಲ್ಲಿ ಇಲ್ಲಿಯೇ ಕೇಳಲಾಗುತ್ತದೆ)',
+    extraPlaceholderEn: 'e.g. 9876543210 · Full Name (OTP requested live if needed)',
+    resultHeadingKn: 'ನಿಮ್ಮ ABHA ಹೆಲ್ತ್ ಕಾರ್ಡ್ PDF ಸಿದ್ಧವಾಗಿದೆ',
+    resultHeadingEn: 'Your ABHA Health Card PDF is Ready',
   },
 ];
 
